@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../edit/recipe.dart';
+import 'pro_controls.dart';
 
 /// Bottom sheet for configuring Double Exposure blending.
 class DoubleExposureSheet extends StatelessWidget {
@@ -112,10 +113,12 @@ class DoubleExposureSheet extends StatelessWidget {
             children: [
               const SizedBox(width: 80, child: Text('Opacity')),
               Expanded(
-                child: Slider(
+                child: ProScrubTrack(
                   value: current.opacity.clamp(0.0, 1.0),
                   min: 0.0,
                   max: 1.0,
+                  defaultValue: 0.5,
+                  height: 28,
                   onChanged: (v) => onChanged(current.copyWith(opacity: v)),
                 ),
               ),
@@ -132,10 +135,12 @@ class DoubleExposureSheet extends StatelessWidget {
             children: [
               const SizedBox(width: 80, child: Text('Scale')),
               Expanded(
-                child: Slider(
+                child: ProScrubTrack(
                   value: current.scale.clamp(0.5, 3.0),
                   min: 0.5,
                   max: 3.0,
+                  defaultValue: 1.0,
+                  height: 28,
                   onChanged: (v) => onChanged(current.copyWith(scale: v)),
                 ),
               ),

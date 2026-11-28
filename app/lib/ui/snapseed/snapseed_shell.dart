@@ -465,7 +465,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
@@ -577,7 +577,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                       child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerHighest.withValues(alpha: 0.88),
@@ -804,7 +804,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
                     child: Container(
                       key: const Key('snapseed-looks-carousel'),
                       constraints: BoxConstraints(

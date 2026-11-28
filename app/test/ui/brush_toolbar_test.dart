@@ -149,7 +149,7 @@ void main() {
 
     // Done exits node mode
     await tester.tap(find.byKey(const Key('brush-toolbar-done')));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(container.read(nodeEditorProvider).enabled, isFalse);
   });
 

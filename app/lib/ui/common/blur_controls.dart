@@ -182,16 +182,19 @@ class BlurControls extends ConsumerWidget {
                     final visualizer = ref.watch(
                       lensBlurControllerProvider.select((s) => s.showDepthVisualizer),
                     );
-                    return SwitchListTile(
-                      key: const Key('blur-depth-visualizer-toggle'),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                      title: Text(AppStrings.of(context).blurDepthVisualizer),
-                      subtitle: Text(AppStrings.of(context).blurDepthVisualizerSubtitle),
-                      visualDensity: VisualDensity.compact,
-                      value: visualizer,
-                      onChanged: (val) {
-                        ref.read(lensBlurControllerProvider.notifier).toggleDepthVisualizer(val);
-                      },
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: ProToggleRow(
+                        key: const Key('blur-depth-visualizer-toggle'),
+                        compact: true,
+                        icon: Icons.layers_outlined,
+                        title: AppStrings.of(context).blurDepthVisualizer,
+                        subtitle: AppStrings.of(context).blurDepthVisualizerSubtitle,
+                        value: visualizer,
+                        onChanged: (val) {
+                          ref.read(lensBlurControllerProvider.notifier).toggleDepthVisualizer(val);
+                        },
+                      ),
                     );
                   },
                 ),
@@ -212,17 +215,113 @@ class BlurControls extends ConsumerWidget {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final shape in BokehShape.values)
-                        ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          avatar: Icon(_bokehIcon(shape), size: 14),
-                          label: Text(shape.label, style: const TextStyle(fontSize: 11)),
-                          selected: shape == currentShape,
-                          onSelected: (selected) {
-                            if (selected) {
-                              notifier.setBlurBokehShape(shape.index);
-                            }
+                      for (final (label, shape, amt, boost) in const [
+                        ('Helios 44-2 Swirl', BokehShape.swirl, 0.72, 0.45),
+                        ('Petzval Brass', BokehShape.catsEye, 0.80, 0.55),
+                        ('Trioplan Bubble', BokehShape.soapBubble, 0.75, 0.60),
+                        ('Industar 6-Blade', BokehShape.hexagon, 0.60, 0.30),
+                        ('50mm f/1.4', BokehShape.circle, 0.65, 0.35),
+                      ])
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            notifier.setBlurBokehShape(shape.index);
+                            notifier.update(Parameter.blurAmount, amt);
+                            notifier.update(Parameter.blurBokehBoost, boost);
+                            notifier.commit(label: label);
                           },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: shape == currentShape
+                                  ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.16)
+                                  : Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: shape == currentShape
+                                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.85)
+                                    : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45),
+                                width: 0.75,
+                              ),
+                            ),
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: shape == currentShape
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: shape == currentShape
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final shape in BokehShape.values)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            notifier.setBlurBokehShape(shape.index);
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: shape == currentShape
+                                  ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.16)
+                                  : Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: shape == currentShape
+                                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.85)
+                                    : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45),
+                                width: 0.75,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _bokehIcon(shape),
+                                  size: 13,
+                                  color: shape == currentShape
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  shape.label,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: shape == currentShape
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: shape == currentShape
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                     ],
                   ),

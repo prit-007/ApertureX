@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../ui/common/app_sheet.dart';
+import '../../ui/common/pro_controls.dart';
 import 'ai_plugin_model.dart';
 import 'ai_plugin_store.dart';
 
@@ -119,24 +120,26 @@ class _InstalledTab extends StatelessWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: isActive
-                                  ? theme.colorScheme.primaryContainer
-                                  : theme.colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(6),
+                            decoration: ProSurface.pill(
+                              theme.colorScheme,
+                              selected: isActive,
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (isActive) ...[
-                                  const Icon(Icons.check_circle_rounded, size: 12, color: Colors.green),
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 12,
+                                    color: theme.colorScheme.primary,
+                                  ),
                                   const SizedBox(width: 4),
                                 ],
                                 Text(
                                   isActive ? 'Active for ${plugin.task.label}' : plugin.task.label,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: isActive
-                                        ? theme.colorScheme.onPrimaryContainer
+                                        ? theme.colorScheme.primary
                                         : theme.colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -171,7 +174,7 @@ class _InstalledTab extends StatelessWidget {
                               ),
                             ),
                           const Spacer(),
-                          Switch.adaptive(
+                          ProSwitch(
                             value: plugin.isEnabled,
                             onChanged: (val) => notifier.togglePlugin(plugin.id, val),
                           ),

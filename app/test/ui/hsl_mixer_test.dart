@@ -34,7 +34,10 @@ void main() {
     await pump(tester);
 
     // Tap the third colour swatch (yellow, index 2).
-    final swatches = find.byType(GestureDetector);
+    final swatches = find.descendant(
+      of: find.byKey(const Key('hsl-swatch-bar')),
+      matching: find.byType(GestureDetector),
+    );
     await tester.tap(swatches.at(2));
     await tester.pumpAndSettle();
 
@@ -51,7 +54,12 @@ void main() {
   ) async {
     await pump(tester);
 
-    final swatch = find.byType(GestureDetector).at(2);
+    final swatch = find
+        .descendant(
+          of: find.byKey(const Key('hsl-swatch-bar')),
+          matching: find.byType(GestureDetector),
+        )
+        .at(2);
     expect(tester.getSize(swatch), const Size(48, 48));
     final circle = find.descendant(of: swatch, matching: find.byType(Container));
     expect(tester.getSize(circle), const Size(30, 30));

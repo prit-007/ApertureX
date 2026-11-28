@@ -190,17 +190,15 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: ProSurface.pill(scheme, selected: true),
                 child: Text(
                   '${allItems.length}',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color: scheme.onPrimaryContainer,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: scheme.primary,
                   ),
                 ),
               ),
@@ -252,27 +250,42 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
               ),
             ),
           ),
-        // Horizontal category selector chips
+        // Horizontal category selector pills
         SizedBox(
-          height: 36,
+          height: 34,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+            padding: const EdgeInsets.symmetric(horizontal: Insets.md, vertical: 2),
             itemCount: _categories.length,
             itemBuilder: (context, idx) {
               final cat = _categories[idx];
               final selected = _selectedCategory == cat;
               return Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: FilterChip(
+                child: GestureDetector(
                   key: Key('preset-cat-$cat'),
-                  label: Text(cat, style: const TextStyle(fontSize: 11)),
-                  selected: selected,
-                  onSelected: (val) {
-                    if (val) setState(() => _selectedCategory = cat);
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _selectedCategory = cat);
                   },
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: ProSurface.pill(scheme, selected: selected),
+                    child: Center(
+                      child: Text(
+                        cat,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               );
             },

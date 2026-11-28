@@ -1332,7 +1332,7 @@ class _HistogramOverlay extends StatelessWidget {
         bottom: Radius.circular(Radii.md),
       ),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
         child: ColoredBox(
           color: scheme.surface.withValues(alpha: 0.55),
           child: const Padding(
@@ -1799,7 +1799,7 @@ class _LiveScrubHudPill extends ConsumerWidget {
       key: const Key('live-scrub-hud-pill'),
       borderRadius: BorderRadius.circular(24),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(

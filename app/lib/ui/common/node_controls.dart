@@ -6,6 +6,7 @@ import '../../edit/adjustment_layer.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../viewport/canvas_transform.dart';
+import 'pro_controls.dart';
 
 /// The floating adjust bar shown while node mode (issue #25) is active:
 /// identifies the selected control point and edits its exposure and radius.
@@ -371,11 +372,13 @@ class _LayerSlider extends StatelessWidget {
           child: Text(label, style: const TextStyle(fontSize: 13)),
         ),
         Expanded(
-          child: Slider(
+          child: ProScrubTrack(
             key: sliderKey,
             value: value,
             min: min,
             max: max,
+            defaultValue: (min < 0 && max > 0) ? 0.0 : min,
+            height: 28,
             onChanged: onChanged,
           ),
         ),

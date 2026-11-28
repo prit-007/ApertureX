@@ -6,6 +6,7 @@ import '../../core/theme/design_tokens.dart';
 import '../../edit/adjustment_layer.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
+import 'pro_controls.dart';
 
 /// Tracks current stylus pressure (0.0–1.0) for dynamic brush opacity preview.
 ///
@@ -162,11 +163,13 @@ class BrushToolbar extends ConsumerWidget {
             const Icon(Icons.circle, size: 10),
             SizedBox(
               width: 90,
-              child: Slider(
+              child: ProScrubTrack(
                 key: const Key('brush-toolbar-size-slider'),
                 value: layer.brushRadius.clamp(0.01, 0.4),
                 min: 0.01,
                 max: 0.4,
+                defaultValue: 0.08,
+                height: 26,
                 onChanged: (val) =>
                     notifier.updateLayerAt(idx, layer.withBrushRadius(val)),
               ),
