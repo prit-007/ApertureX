@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../settings/app_settings.dart';
 import '../../settings/onboarding.dart';
 import '../../settings/shell_preference.dart';
 import '../../ui/common/pro_controls.dart';
@@ -51,6 +52,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final currentShell = ref.watch(shellPreferenceProvider);
+    final currentTheme = ref.watch(themeModeProvider);
 
     final pages = [
       const _OnboardingSlide(
@@ -101,14 +103,31 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         demoType: GestureDemoType.toneCurveAndWheels,
         customContent: Padding(
           padding: const EdgeInsets.symmetric(vertical: Insets.md),
-          child: ProSegmentBar<AppShellKind>(
-            options: const [
-              (AppShellKind.lightroom, 'Precision Panels'),
-              (AppShellKind.snapseed, 'Gesture HUD'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ProSegmentBar<AppShellKind>(
+                options: const [
+                  (AppShellKind.lightroom, 'Precision Panels'),
+                  (AppShellKind.snapseed, 'Gesture HUD'),
+                ],
+                selected: currentShell,
+                onSelected: (selected) =>
+                    ref.read(shellPreferenceProvider.notifier).select(selected),
+              ),
+              const SizedBox(height: Insets.sm),
+              ProSegmentBar<ThemeMode>(
+                key: const Key('onboarding-theme-selector'),
+                options: const [
+                  (ThemeMode.system, 'System'),
+                  (ThemeMode.light, 'Light'),
+                  (ThemeMode.dark, 'Dark'),
+                ],
+                selected: currentTheme,
+                onSelected: (mode) =>
+                    ref.read(themeModeProvider.notifier).setThemeMode(mode),
+              ),
             ],
-            selected: currentShell,
-            onSelected: (selected) =>
-                ref.read(shellPreferenceProvider.notifier).select(selected),
           ),
         ),
         highlights: const [

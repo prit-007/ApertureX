@@ -544,16 +544,20 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.55),
+                                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.90),
                                   borderRadius: Radii.pillAll,
+                                  border: Border.all(
+                                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+                                    width: 0.75,
+                                  ),
                                 ),
                                 child: Text(
                                   'Live Preview · ${_demoValue.toStringAsFixed(2)}${guide.demoUnit ?? ''}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                    fontFeatures: [FontFeature.tabularFigures()],
+                                    color: scheme.onSurface,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
                               ),

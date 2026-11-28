@@ -1352,7 +1352,11 @@ class _ToneCurveAndWheelsPlayer extends StatelessWidget {
                 ),
               ),
               child: CustomPaint(
-                painter: _MockCurvePainter(bend: bend, accent: scheme.primary),
+                painter: _MockCurvePainter(
+                  bend: bend,
+                  accent: scheme.primary,
+                  gridColor: scheme.onSurface,
+                ),
                 child: const SizedBox.expand(),
               ),
             ),
@@ -1698,14 +1702,19 @@ class _MiniHistogramPainter extends CustomPainter {
 }
 
 class _MockCurvePainter extends CustomPainter {
-  const _MockCurvePainter({required this.bend, required this.accent});
+  const _MockCurvePainter({
+    required this.bend,
+    required this.accent,
+    this.gridColor = Colors.white,
+  });
   final double bend;
   final Color accent;
+  final Color gridColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.08)
+      ..color = gridColor.withValues(alpha: 0.12)
       ..strokeWidth = 0.75;
     for (final f in [0.25, 0.5, 0.75]) {
       canvas.drawLine(
@@ -1724,7 +1733,7 @@ class _MockCurvePainter extends CustomPainter {
       Offset(0, size.height),
       Offset(size.width, 0),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.16)
+        ..color = gridColor.withValues(alpha: 0.22)
         ..strokeWidth = 1,
     );
 
@@ -1754,7 +1763,7 @@ class _MockCurvePainter extends CustomPainter {
         ..strokeWidth = 2.0,
     );
     for (final p in [p1, p2]) {
-      canvas.drawCircle(p, 3.5, Paint()..color = Colors.white);
+      canvas.drawCircle(p, 3.5, Paint()..color = gridColor);
       canvas.drawCircle(
         p,
         3.5,
@@ -1817,7 +1826,7 @@ class _MockWheelPainter extends CustomPainter {
       puck,
       4.5,
       Paint()
-        ..color = Colors.white
+        ..color = scheme.onSurface
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );

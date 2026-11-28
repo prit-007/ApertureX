@@ -274,12 +274,29 @@ class _BatchPresetSheetState extends State<BatchPresetSheet> {
                     for (final cat in PresetCategory.values)
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
-                        child: FilterChip(
-                          selected: _selectedCategory == cat,
-                          label: Text(cat.label),
-                          onSelected: (sel) {
-                            if (sel) setState(() => _selectedCategory = cat);
-                          },
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _selectedCategory = cat),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: ProSurface.pill(
+                              theme.colorScheme,
+                              selected: _selectedCategory == cat,
+                            ),
+                            child: Text(
+                              cat.label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: _selectedCategory == cat
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _selectedCategory == cat
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                   ],

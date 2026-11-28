@@ -149,7 +149,7 @@ void main() {
     // sqlite3 the package resolves. Either way this is the drift contract
     // that must hold on a brand-new catalog.sqlite: schema migrates from
     // nothing to version 1, both tables exist, rows survive a reopen.
-    test('creates schemaVersion 1 with both tables and persists across reopen',
+    test('creates schemaVersion 2 with tables and indexes and persists across reopen',
         () async {
       final dir = await Directory.systemTemp.createTemp('catalog_cold_');
       addTearDown(() => dir.delete(recursive: true));
@@ -160,7 +160,7 @@ void main() {
           await first.customSelect('PRAGMA user_version').getSingle();
       expect(
         version.data.values.first,
-        1,
+        2,
         reason: 'drift stamps user_version = schemaVersion on first open',
       );
 
@@ -173,6 +173,22 @@ void main() {
       expect(
         names,
         containsAll(<String>['catalog_entries', 'edit_previews']),
+      );
+
+      final indexes = await first
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'index'",
+          )
+          .get();
+      final indexNames = [for (final row in indexes) row.data.values.first];
+      expect(
+        indexNames,
+        containsAll(<String>[
+          'idx_catalog_entries_source_asset',
+          'idx_catalog_entries_kind_created',
+          'idx_catalog_entries_rating_flag',
+          'idx_edit_previews_hash',
+        ]),
         reason: 'both tables must be created by the migration',
       );
 
