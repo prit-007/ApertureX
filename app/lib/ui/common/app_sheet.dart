@@ -126,11 +126,9 @@ class AppSheet extends ConsumerWidget {
           child: Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerLow.withValues(alpha: 0.86),
-              border: Border(
-                top: BorderSide(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                  width: 0.75,
-                ),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                width: 0.75,
               ),
             ),
             child: Material(
@@ -146,11 +144,9 @@ class AppSheet extends ConsumerWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xl)),
-        border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
-            width: 0.75,
-          ),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          width: 0.75,
         ),
       ),
       child: Material(

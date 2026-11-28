@@ -42,37 +42,29 @@ class SettingsShellSheet extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(strings.editorShellLayout, style: theme.textTheme.labelMedium),
           const SizedBox(height: 6),
-          SegmentedButton<AppShellKind>(
+          ProSegmentBar<AppShellKind>(
             key: const Key('shell-selector-segmented'),
-            segments: [
-              ButtonSegment(
-                value: AppShellKind.lightroom,
-                icon: const Icon(Icons.tune),
-                label: Text(strings.panelsLightroom),
-              ),
-              ButtonSegment(
-                value: AppShellKind.snapseed,
-                icon: const Icon(Icons.gesture),
-                label: Text(strings.gesturesSnapseed),
-              ),
+            options: [
+              (AppShellKind.lightroom, strings.panelsLightroom),
+              (AppShellKind.snapseed, strings.gesturesSnapseed),
             ],
-            selected: {shell},
-            onSelectionChanged: (s) =>
-                ref.read(shellPreferenceProvider.notifier).select(s.first),
+            selected: shell,
+            onSelected: (s) =>
+                ref.read(shellPreferenceProvider.notifier).select(s),
           ),
           const SizedBox(height: 16),
           Text(strings.themeMode, style: theme.textTheme.labelMedium),
           const SizedBox(height: 6),
-          SegmentedButton<ThemeMode>(
+          ProSegmentBar<ThemeMode>(
             key: const Key('theme-selector-segmented'),
-            segments: [
-              ButtonSegment(value: ThemeMode.system, label: Text(strings.systemTheme)),
-              ButtonSegment(value: ThemeMode.light, label: Text(strings.lightTheme)),
-              ButtonSegment(value: ThemeMode.dark, label: Text(strings.darkTheme)),
+            options: [
+              (ThemeMode.system, strings.systemTheme),
+              (ThemeMode.light, strings.lightTheme),
+              (ThemeMode.dark, strings.darkTheme),
             ],
-            selected: {themeMode},
-            onSelectionChanged: (s) =>
-                ref.read(themeModeProvider.notifier).setThemeMode(s.first),
+            selected: themeMode,
+            onSelected: (s) =>
+                ref.read(themeModeProvider.notifier).setThemeMode(s),
           ),
           const SizedBox(height: 16),
           ProToggleRow(

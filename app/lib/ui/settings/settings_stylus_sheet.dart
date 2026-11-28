@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_strings.dart';
 import '../../settings/app_settings.dart';
+import '../common/pro_controls.dart';
 
 /// Settings sheet for Stylus & Pen Input (Pressure, Palm Rejection, Inverted Stylus).
 class SettingsStylusSheet extends ConsumerWidget {
@@ -36,35 +37,21 @@ class SettingsStylusSheet extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          SwitchListTile.adaptive(
-            dense: true,
+          ProToggleRow(
             key: const Key('settings-stylus-palm-rejection'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              strings.palmRejection,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              strings.palmRejectionDesc,
-              style: const TextStyle(fontSize: 12.0),
-            ),
+            icon: Icons.pan_tool_alt_outlined,
+            title: strings.palmRejection,
+            subtitle: strings.palmRejectionDesc,
             value: stylus.palmRejection,
             onChanged: (val) =>
                 ref.read(stylusSettingsProvider.notifier).setPalmRejection(val),
           ),
-          const Divider(height: 16),
-          SwitchListTile.adaptive(
-            dense: true,
+          const SizedBox(height: 6),
+          ProToggleRow(
             key: const Key('settings-stylus-pressure-sensitivity'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              strings.pressureSensitivity,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              strings.pressureSensitivityDesc,
-              style: const TextStyle(fontSize: 12.0),
-            ),
+            icon: Icons.gesture_outlined,
+            title: strings.pressureSensitivity,
+            subtitle: strings.pressureSensitivityDesc,
             value: stylus.pressureSensitivity,
             onChanged: (val) =>
                 ref.read(stylusSettingsProvider.notifier).setPressureSensitivity(val),

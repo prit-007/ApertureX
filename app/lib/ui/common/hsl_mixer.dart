@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe_controller.dart';
+import 'pro_controls.dart';
 
 /// Lightroom-style HSL color mixer: pick one of eight colour bands, then shift
 /// its Hue / Saturation / Luminance. Writes to the shared recipe.
@@ -116,43 +117,20 @@ class _HslMixerState extends ConsumerState<HslMixer> {
               ],
             ),
             const SizedBox(height: 2),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                // Visual gradient underlay
-                Container(
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    gradient: trackGradient,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                SliderTheme(
-                  data: SliderThemeData(
-                    activeTrackColor: Colors.transparent,
-                    inactiveTrackColor: Colors.transparent,
-                    thumbColor: activeColor,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 7,
-                      elevation: 2,
-                    ),
-                    overlayColor: activeColor.withValues(alpha: 0.15),
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                  ),
-                  child: Slider(
-                    value: value.clamp(-1.0, 1.0),
-                    min: -1,
-                    max: 1,
-                    onChanged: (v) => switch (offset) {
-                      0 => notifier.setHsl(_band, hue: v),
-                      1 => notifier.setHsl(_band, saturation: v),
-                      _ => notifier.setHsl(_band, luminance: v),
-                    },
-                    onChangeEnd: (_) => notifier.commit(label: 'HSL'),
-                  ),
-                ),
-              ],
+            ProScrubTrack(
+              value: value.clamp(-1.0, 1.0),
+              min: -1.0,
+              max: 1.0,
+              defaultValue: 0.0,
+              height: 28,
+              trackGradient: trackGradient,
+              accentColor: activeColor,
+              onChanged: (v) => switch (offset) {
+                0 => notifier.setHsl(_band, hue: v),
+                1 => notifier.setHsl(_band, saturation: v),
+                _ => notifier.setHsl(_band, luminance: v),
+              },
+              onChangeEnd: (_) => notifier.commit(label: 'HSL'),
             ),
           ],
         ),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/ui/common/hsl_mixer.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 
 void main() {
   late ProviderContainer container;
@@ -19,8 +20,8 @@ void main() {
   testWidgets('moving the hue slider edits the selected band', (tester) async {
     await pump(tester);
 
-    // The first Slider is Hue for the default band (red, index 0).
-    await tester.drag(find.byType(Slider).first, const Offset(60, 0));
+    // The first ProScrubTrack is Hue for the default band (red, index 0).
+    await tester.drag(find.byType(ProScrubTrack).first, const Offset(60, 0));
     await tester.pumpAndSettle();
 
     expect(
@@ -37,7 +38,7 @@ void main() {
     await tester.tap(swatches.at(2));
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(Slider).first, const Offset(60, 0));
+    await tester.drag(find.byType(ProScrubTrack).first, const Offset(60, 0));
     await tester.pumpAndSettle();
 
     final hsl = container.read(recipeControllerProvider).recipe.hsl;
@@ -59,7 +60,7 @@ void main() {
     // must still select the band.
     await tester.tapAt(tester.getCenter(swatch) + const Offset(20, 20));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(Slider).first, const Offset(60, 0));
+    await tester.drag(find.byType(ProScrubTrack).first, const Offset(60, 0));
     await tester.pumpAndSettle();
 
     final hsl = container.read(recipeControllerProvider).recipe.hsl;

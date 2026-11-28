@@ -17,6 +17,7 @@ import '../../features/presets/qr_scanner_sheet.dart';
 import 'app_sheet.dart';
 import 'paste_button.dart';
 import 'preset_preview_thumbnail.dart';
+import 'pro_controls.dart';
 
 /// The look gallery: apply a built-in look, scan a Look QR, or discover
 /// community-contributed presets from the ApertureX Community Hub.
@@ -149,25 +150,24 @@ class _LooksSheetState extends ConsumerState<LooksSheet> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 2,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                    ),
-                    child: Slider(
-                      key: const Key('looks-sheet-preset-strength-slider'),
-                      value: _presetAmount,
-                      min: 0.0,
-                      max: 2.0,
-                      divisions: 40,
-                      onChanged: (val) {
-                        setState(() => _presetAmount = val);
-                        if (_activeTool != null) {
-                          ref.read(recipeControllerProvider.notifier).applyTool(_activeTool!, amount: val);
-                        }
-                      },
-                    ),
+                  child: ProScrubTrack(
+                    key: const Key('looks-sheet-preset-strength-slider'),
+                    value: _presetAmount,
+                    min: 0.0,
+                    max: 2.0,
+                    defaultValue: 1.0,
+                    height: 28,
+                    onChanged: (val) {
+                      setState(() => _presetAmount = val);
+                      if (_activeTool != null) {
+                        ref.read(recipeControllerProvider.notifier).applyTool(_activeTool!, amount: val);
+                      }
+                    },
+                    onChangeEnd: (_) {
+                      if (_activeTool != null) {
+                        ref.read(recipeControllerProvider.notifier).commit(label: _activeTool!.name);
+                      }
+                    },
                   ),
                 ),
               ],

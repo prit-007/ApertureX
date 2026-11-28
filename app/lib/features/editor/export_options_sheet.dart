@@ -5,6 +5,7 @@ import '../../core/theme/design_tokens.dart';
 import '../../settings/export_branding_settings.dart';
 import '../../settings/export_settings.dart';
 import '../../ui/common/app_sheet.dart';
+import '../../ui/common/pro_controls.dart';
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 
@@ -474,12 +475,14 @@ class _ExportOptionsSheetContentState
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      const SizedBox(width: Insets.sm),
                       Expanded(
-                        child: Slider(
+                        child: ProScrubTrack(
                           value: exportSettings.quality.toDouble(),
                           min: 60,
                           max: 100,
-                          divisions: 40,
+                          defaultValue: 92,
+                          height: 28,
                           onChanged: (val) {
                             exportNotifier.setQuality(val.round());
                           },
@@ -534,16 +537,11 @@ class _ExportOptionsSheetContentState
                 ),
 
                 // Ultra HDR (ISO 21496-1 Gain Map #20)
-                SwitchListTile(
+                ProToggleRow(
                   key: const Key('ultra_hdr_switch'),
-                  secondary: const Icon(Icons.hdr_on_outlined),
-                  title: const Text(
-                    'Ultra HDR (Gain Map)',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text(
-                    'ISO 21496-1 gain map for HDR OLED displays & Google Photos',
-                  ),
+                  icon: Icons.hdr_on_outlined,
+                  title: 'Ultra HDR (Gain Map)',
+                  subtitle: 'ISO 21496-1 gain map for HDR OLED displays & Google Photos',
                   value: exportSettings.ultraHdr,
                   onChanged: (enabled) {
                     exportNotifier.setUltraHdr(enabled);

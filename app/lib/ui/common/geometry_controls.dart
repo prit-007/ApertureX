@@ -11,6 +11,7 @@ import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
 import 'precision_rotation_dial.dart';
+import 'pro_controls.dart';
 
 enum GeometrySubTab {
   straighten,
@@ -488,22 +489,15 @@ class GeometryControls extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: SliderTheme(
-              data: SliderThemeData(
-                activeTrackColor: scheme.primary,
-                inactiveTrackColor: scheme.surfaceContainerHighest,
-                thumbColor: scheme.primary,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                trackHeight: 3,
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              ),
-              child: Slider(
-                value: value.clamp(-1.0, 1.0),
-                min: -1,
-                max: 1,
-                onChanged: onChanged,
-                onChangeEnd: (_) => onChangeEnd(),
-              ),
+            child: ProScrubTrack(
+              value: value.clamp(-1.0, 1.0),
+              min: -1.0,
+              max: 1.0,
+              defaultValue: 0.0,
+              height: 28,
+              onChanged: onChanged,
+              onChangeEnd: (_) => onChangeEnd(),
+              onReset: onReset,
             ),
           ),
           GestureDetector(

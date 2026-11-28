@@ -49,11 +49,9 @@ class _EditorGuideSheetState extends State<EditorGuideSheet>
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xl)),
-        border: Border(
-          top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.5),
-            width: 0.75,
-          ),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.5),
+          width: 0.75,
         ),
       ),
       child: Column(
