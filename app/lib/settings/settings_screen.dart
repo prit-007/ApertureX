@@ -14,6 +14,7 @@ import '../features/onboarding/onboarding_screen.dart';
 import '../l10n/app_strings.dart';
 import '../ui/common/app_primitives.dart';
 import '../ui/common/editor_guide_sheet.dart';
+import '../ui/common/pro_controls.dart';
 import '../ui/settings/settings_about_sheet.dart' show kOfflineClaim;
 import '../ui/settings/settings_hub.dart';
 import 'about_screen.dart';
@@ -120,16 +121,17 @@ class SettingsScreen extends ConsumerWidget {
                       ref.read(themeModeProvider.notifier).setThemeMode(s.first),
                 ),
               ),
-              SwitchListTile.adaptive(
-                dense: true,
-                key: const Key('settings-screen-glassmorphic-toggle'),
-                title: const Text('Glassmorphic UI'),
-                subtitle: const Text(
-                  'Translucent frosted-glass panels and HUD so the photo stays visible behind controls',
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  key: const Key('settings-screen-glassmorphic-toggle'),
+                  title: 'Glassmorphic UI',
+                  subtitle:
+                      'Translucent frosted-glass panels and HUD so the photo stays visible behind controls',
+                  value: glassmorphic,
+                  onChanged: (val) =>
+                      ref.read(glassmorphicUiProvider.notifier).setEnabled(val),
                 ),
-                value: glassmorphic,
-                onChanged: (val) =>
-                    ref.read(glassmorphicUiProvider.notifier).setEnabled(val),
               ),
             ],
           ),
@@ -167,24 +169,28 @@ class SettingsScreen extends ConsumerWidget {
           _cardSection(
             context: context,
             children: [
-              SwitchListTile.adaptive(
-                dense: true,
-                key: const Key('settings-screen-palm-rejection'),
-                title: const Text('Palm Rejection'),
-                subtitle: const Text('Filter touch events when using an active stylus pen'),
-                value: stylus.palmRejection,
-                onChanged: (val) =>
-                    ref.read(stylusSettingsProvider.notifier).setPalmRejection(val),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  key: const Key('settings-screen-palm-rejection'),
+                  title: 'Palm Rejection',
+                  subtitle: 'Filter touch events when using an active stylus pen',
+                  value: stylus.palmRejection,
+                  onChanged: (val) =>
+                      ref.read(stylusSettingsProvider.notifier).setPalmRejection(val),
+                ),
               ),
               const Divider(height: 1),
-              SwitchListTile.adaptive(
-                dense: true,
-                key: const Key('settings-screen-pressure-sensitivity'),
-                title: const Text('Pressure Sensitivity'),
-                subtitle: const Text('Vary brush flow and stroke thickness with pen pressure'),
-                value: stylus.pressureSensitivity,
-                onChanged: (val) =>
-                    ref.read(stylusSettingsProvider.notifier).setPressureSensitivity(val),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  key: const Key('settings-screen-pressure-sensitivity'),
+                  title: 'Pressure Sensitivity',
+                  subtitle: 'Vary brush flow and stroke thickness with pen pressure',
+                  value: stylus.pressureSensitivity,
+                  onChanged: (val) =>
+                      ref.read(stylusSettingsProvider.notifier).setPressureSensitivity(val),
+                ),
               ),
               const Divider(height: 1),
               const ListTile(
@@ -225,34 +231,34 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
-              SwitchListTile(
-                dense: true,
-                secondary: const Icon(Icons.speed_rounded),
-                title: const Text('Zero-Copy Texture Pipeline (60 FPS)'),
-                subtitle: Text(
-                  zeroCopy
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  icon: Icons.speed_rounded,
+                  title: 'Zero-Copy Texture Pipeline (60 FPS)',
+                  subtitle: zeroCopy
                       ? 'Direct GPU zero-copy hardware texture delivery active'
                       : 'Fragment-shader return-frame pipeline active',
+                  value: zeroCopy,
+                  onChanged: (val) {
+                    ref.read(zeroCopyTextureProvider.notifier).setEnabled(val);
+                  },
                 ),
-                value: zeroCopy,
-                onChanged: (val) {
-                  ref.read(zeroCopyTextureProvider.notifier).setEnabled(val);
-                },
               ),
               const Divider(height: 1),
-              SwitchListTile(
-                dense: true,
-                secondary: const Icon(Icons.color_lens_outlined),
-                title: const Text('Wide-Gamut Color Space (Display P3)'),
-                subtitle: Text(
-                  export.colorSpace == 1
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  icon: Icons.color_lens_outlined,
+                  title: 'Wide-Gamut Color Space (Display P3)',
+                  subtitle: export.colorSpace == 1
                       ? 'Display-P3 wide color gamut active for preview & export'
                       : 'sRGB standard color space active (tap to enable Display-P3)',
+                  value: export.colorSpace == 1,
+                  onChanged: (enabled) {
+                    ref.read(exportSettingsProvider.notifier).setColorSpace(enabled ? 1 : 0);
+                  },
                 ),
-                value: export.colorSpace == 1,
-                onChanged: (enabled) {
-                  ref.read(exportSettingsProvider.notifier).setColorSpace(enabled ? 1 : 0);
-                },
               ),
             ],
           ),
@@ -273,12 +279,11 @@ class SettingsScreen extends ConsumerWidget {
                         const Spacer(),
                       ],
                     ),
-                    Slider(
+                    ProScrubTrack(
                       value: export.quality.toDouble(),
                       min: 60,
                       max: 100,
-                      divisions: 40,
-                      label: '${export.quality}%',
+                      defaultValue: 92,
                       onChanged: (v) =>
                           ref.read(exportSettingsProvider.notifier).setQuality(v.round()),
                     ),
@@ -310,20 +315,22 @@ class SettingsScreen extends ConsumerWidget {
           _cardSection(
             context: context,
             children: [
-              SwitchListTile.adaptive(
-                key: const Key('settings-screen-ai-consent'),
-                title: const Text('On-device AI Processing'),
-                subtitle: const Text(
-                  'Enables intelligent masking: Select Subject, Sky, and Depth-based Lens Blur. 100% on-device processing, zero telemetry.',
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  key: const Key('settings-screen-ai-consent'),
+                  title: 'On-device AI Processing',
+                  subtitle:
+                      'Enables intelligent masking: Select Subject, Sky, and Depth-based Lens Blur. 100% on-device processing, zero telemetry.',
+                  value: aiConsent == AiConsentStatus.granted,
+                  onChanged: (val) {
+                    if (val) {
+                      ref.read(aiConsentProvider.notifier).grantConsent();
+                    } else {
+                      ref.read(aiConsentProvider.notifier).revokeConsent();
+                    }
+                  },
                 ),
-                value: aiConsent == AiConsentStatus.granted,
-                onChanged: (val) {
-                  if (val) {
-                    ref.read(aiConsentProvider.notifier).grantConsent();
-                  } else {
-                    ref.read(aiConsentProvider.notifier).revokeConsent();
-                  }
-                },
               ),
               const Divider(height: 1),
               Padding(

@@ -7,6 +7,7 @@ import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../engine/engine.dart';
+import 'pro_controls.dart';
 
 /// Interactive bottom sheet for content-aware canvas expansion.
 class ExpandCanvasSheet extends ConsumerStatefulWidget {
@@ -144,12 +145,12 @@ class _ExpandCanvasSheetState extends ConsumerState<ExpandCanvasSheet> {
                 ),
                 Expanded(
                   flex: 2,
-                  child: Slider(
+                  child: ProScrubTrack(
                     value: _paddingPercent,
                     min: 5.0,
                     max: 50.0,
-                    divisions: 9,
-                    onChanged: (v) => setState(() => _paddingPercent = v),
+                    defaultValue: 15.0,
+                    onChanged: (v) => setState(() => _paddingPercent = (v / 5).round() * 5.0),
                   ),
                 ),
               ],

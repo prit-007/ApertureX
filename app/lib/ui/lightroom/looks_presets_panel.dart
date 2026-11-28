@@ -333,6 +333,16 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                     ),
                   ),
                   IconButton(
+                    icon: const Icon(Icons.restart_alt_rounded, size: 15),
+                    tooltip: 'Reset Strength (100%)',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      setState(() => _activePresetAmount = 1.0);
+                      notifier.applyTool(_activePresetTool!, amount: 1.0);
+                      notifier.commit(label: _activePresetTool!.name);
+                    },
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.close, size: 14),
                     tooltip: 'Dismiss',
                     visualDensity: VisualDensity.compact,

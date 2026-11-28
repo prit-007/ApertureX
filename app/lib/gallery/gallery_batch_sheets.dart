@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme/design_tokens.dart';
 import '../features/presets/preset_catalog.dart';
 import '../ui/common/app_sheet.dart';
+import '../ui/common/pro_controls.dart';
 import 'gallery_controller.dart';
 import 'gallery_screen.dart';
 
@@ -291,14 +292,15 @@ class _BatchPresetSheetState extends State<BatchPresetSheet> {
                     'Strength: ${(_strength * 100).round()}%',
                     style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                   ),
+                  const SizedBox(width: Insets.sm),
                   Expanded(
-                    child: Slider(
+                    child: ProScrubTrack(
                       value: _strength,
                       min: 0.0,
                       max: 2.0,
-                      divisions: 20,
-                      label: '${(_strength * 100).round()}%',
-                      onChanged: (v) => setState(() => _strength = v),
+                      defaultValue: 1.0,
+                      onChanged: (v) => setState(() => _strength = (v * 20).round() / 20.0),
+                      onReset: () => setState(() => _strength = 1.0),
                     ),
                   ),
                 ],

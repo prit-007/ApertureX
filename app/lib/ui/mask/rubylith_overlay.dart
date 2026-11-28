@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../common/pro_controls.dart';
 
 enum RubylithColor {
   red(Color(0xFFE53935), 'Red'),
@@ -158,22 +159,15 @@ class RubylithOverlayBar extends ConsumerWidget {
                   ),
                 ),
                 Expanded(
-                  child: SliderTheme(
-                    data: SliderThemeData(
-                      trackHeight: 2,
-                      activeTrackColor: rubylith.color.color,
-                      inactiveTrackColor: scheme.surfaceContainerHighest,
-                      thumbColor: rubylith.color.color,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-                    ),
-                    child: Slider(
-                      key: const Key('mask-rubylith-opacity'),
-                      value: rubylith.opacity,
-                      min: 0.0,
-                      max: 1.0,
-                      onChanged: (v) => notifier.setOpacity(v),
-                    ),
+                  child: ProScrubTrack(
+                    key: const Key('mask-rubylith-opacity'),
+                    value: rubylith.opacity,
+                    min: 0.0,
+                    max: 1.0,
+                    defaultValue: 0.5,
+                    accentColor: rubylith.color.color,
+                    onChanged: (v) => notifier.setOpacity(v),
+                    onReset: () => notifier.setOpacity(0.5),
                   ),
                 ),
                 SizedBox(

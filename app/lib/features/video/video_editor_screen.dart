@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe.dart';
+import '../../ui/common/pro_controls.dart';
 import 'video_grading_controller.dart';
 import 'video_model.dart';
 import 'video_timeline_widget.dart';
@@ -920,12 +921,14 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen>
             ),
           ],
         ),
-        Slider(
+        const SizedBox(height: 4),
+        ProScrubTrack(
           value: value.clamp(min, max),
           min: min,
           max: max,
-          divisions: divisions,
+          defaultValue: 0.0.clamp(min, max),
           onChanged: onChanged,
+          onReset: () => onChanged(0.0.clamp(min, max)),
         ),
       ],
     );

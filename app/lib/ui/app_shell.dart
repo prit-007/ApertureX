@@ -543,8 +543,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: ClipRect(
                       child: BackdropFilter(
                         filter: ImageFilter.blur(
-                          sigmaX: glassmorphic ? 16 : 0,
-                          sigmaY: glassmorphic ? 16 : 0,
+                          sigmaX: glassmorphic ? 8 : 0,
+                          sigmaY: glassmorphic ? 8 : 0,
                         ),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
@@ -777,27 +777,18 @@ class _AppShellState extends ConsumerState<AppShell> {
                         right: true,
                         child: SizedBox(
                           width: sidebarWidth,
-                          child: ClipRect(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(
-                                sigmaX: glassmorphic ? 20 : 0,
-                                sigmaY: glassmorphic ? 20 : 0,
-                              ),
-                              child: Material(
-                                color: glassmorphic
-                                    ? scheme.surface.withValues(alpha: 0.75)
-                                    : scheme.surface,
-                                child: Column(
-                                  children: [
-                                    _PanelHandle(
-                                      collapsed: _panelCollapsed,
-                                      onToggle: () => setState(
-                                        () =>
-                                            _panelCollapsed = !_panelCollapsed,
-                                      ),
-                                    ),
-                                    if (!_panelCollapsed && hasHistogram)
-                                      _HistogramDrawer(
+                          child: Material(
+                            color: scheme.surface,
+                            child: Column(
+                              children: [
+                                _PanelHandle(
+                                  collapsed: _panelCollapsed,
+                                  onToggle: () => setState(
+                                    () => _panelCollapsed = !_panelCollapsed,
+                                  ),
+                                ),
+                                if (!_panelCollapsed && hasHistogram)
+                                  _HistogramDrawer(
                                         open: _histogramOpen,
                                         setOpen: (v) =>
                                             setState(() => _histogramOpen = v),
@@ -813,16 +804,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                                         ),
                                       ),
                                     ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
+                    );
               }
 
               // Docked Instrument Tray layout (Lightroom Mobile parity):
@@ -932,18 +921,9 @@ class _PanelHandle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final glassmorphic = ref.watch(glassmorphicUiProvider);
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: glassmorphic ? 16 : 0,
-          sigmaY: glassmorphic ? 16 : 0,
-        ),
-        child: Material(
-          color: glassmorphic
-              ? scheme.surface.withValues(alpha: 0.65)
-              : scheme.surface,
-          child: InkWell(
+    return Material(
+      color: scheme.surface,
+      child: InkWell(
             onTap: onToggle,
             onDoubleTap: onDoubleTap,
             child: Column(
@@ -985,9 +965,7 @@ class _PanelHandle extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 
@@ -1143,8 +1121,8 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
                 ),
               child: BackdropFilter(
                 filter: ImageFilter.blur(
-                  sigmaX: (glassmorphic && contentHeight > 0.5) ? 20 : 0,
-                  sigmaY: (glassmorphic && contentHeight > 0.5) ? 20 : 0,
+                  sigmaX: (glassmorphic && contentHeight > 0.5) ? 8 : 0,
+                  sigmaY: (glassmorphic && contentHeight > 0.5) ? 8 : 0,
                 ),
                 child: Material(
                   color: glassmorphic

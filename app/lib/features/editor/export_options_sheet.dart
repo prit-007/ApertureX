@@ -566,13 +566,13 @@ class _ExportOptionsSheetContentState
                           ),
                         ),
                         Expanded(
-                          child: Slider(
+                          child: ProScrubTrack(
                             value: exportSettings.hdrHeadroom,
                             min: 1.0,
                             max: 4.0,
-                            divisions: 30,
+                            defaultValue: 2.0,
                             onChanged: (val) {
-                              exportNotifier.setHdrHeadroom(val);
+                              exportNotifier.setHdrHeadroom((val * 10).round() / 10.0);
                             },
                           ),
                         ),
@@ -608,22 +608,23 @@ class _ExportOptionsSheetContentState
                 ),
                 if (_brandingExpanded) ...[
                   // 1. Museum Frame (EXIF Print)
-                  SwitchListTile(
-                    key: const Key('museum_frame_switch'),
-                    secondary: const Icon(Icons.crop_original_outlined),
-                    title: const Text('Add Museum Frame'),
-                    subtitle: const Text(
-                      'Pristine border with camera & exposure typography',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                    child: ProToggleRow(
+                      key: const Key('museum_frame_switch'),
+                      icon: Icons.crop_original_outlined,
+                      title: 'Add Museum Frame',
+                      subtitle: 'Pristine border with camera & exposure typography',
+                      value: branding.enableMuseumFrame,
+                      onChanged: (enabled) {
+                        brandingNotifier.setMuseumFrame(
+                          enabled: enabled,
+                          themeIndex: branding.frameThemeIndex,
+                          line1: _exifLine1Controller.text,
+                          line2: _exifLine2Controller.text,
+                        );
+                      },
                     ),
-                    value: branding.enableMuseumFrame,
-                    onChanged: (enabled) {
-                      brandingNotifier.setMuseumFrame(
-                        enabled: enabled,
-                        themeIndex: branding.frameThemeIndex,
-                        line1: _exifLine1Controller.text,
-                        line2: _exifLine2Controller.text,
-                      );
-                    },
                   ),
                   if (branding.enableMuseumFrame) ...[
                     Padding(
@@ -698,20 +699,21 @@ class _ExportOptionsSheetContentState
                   const Divider(indent: Insets.lg, endIndent: Insets.lg),
 
                   // 2. Custom Photographer Signature
-                  SwitchListTile(
-                    key: const Key('signature_switch'),
-                    secondary: const Icon(Icons.draw_outlined),
-                    title: const Text('Photographer Signature'),
-                    subtitle: const Text(
-                      'Anti-aliased vector text with anti-halation drop shadow',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                    child: ProToggleRow(
+                      key: const Key('signature_switch'),
+                      icon: Icons.draw_outlined,
+                      title: 'Photographer Signature',
+                      subtitle: 'Anti-aliased vector text with anti-halation drop shadow',
+                      value: branding.enableSignature,
+                      onChanged: (enabled) {
+                        brandingNotifier.setSignature(
+                          enabled: enabled,
+                          text: _signatureController.text,
+                        );
+                      },
                     ),
-                    value: branding.enableSignature,
-                    onChanged: (enabled) {
-                      brandingNotifier.setSignature(
-                        enabled: enabled,
-                        text: _signatureController.text,
-                      );
-                    },
                   ),
                   if (branding.enableSignature) ...[
                     Padding(
@@ -804,12 +806,13 @@ class _ExportOptionsSheetContentState
                             'Opacity (${(branding.signatureOpacity * 100).round()}%):',
                             style: theme.textTheme.labelMedium,
                           ),
+                          const SizedBox(width: Insets.sm),
                           Expanded(
-                            child: Slider(
+                            child: ProScrubTrack(
                               value: branding.signatureOpacity,
                               min: 0.1,
                               max: 1.0,
-                              divisions: 18,
+                              defaultValue: 0.85,
                               onChanged: (val) {
                                 brandingNotifier.setSignature(
                                   enabled: true,
@@ -826,34 +829,37 @@ class _ExportOptionsSheetContentState
                   const Divider(indent: Insets.lg, endIndent: Insets.lg),
 
                   // 3. Opt-in FOSS Flex Badge
-                  SwitchListTile(
-                    key: const Key('foss_badge_switch'),
-                    secondary: const Icon(Icons.verified_outlined),
-                    title: const Text('Show ApertureX Badge'),
-                    subtitle: const Text(
-                      '⬡ Edited in ApertureX | 100% Offline',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                    child: ProToggleRow(
+                      key: const Key('foss_badge_switch'),
+                      icon: Icons.verified_outlined,
+                      title: 'Show ApertureX Badge',
+                      subtitle: '⬡ Edited in ApertureX | 100% Offline',
+                      value: branding.enableFossBadge,
+                      onChanged: (enabled) {
+                        brandingNotifier.setFossBadge(enabled);
+                      },
                     ),
-                    value: branding.enableFossBadge,
-                    onChanged: (enabled) {
-                      brandingNotifier.setFossBadge(enabled);
-                    },
                   ),
                 ],
 
                 const Divider(height: 1),
 
                 // Progressive Disclosure Section: C2PA Content Credentials
-                SwitchListTile(
-                  key: const Key('c2pa_switch'),
-                  secondary: const Icon(Icons.fingerprint_outlined),
-                  title: const Text('Cryptographic Provenance (C2PA)'),
-                  subtitle: const Text(
-                    'Offline hardware key signature embedded in APP11 metadata to prove authenticity',
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                  child: ProToggleRow(
+                    key: const Key('c2pa_switch'),
+                    icon: Icons.fingerprint_outlined,
+                    title: 'Cryptographic Provenance (C2PA)',
+                    subtitle:
+                        'Offline hardware key signature embedded in APP11 metadata to prove authenticity',
+                    value: branding.enableC2pa,
+                    onChanged: (enabled) {
+                      brandingNotifier.setC2pa(enabled);
+                    },
                   ),
-                  value: branding.enableC2pa,
-                  onChanged: (enabled) {
-                    brandingNotifier.setC2pa(enabled);
-                  },
                 ),
                 const SizedBox(height: Insets.sm),
               ],

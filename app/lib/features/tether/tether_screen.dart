@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../ui/common/pro_controls.dart';
 import 'tether_controller.dart';
 import 'tether_hud.dart';
 
@@ -248,14 +249,14 @@ class TetherScreen extends ConsumerWidget {
                   title: const Text('Destination Folder'),
                   subtitle: Text(state.session.destinationPath),
                 ),
-                SwitchListTile(
-                  title: const Text('Auto-Select Latest Capture'),
+                ProToggleRow(
+                  title: 'Auto-Select Latest Capture',
                   value: state.session.autoSelectLatest,
                   onChanged: (v) => notifier.configureSession(autoSelectLatest: v),
                 ),
-                SwitchListTile(
-                  title: const Text('Auto-Apply Active Edit Recipe'),
-                  subtitle: const Text('Instantly grade incoming RAW captures'),
+                ProToggleRow(
+                  title: 'Auto-Apply Active Edit Recipe',
+                  subtitle: 'Instantly grade incoming RAW captures',
                   value: state.session.autoApplyRecipe,
                   onChanged: (v) => notifier.configureSession(autoApplyRecipe: v),
                 ),

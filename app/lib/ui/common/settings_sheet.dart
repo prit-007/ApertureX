@@ -27,6 +27,7 @@ import 'looks_sheet.dart';
 import 'lut_export_sheet.dart';
 import 'lut_import_sheet.dart';
 import 'mask_controls.dart';
+import 'pro_controls.dart';
 import 'xmp_import_sheet.dart';
 import 'editor_guide_sheet.dart';
 import '../../features/editor/image_info_sheet.dart';
@@ -210,14 +211,14 @@ class SettingsSheet extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    Slider(
+                    ProScrubTrack(
                       value: exposureAssist.zebraHigh,
                       min: 0.80,
                       max: 1.00,
-                      divisions: 20,
+                      defaultValue: 0.95,
                       onChanged: (val) => ref
                           .read(exposureAssistProvider.notifier)
-                          .setThresholds(high: val),
+                          .setThresholds(high: (val * 100).round() / 100.0),
                     ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -236,14 +237,14 @@ class SettingsSheet extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    Slider(
+                    ProScrubTrack(
                       value: exposureAssist.zebraLow,
                       min: 0.00,
                       max: 0.10,
-                      divisions: 10,
+                      defaultValue: 0.02,
                       onChanged: (val) => ref
                           .read(exposureAssistProvider.notifier)
-                          .setThresholds(low: val),
+                          .setThresholds(low: (val * 100).round() / 100.0),
                     ),
                   ],
                 ),
@@ -302,18 +303,10 @@ class SettingsSheet extends ConsumerWidget {
               onSelectionChanged: (s) =>
                   ref.read(themeModeProvider.notifier).setThemeMode(s.first),
             ),
-            SwitchListTile.adaptive(
-              dense: true,
+            ProToggleRow(
               key: const Key('settings-glassmorphic-toggle'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Glassmorphic UI',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-              subtitle: const Text(
-                'Translucent frosted-glass panels and HUD so photo stays visible',
-                style: TextStyle(fontSize: 11),
-              ),
+              title: 'Glassmorphic UI',
+              subtitle: 'Translucent frosted-glass panels and HUD so photo stays visible',
               value: ref.watch(glassmorphicUiProvider),
               onChanged: (val) =>
                   ref.read(glassmorphicUiProvider.notifier).setEnabled(val),
@@ -326,35 +319,19 @@ class SettingsSheet extends ConsumerWidget {
           context: context,
           children: [
             _cardHeader(theme, 'Stylus & Input', Icons.draw_outlined),
-            SwitchListTile.adaptive(
-              dense: true,
+            ProToggleRow(
               key: const Key('settings-stylus-palm-rejection'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Palm Rejection',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-              subtitle: const Text(
-                'Reject touch pointer events when using active pen',
-                style: TextStyle(fontSize: 11),
-              ),
+              title: 'Palm Rejection',
+              subtitle: 'Reject touch pointer events when using active pen',
               value: stylus.palmRejection,
               onChanged: (val) =>
                   ref.read(stylusSettingsProvider.notifier).setPalmRejection(val),
             ),
             const Divider(height: 1),
-            SwitchListTile.adaptive(
-              dense: true,
+            ProToggleRow(
               key: const Key('settings-stylus-pressure-sensitivity'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Pressure Sensitivity',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-              subtitle: const Text(
-                'Vary brush flow with pen pressure',
-                style: TextStyle(fontSize: 11),
-              ),
+              title: 'Pressure Sensitivity',
+              subtitle: 'Vary brush flow with pen pressure',
               value: stylus.pressureSensitivity,
               onChanged: (val) =>
                   ref.read(stylusSettingsProvider.notifier).setPressureSensitivity(val),
@@ -499,15 +476,10 @@ class SettingsSheet extends ConsumerWidget {
           context: context,
           children: [
             _cardHeader(theme, 'Privacy & Local AI', Icons.lock_outline),
-            SwitchListTile.adaptive(
-              dense: true,
+            ProToggleRow(
               key: const Key('settings-ai-consent-toggle'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('On-device AI processing', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-              subtitle: const Text(
-                'Enables local intelligent masking (Select Subject/Sky). 100% offline, zero telemetry.',
-                style: TextStyle(fontSize: 11),
-              ),
+              title: 'On-device AI processing',
+              subtitle: 'Enables local intelligent masking (Select Subject/Sky). 100% offline, zero telemetry.',
               value: ref.watch(aiConsentProvider) == AiConsentStatus.granted,
               onChanged: (val) {
                 if (val) {
@@ -746,12 +718,11 @@ class _ExportSection extends ConsumerWidget {
           children: [
             const SizedBox(width: 72, child: Text('Quality', style: TextStyle(fontSize: 12))),
             Expanded(
-              child: Slider(
+              child: ProScrubTrack(
                 value: settings.quality.toDouble(),
                 min: 60,
                 max: 100,
-                divisions: 40,
-                label: '${settings.quality}',
+                defaultValue: 92,
                 onChanged: (v) => notifier.setQuality(v.round()),
               ),
             ),
