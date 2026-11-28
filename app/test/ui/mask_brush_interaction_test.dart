@@ -211,7 +211,7 @@ void main() {
       find.byKey(const Key('mask-inline-exposure-slider')),
       const Offset(120, 0),
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     final layer = container.read(recipeControllerProvider).recipe.layers.first;
     expect(layer.exposure, greaterThan(0.5));

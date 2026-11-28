@@ -6,6 +6,7 @@ import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/settings/app_settings.dart';
 import 'package:aperturex/settings/shell_preference.dart';
 import 'package:aperturex/ui/app_shell.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:aperturex/ui/lightroom/lightroom_shell.dart';
 import 'package:aperturex/ui/snapseed/snapseed_shell.dart';
 import 'package:aperturex/ui/common/brush_toolbar.dart';
@@ -119,7 +120,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Blur'));
       await tester.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsWidgets);
+      expect(find.byType(ProToggleRow), findsWidgets);
 
       // Tap Pro Tools Master Tab, then Optics sub-tab
       await tester.scrollUntilVisible(
@@ -133,7 +134,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Optics'));
       await tester.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsWidgets);
+      expect(find.byType(ProToggleRow), findsWidgets);
     });
 
     testWidgets('uses OrientationBuilder to adapt portrait vs landscape', (

@@ -16,6 +16,7 @@ import '../../features/presets/preset_catalog.dart';
 import '../common/app_sheet.dart';
 import '../common/looks_sheet.dart';
 import '../common/preset_preview_thumbnail.dart';
+import '../common/pro_controls.dart';
 
 /// Panel for applying built-in looks and community presets to the current image.
 class LooksPresetsPanel extends ConsumerStatefulWidget {
@@ -302,23 +303,20 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 2,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                      ),
-                      child: Slider(
-                        key: const Key('preset-strength-slider'),
-                        value: _activePresetAmount,
-                        min: 0.0,
-                        max: 2.0,
-                        divisions: 40,
-                        onChanged: (val) {
-                          setState(() => _activePresetAmount = val);
-                          notifier.applyTool(_activePresetTool!, amount: val);
-                        },
-                      ),
+                    child: ProScrubTrack(
+                      key: const Key('preset-strength-slider'),
+                      value: _activePresetAmount,
+                      min: 0.0,
+                      max: 2.0,
+                      defaultValue: 1.0,
+                      height: 28,
+                      onChanged: (val) {
+                        setState(() => _activePresetAmount = val);
+                        notifier.applyTool(_activePresetTool!, amount: val);
+                      },
+                      onChangeEnd: (_) {
+                        notifier.commit(label: _activePresetTool!.name);
+                      },
                     ),
                   ),
                   IconButton(

@@ -620,6 +620,7 @@ class _TrackState extends ConsumerState<_Track> {
                   child: CustomPaint(
                     size: Size(width, 36),
                     painter: _TrackPainter(
+                      parameter: widget.parameter,
                       math: widget.math,
                       value: widget.value,
                       scheme: widget.scheme,
@@ -639,6 +640,7 @@ class _TrackState extends ConsumerState<_Track> {
 
 class _TrackPainter extends CustomPainter {
   _TrackPainter({
+    required this.parameter,
     required this.math,
     required this.value,
     required this.scheme,
@@ -646,6 +648,7 @@ class _TrackPainter extends CustomPainter {
     this.isDragging = false,
   });
 
+  final Parameter parameter;
   final SliderMath math;
   final double value;
   final ColorScheme scheme;
@@ -655,95 +658,120 @@ class _TrackPainter extends CustomPainter {
   final bool muted;
   final bool isDragging;
 
+  Gradient? _semanticGradient() {
+    if (muted) return null;
+    return switch (parameter) {
+      Parameter.temperature => const LinearGradient(
+          colors: [Color(0xFF4C8DFF), Color(0xFF7A7D85), Color(0xFFFFB247)],
+        ),
+      Parameter.tint => const LinearGradient(
+          colors: [Color(0xFF4CD97B), Color(0xFF7A7D85), Color(0xFFE95FD5)],
+        ),
+      Parameter.vibrance || Parameter.saturation => const LinearGradient(
+          colors: [
+            Color(0xFF6B6B70),
+            Color(0xFF6096FF),
+            Color(0xFF4CD97B),
+            Color(0xFFFFB247),
+            Color(0xFFFF5E73),
+          ],
+        ),
+      _ => null,
+    };
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
-    const trackH = 4.0;
-
-    // Background track rail
-    canvas.drawLine(
-      Offset(0, cy),
-      Offset(size.width, cy),
-      Paint()
-        ..color = scheme.onSurface.withValues(alpha: 0.16)
-        ..strokeWidth = trackH
-        ..strokeCap = StrokeCap.round,
+    const trackH = 3.0;
+    final railRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, cy - trackH / 2, size.width, trackH),
+      const Radius.circular(trackH / 2),
     );
+
+    final gradient = _semanticGradient();
+    if (gradient != null) {
+      canvas.drawRRect(
+        railRect,
+        Paint()..shader = gradient.createShader(railRect.outerRect),
+      );
+    } else {
+      canvas.drawRRect(
+        railRect,
+        Paint()..color = scheme.onSurface.withValues(alpha: 0.14),
+      );
+    }
 
     // Neutral graduation notch / center detent marker
     final nx = math.neutralFraction * size.width;
     canvas.drawLine(
-      Offset(nx, cy - 8),
-      Offset(nx, cy + 8),
+      Offset(nx, cy - 6.5),
+      Offset(nx, cy + 6.5),
       Paint()
-        ..color = scheme.onSurfaceVariant.withValues(alpha: 0.75)
-        ..strokeWidth = 2.0
+        ..color = scheme.onSurfaceVariant.withValues(alpha: 0.65)
+        ..strokeWidth = 1.5
         ..strokeCap = StrokeCap.round,
     );
 
     // Active fill between neutral and the current value (dimmed while muted)
     final accent = muted ? scheme.surfaceContainerHighest : scheme.primary;
-    final (start, end) = math.fillRange(value);
-    canvas.drawLine(
-      Offset(start * size.width, cy),
-      Offset(end * size.width, cy),
-      Paint()
-        ..color = accent
-        ..strokeWidth = trackH
-        ..strokeCap = StrokeCap.round,
-    );
+    if (gradient == null) {
+      final (start, end) = math.fillRange(value);
+      canvas.drawLine(
+        Offset(start * size.width, cy),
+        Offset(end * size.width, cy),
+        Paint()
+          ..color = accent
+          ..strokeWidth = trackH
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
     // Thumb position & dimensions
-    final thumbX = math.fractionOf(value) * size.width;
-    final thumbRadius = isDragging ? 10.0 : 8.5;
+    final thumbX = (math.fractionOf(value) * size.width)
+        .clamp(7.0, size.width - 7.0);
+    final thumbRadius = isDragging ? 9.0 : 7.0;
+    final isModified = value != math.spec.neutral;
 
     // Touch feedback glow halo while scrubbing
     if (isDragging && !muted) {
       canvas.drawCircle(
         Offset(thumbX, cy),
-        17.0,
-        Paint()..color = accent.withValues(alpha: 0.22),
+        15.0,
+        Paint()..color = accent.withValues(alpha: 0.18),
       );
     }
 
-    // Drop shadow under thumb for pop
-    canvas.drawCircle(
-      Offset(thumbX, cy + 1.2),
-      thumbRadius,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.35)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
-
-    // Outer thumb body
+    // Crisp studio thumb (zero MaskFilter.blur per-frame overhead)
     canvas.drawCircle(
       Offset(thumbX, cy),
       thumbRadius,
-      Paint()..color = accent,
+      Paint()..color = scheme.surfaceContainerLowest,
     );
-
-    // Crisp highlight ring
     canvas.drawCircle(
       Offset(thumbX, cy),
       thumbRadius,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.40)
+        ..color = muted
+            ? scheme.outline
+            : (isModified ? accent : scheme.onSurface)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
+        ..strokeWidth = isDragging ? 2.2 : 1.75,
     );
 
     // Inner indicator dot if modified
-    if (value != math.spec.neutral && !muted) {
+    if (isModified && !muted) {
       canvas.drawCircle(
         Offset(thumbX, cy),
-        2.5,
-        Paint()..color = scheme.onPrimary,
+        2.3,
+        Paint()..color = accent,
       );
     }
   }
 
   @override
   bool shouldRepaint(_TrackPainter old) =>
+      old.parameter != parameter ||
       old.value != value ||
       old.scheme != scheme ||
       old.muted != muted ||

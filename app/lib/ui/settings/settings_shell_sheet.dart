@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import '../../l10n/app_strings.dart';
 import '../../settings/app_settings.dart';
 import '../../settings/shell_preference.dart';
+import '../common/pro_controls.dart';
 
 /// Settings sheet for Workspace & Shell configuration (Lightroom vs Snapseed, Theme, Glassmorphism).
 class SettingsShellSheet extends ConsumerWidget {
@@ -74,18 +75,11 @@ class SettingsShellSheet extends ConsumerWidget {
                 ref.read(themeModeProvider.notifier).setThemeMode(s.first),
           ),
           const SizedBox(height: 16),
-          SwitchListTile.adaptive(
-            dense: true,
+          ProToggleRow(
             key: const Key('settings-glassmorphic-toggle'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              strings.glassmorphicUi,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              strings.glassmorphicUiDesc,
-              style: const TextStyle(fontSize: 12.0),
-            ),
+            icon: Icons.blur_on_outlined,
+            title: strings.glassmorphicUi,
+            subtitle: strings.glassmorphicUiDesc,
             value: ref.watch(glassmorphicUiProvider),
             onChanged: (val) =>
                 ref.read(glassmorphicUiProvider.notifier).setEnabled(val),

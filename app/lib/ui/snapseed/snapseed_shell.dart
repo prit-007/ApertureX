@@ -21,6 +21,7 @@ import '../common/history_tree_sheet.dart';
 import '../common/mask_controls.dart';
 import '../common/precision_rotation_dial.dart';
 import '../common/preset_preview_thumbnail.dart';
+import '../common/pro_controls.dart';
 import 'edit_hud.dart';
 import 'snapseed_gesture_hud.dart';
 import 'snapseed_tools_sheet.dart';
@@ -878,23 +879,20 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: SliderTheme(
-                                        data: SliderTheme.of(context).copyWith(
-                                          trackHeight: 2,
-                                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                                        ),
-                                        child: Slider(
-                                          key: const Key('snapseed-preset-strength-slider'),
-                                          value: _activePresetAmount,
-                                          min: 0.0,
-                                          max: 2.0,
-                                          divisions: 40,
-                                          onChanged: (val) {
-                                            setState(() => _activePresetAmount = val);
-                                            ref.read(recipeControllerProvider.notifier).applyTool(activePreset, amount: val);
-                                          },
-                                        ),
+                                      child: ProScrubTrack(
+                                        key: const Key('snapseed-preset-strength-slider'),
+                                        value: _activePresetAmount,
+                                        min: 0.0,
+                                        max: 2.0,
+                                        defaultValue: 1.0,
+                                        height: 28,
+                                        onChanged: (val) {
+                                          setState(() => _activePresetAmount = val);
+                                          ref.read(recipeControllerProvider.notifier).applyTool(activePreset, amount: val);
+                                        },
+                                        onChangeEnd: (_) {
+                                          ref.read(recipeControllerProvider.notifier).commit(label: activePreset.name);
+                                        },
                                       ),
                                     ),
                                     IconButton(

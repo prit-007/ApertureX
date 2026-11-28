@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings/export_branding_settings.dart';
 import '../../settings/export_settings.dart';
+import '../common/pro_controls.dart';
 
 /// Settings sheet for Export Defaults (Quality, Max Dimensions, C2PA).
 class SettingsExportDefaultsSheet extends ConsumerWidget {
@@ -50,18 +51,25 @@ class SettingsExportDefaultsSheet extends ConsumerWidget {
             children: [
               SizedBox(width: 72, child: Text(strings.quality, style: const TextStyle(fontSize: 12.0))),
               Expanded(
-                child: Slider(
+                child: ProScrubTrack(
                   value: settings.quality.toDouble(),
                   min: 60,
                   max: 100,
-                  divisions: 40,
-                  label: '${settings.quality}',
+                  defaultValue: 92,
                   onChanged: (v) => notifier.setQuality(v.round()),
                 ),
               ),
               SizedBox(
-                width: 36,
-                child: Text('${settings.quality}%', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.0)),
+                width: 40,
+                child: Text(
+                  '${settings.quality}%',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 12.0,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),
@@ -70,24 +78,19 @@ class SettingsExportDefaultsSheet extends ConsumerWidget {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(strings.maxSizeLongSide, style: const TextStyle(fontSize: 12.0)),
           ),
-          Wrap(
-            spacing: 8,
-            children: [
+          ProSegmentBar<int>(
+            options: [
               for (final (label, dim) in _sizes)
-                ChoiceChip(
-                  label: Text(dim == 0 ? strings.sizeOriginal : label, style: const TextStyle(fontSize: 12.0)),
-                  selected: settings.maxDim == dim,
-                  showCheckmark: false,
-                  onSelected: (_) => notifier.setMaxDim(dim),
-                ),
+                (dim, dim == 0 ? strings.sizeOriginal : label),
             ],
+            selected: settings.maxDim,
+            onSelected: notifier.setMaxDim,
           ),
           const SizedBox(height: 16),
-          SwitchListTile.adaptive(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(strings.c2paContentCredentials, style: const TextStyle(fontSize: 12.0)),
-            subtitle: Text(strings.c2paDesc, style: const TextStyle(fontSize: 12.0)),
+          ProToggleRow(
+            icon: Icons.verified_user_outlined,
+            title: strings.c2paContentCredentials,
+            subtitle: strings.c2paDesc,
             value: branding.enableC2pa,
             onChanged: (val) {
               ref.read(exportBrandingProvider.notifier).setC2pa(val);

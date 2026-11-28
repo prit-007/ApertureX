@@ -12,7 +12,7 @@ import 'design_tokens.dart';
 class AppTheme {
   const AppTheme._();
 
-  static const Color seed = Color(0xFF6750A4);
+  static const Color seed = Color(0xFF3898FF);
 
   static ThemeData light([ColorScheme? dynamic]) => _build(
     _neutralize(
@@ -95,10 +95,47 @@ class AppTheme {
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: scheme.primary,
-        inactiveTrackColor: scheme.surfaceContainerHighest,
-        thumbColor: scheme.primary,
-        overlayColor: scheme.primary.withValues(alpha: 0.12),
-        trackHeight: 4,
+        inactiveTrackColor: scheme.onSurface.withValues(alpha: 0.14),
+        thumbColor: scheme.onSurface,
+        overlayColor: scheme.primary.withValues(alpha: 0.14),
+        trackHeight: 2.5,
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 6.5,
+          elevation: 0,
+          pressedElevation: 0,
+        ),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.onPrimary;
+          }
+          return scheme.onSurfaceVariant;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.primary;
+          }
+          return scheme.surfaceContainerHighest;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return scheme.outlineVariant;
+        }),
+        trackOutlineWidth: const WidgetStatePropertyAll(1.0),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: const RoundedRectangleBorder(borderRadius: Radii.xsAll),
+        side: BorderSide(color: scheme.outline, width: 1.25),
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.primary;
+          }
+          return Colors.transparent;
+        }),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: scheme.surfaceContainerHigh,
@@ -191,28 +228,28 @@ class AppTheme {
   static ColorScheme _neutralize(ColorScheme s, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return s.copyWith(
-      surface: dark ? const Color(0xFF0B0B0C) : const Color(0xFFF7F7F7),
-      onSurface: dark ? const Color(0xFFECECEC) : const Color(0xFF1B1B1B),
+      surface: dark ? const Color(0xFF0A0A0B) : const Color(0xFFF6F6F7),
+      onSurface: dark ? const Color(0xFFF0F0F2) : const Color(0xFF18181B),
       onSurfaceVariant: dark
-          ? const Color(0xFFB0B0B0)
-          : const Color(0xFF4A4A4A),
+          ? const Color(0xFFA6A6AD)
+          : const Color(0xFF52525B),
       surfaceContainerLowest: dark
           ? const Color(0xFF050506)
           : const Color(0xFFFFFFFF),
       surfaceContainerLow: dark
-          ? const Color(0xFF121214)
-          : const Color(0xFFF1F1F1),
+          ? const Color(0xFF111113)
+          : const Color(0xFFF0F0F2),
       surfaceContainer: dark
-          ? const Color(0xFF18181A)
-          : const Color(0xFFEBEBEB),
+          ? const Color(0xFF17171A)
+          : const Color(0xFFE9E9EC),
       surfaceContainerHigh: dark
-          ? const Color(0xFF202022)
-          : const Color(0xFFE4E4E4),
+          ? const Color(0xFF1F1F23)
+          : const Color(0xFFE2E2E6),
       surfaceContainerHighest: dark
-          ? const Color(0xFF262628)
-          : const Color(0xFFDDDDDD),
-      outline: dark ? const Color(0xFF38383B) : const Color(0xFFBFBFBF),
-      outlineVariant: dark ? const Color(0xFF262628) : const Color(0xFFD5D5D5),
+          ? const Color(0xFF28282D)
+          : const Color(0xFFD9D9DF),
+      outline: dark ? const Color(0xFF3E3E46) : const Color(0xFFB8B8C2),
+      outlineVariant: dark ? const Color(0xFF2B2B31) : const Color(0xFFD2D2DA),
     );
   }
 }

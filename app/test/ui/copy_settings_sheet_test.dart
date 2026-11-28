@@ -4,6 +4,7 @@ import 'package:aperturex/edit/parameter.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/edit/settings_clipboard.dart';
 import 'package:aperturex/ui/common/copy_settings_sheet.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,10 +97,10 @@ void main() {
           // Behavioural guard: Modified Only still narrows the selection.
           await tester.tap(modifiedOnly);
           await tester.pumpAndSettle();
-          final tile = tester.widget<CheckboxListTile>(
+          final tile = tester.widget<ProToggleRow>(
             find.ancestor(
               of: find.text('Light / Basic Tone'),
-              matching: find.byType(CheckboxListTile),
+              matching: find.byType(ProToggleRow),
             ),
           );
           expect(tile.value, isTrue,

@@ -10,6 +10,7 @@ import '../../edit/recipe_controller.dart';
 import '../../edit/selective_recipe.dart';
 import '../../edit/settings_clipboard.dart';
 import 'app_sheet.dart';
+import 'pro_controls.dart';
 
 class CopySettingsSheet extends ConsumerStatefulWidget {
   const CopySettingsSheet({super.key});
@@ -88,29 +89,16 @@ class _CopySettingsSheetState extends ConsumerState<CopySettingsSheet> {
         ...RecipeSection.values.map((section) {
           final isModified = _modified.contains(section);
           final isChecked = _selected.contains(section);
-          return CheckboxListTile(
-            dense: true,
+          return ProToggleRow(
+            compact: true,
+            title: _sectionTitle(section),
+            subtitle: isModified
+                ? '${_sectionSubtitle(section)} · Edited'
+                : _sectionSubtitle(section),
             value: isChecked,
-            title: Text(
-              _sectionTitle(section),
-              style: TextStyle(
-                fontWeight: isModified ? FontWeight.w600 : FontWeight.normal,
-              ),
-            ),
-            subtitle: Text(
-              isModified
-                  ? '${_sectionSubtitle(section)} • Edited'
-                  : _sectionSubtitle(section),
-              style: TextStyle(
-                color: isModified
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 11,
-              ),
-            ),
             onChanged: (val) {
               setState(() {
-                if (val == true) {
+                if (val) {
                   _selected.add(section);
                 } else {
                   _selected.remove(section);

@@ -8,6 +8,7 @@ import 'package:aperturex/settings/ai_consent.dart';
 import 'package:aperturex/src/rust/api/mask.dart' as rust_mask;
 import 'package:aperturex/ui/common/blur_controls.dart';
 import 'package:aperturex/ui/common/parameter_control.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,12 +47,12 @@ void main() {
     await pumpBlurControls(tester);
 
     // Initially disabled, so parameter controls for blur should not be rendered
-    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.byType(ProToggleRow), findsOneWidget);
     expect(find.byType(ParameterControl), findsNothing);
     expect(container.read(recipeControllerProvider).recipe.blurEnabled, isFalse);
 
     // Toggle switch on
-    await tester.tap(find.byType(SwitchListTile));
+    await tester.tap(find.byType(ProToggleRow));
     await tester.pumpAndSettle();
 
     expect(container.read(recipeControllerProvider).recipe.blurEnabled, isTrue);

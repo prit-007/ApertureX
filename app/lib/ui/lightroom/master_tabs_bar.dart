@@ -47,53 +47,45 @@ class MasterTabsBar extends ConsumerWidget {
     Widget chip(MasterTab tab, bool selected, bool isModified,
         VoidCallback onTap) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: ChoiceChip(
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(masterTabLabel(tab, AppStrings.of(context))),
-              if (isModified) ...[
-                const SizedBox(width: 4),
-                Container(
-                  key: Key('applied-dot-${tab.name}'),
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: AppMotion.responsive(context, Durations.short2),
+            curve: Easing.standard,
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: ProSurface.pill(scheme, selected: selected),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  masterTabLabel(tab, AppStrings.of(context)),
+                  style: TextStyle(
+                    fontSize: 12,
+                    letterSpacing: 0.25,
                     color: selected
                         ? scheme.primary
-                        : scheme.primary.withValues(alpha: 0.85),
+                        : scheme.onSurfaceVariant,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
+                if (isModified) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    key: Key('applied-dot-${tab.name}'),
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.primary.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
               ],
-            ],
-          ),
-          selected: selected,
-          onSelected: (_) => onTap(),
-          showCheckmark: false,
-          visualDensity: VisualDensity.compact,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          side: BorderSide(
-            color: selected
-                ? scheme.primary
-                : isModified
-                    ? scheme.primary.withValues(alpha: 0.5)
-                    : scheme.outlineVariant.withValues(alpha: 0.4),
-            width: selected ? 1.2 : 1.0,
-          ),
-          selectedColor: scheme.primary.withValues(alpha: 0.2),
-          backgroundColor:
-              scheme.surfaceContainerHigh.withValues(alpha: 0.45),
-          labelStyle: TextStyle(
-            fontSize: 12,
-            letterSpacing: 0.4,
-            color: selected
-                ? scheme.primary
-                : scheme.onSurfaceVariant,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
       );

@@ -17,6 +17,7 @@ import '../../settings/ai_consent.dart';
 import '../../src/rust/api/mask.dart' as rust_mask;
 import 'mask_controls.dart';
 import 'parameter_control.dart';
+import 'pro_controls.dart';
 
 /// Function signature for subject detection used to place the focus plane.
 typedef SubjectDetectorFn = Future<rust_mask.DetectedSubject?> Function(Uint8List imageBytes);
@@ -72,18 +73,21 @@ class BlurControls extends ConsumerWidget {
             initiallyExpanded: true,
             title: _PanelTitle(AppStrings.of(context).blurSectionLensBlur),
             children: [
-              SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                title: Text(AppStrings.of(context).blurDepthAware),
-                subtitle: Text(AppStrings.of(context).blurDepthAwareSubtitle),
-                visualDensity: VisualDensity.compact,
-                value: blurEnabled,
-                onChanged: (val) async {
-                  notifier.setBlurEnabled(val);
-                  if (val) {
-                    await _applySubjectFocus(context, ref);
-                  }
-                },
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: ProToggleRow(
+                  compact: true,
+                  icon: Icons.blur_on_outlined,
+                  title: AppStrings.of(context).blurDepthAware,
+                  subtitle: AppStrings.of(context).blurDepthAwareSubtitle,
+                  value: blurEnabled,
+                  onChanged: (val) async {
+                    notifier.setBlurEnabled(val);
+                    if (val) {
+                      await _applySubjectFocus(context, ref);
+                    }
+                  },
+                ),
               ),
               if (blurEnabled) ...[
                 Padding(
