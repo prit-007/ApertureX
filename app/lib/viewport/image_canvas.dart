@@ -571,8 +571,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       final jpeg =
           widget.imageBytes ??
           await AxEngine.syntheticJpeg(width: 1024, height: 1024);
-      // Original frame dims for the ROI overlay (#55): header-only, RAW
-      // excluded (no region decode path for demosaiced data).
+      // Original frame dims for the ROI overlay (#55): header-only for both
+      // JPEG and RAW (RAW tiles decode via `decodeRawRoi`).
       _roiBytes = jpeg;
       if (isRawImage(jpeg)) {
         try {
@@ -585,7 +585,11 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
             tileSize: _tileSize,
           );
         } catch (e) {
-          axLog(LogDomain.engine, 'RAW dimensions load failed: $e');
+          axLog(
+            LogDomain.engine,
+            'RAW dimensions header read failed (falling back to decoded dims): $e',
+            level: LogLevel.warning,
+          );
           _fullW = 0;
           _fullH = 0;
           _tileGrid = null;
@@ -652,7 +656,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         proxy.$1.dispose();
         return;
       }
-      if (!rawInput && _fullW == 0 && proxy.$3 > 0) {
+      if (_fullW == 0 && proxy.$3 > 0) {
         _fullW = proxy.$3;
         _fullH = proxy.$4;
         _tileGrid = TileGrid(

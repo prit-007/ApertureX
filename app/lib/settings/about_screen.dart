@@ -294,7 +294,7 @@ class AboutScreen extends StatelessWidget {
                 _thirdPartyTile(
                   title: 'UI, Touch & Gestures',
                   subtitle: 'extended_image (MIT), pro_image_editor fork (BSD-3-Clause, hm21), dynamic_color (Apache-2.0)',
-                  description: 'Enables 120 FPS pinch/pan tile compositing, Material You color harmonization, and fluid slider controls.',
+                  description: 'Enables fluid pinch/pan tile compositing, Material You color harmonization, and responsive slider controls.',
                 ),
                 const Divider(height: 1),
                 _thirdPartyTile(

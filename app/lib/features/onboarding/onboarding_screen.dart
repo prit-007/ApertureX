@@ -83,7 +83,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             'State-of-the-art on-device AI tools and cinema-grade exposure assist built directly into the viewport.',
         highlights: [
           'AI Neural Denoise & one-tap Subject, Sky, and Face masking',
-          'Instant 120 FPS Wiper and Split Before/After (Y) comparisons',
+          'Real-time Wiper and Split Before/After (Y) comparisons',
           'ARRI 16-Zone False Color Heatmaps and ICC Soft Proofing',
         ],
       ),

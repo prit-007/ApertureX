@@ -328,7 +328,7 @@ class _ProToolsTab extends StatelessWidget {
           badge: '98% / 2% Assist 🦓',
           description:
               'Highlights blown whites (>98% IRE) and crushed shadows (<2% IRE) using animated 45° '
-              'diagonal stripes running live on the GPU shader at 120 FPS. Configurable in Settings.',
+              'diagonal stripes running live on the GPU shader. Configurable in Settings.',
           scheme: scheme,
           theme: theme,
         ),

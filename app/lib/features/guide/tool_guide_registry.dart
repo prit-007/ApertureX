@@ -256,7 +256,7 @@ class ToolGuideRegistry {
       id: 'geometry_crop',
       title: 'Crop, Rotate & GPU Perspective Warp',
       category: ToolCategory.geometry,
-      summary: 'Instant 120 FPS GPU-accelerated cropping, sub-degree leveling, and perspective keystoning.',
+      summary: 'Real-time GPU-accelerated cropping, sub-degree leveling, and perspective keystoning.',
       description:
           'ApertureX offloads live geometric transformations directly to Flutter Impeller Matrix4 shaders. '
           'Rotate with ultra-fine 0.06° resolution, level horizons automatically, or correct keystoning with 4-point perspective warp.',
@@ -366,7 +366,7 @@ class ToolGuideRegistry {
       id: 'split_compare',
       title: 'Before / After Split & Wiper Compare',
       category: ToolCategory.workflow,
-      summary: 'Toggle instantaneous side-by-side split screen (Y) or scrub with the 120 FPS draggable curtain.',
+      summary: 'Toggle instantaneous side-by-side split screen (Y) or scrub with the real-time draggable curtain.',
       description:
           'Compare your graded edits against the original unedited RAW capture. '
           'Press Y or tap the Split View icon to activate side-by-side or top-and-bottom view with synchronized zoom and pan. '
