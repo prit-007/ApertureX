@@ -317,6 +317,21 @@ class GeometryControls extends ConsumerWidget {
     }
 
     final isCurrentlyFullCrop = isFullCrop(geo.crop);
+    final cropW = (geo.crop[2] - geo.crop[0]).abs();
+    final cropH = (geo.crop[3] - geo.crop[1]).abs();
+    final currentAspect = cropH > 1e-4 ? cropW / cropH : 1.0;
+
+    bool matchesAspect(double target) =>
+        !isCurrentlyFullCrop && (currentAspect - target).abs() < 0.025;
+
+    final hasAnyGeometryEdit = !isCurrentlyFullCrop ||
+        geo.flipH ||
+        geo.flipV ||
+        geo.straighten.abs() >= 0.05 ||
+        geo.perspectiveX.abs() >= 0.005 ||
+        geo.perspectiveY.abs() >= 0.005 ||
+        geo.skewX.abs() >= 0.005 ||
+        geo.skewY.abs() >= 0.005;
 
     final aspectPresets = SizedBox(
       height: 34,
@@ -333,40 +348,79 @@ class GeometryControls extends ConsumerWidget {
           ),
           _AspectChip(
             label: '1:1',
-            isSelected: false,
+            isSelected: matchesAspect(1.0),
             onTap: () => applyAspect(1.0),
             scheme: scheme,
           ),
           _AspectChip(
             label: '4:5',
-            isSelected: false,
+            isSelected: matchesAspect(4.0 / 5.0),
             onTap: () => applyAspect(4.0 / 5.0),
             scheme: scheme,
           ),
           _AspectChip(
-            label: '16:9',
-            isSelected: false,
-            onTap: () => applyAspect(16.0 / 9.0),
-            scheme: scheme,
-          ),
-          _AspectChip(
-            label: '9:16',
-            isSelected: false,
-            onTap: () => applyAspect(9.0 / 16.0),
+            label: '4:3',
+            isSelected: matchesAspect(4.0 / 3.0),
+            onTap: () => applyAspect(4.0 / 3.0),
             scheme: scheme,
           ),
           _AspectChip(
             label: '3:2',
-            isSelected: false,
+            isSelected: matchesAspect(3.0 / 2.0),
             onTap: () => applyAspect(3.0 / 2.0),
             scheme: scheme,
           ),
           _AspectChip(
             label: '2:3',
-            isSelected: false,
+            isSelected: matchesAspect(2.0 / 3.0),
             onTap: () => applyAspect(2.0 / 3.0),
             scheme: scheme,
           ),
+          _AspectChip(
+            label: '16:9',
+            isSelected: matchesAspect(16.0 / 9.0),
+            onTap: () => applyAspect(16.0 / 9.0),
+            scheme: scheme,
+          ),
+          _AspectChip(
+            label: '9:16',
+            isSelected: matchesAspect(9.0 / 16.0),
+            onTap: () => applyAspect(9.0 / 16.0),
+            scheme: scheme,
+          ),
+          _AspectChip(
+            label: '2.39:1',
+            isSelected: matchesAspect(2.39),
+            onTap: () => applyAspect(2.39),
+            scheme: scheme,
+          ),
+          if (!isCurrentlyFullCrop)
+            _AspectChip(
+              label: 'Swap W↔H',
+              isSelected: false,
+              onTap: () => applyAspect(1.0 / currentAspect),
+              scheme: scheme,
+            ),
+          if (hasAnyGeometryEdit)
+            _AspectChip(
+              label: 'Reset All',
+              isSelected: false,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                notifier.applyCrop(
+                  crop: fullCrop,
+                  flipH: false,
+                );
+                if (geo.flipV) notifier.toggleFlipV();
+                notifier.setStraighten(0.0);
+                notifier.setPerspectiveX(0.0);
+                notifier.setPerspectiveY(0.0);
+                notifier.setSkewX(0.0);
+                notifier.setSkewY(0.0);
+                notifier.commit(label: 'Reset Geometry');
+              },
+              scheme: scheme,
+            ),
         ],
       ),
     );

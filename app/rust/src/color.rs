@@ -178,14 +178,14 @@ fn white_balance(lin: [f32; 3], temperature: f32, tint: f32) -> [f32; 3] {
 }
 
 /// Smooth contrast around mid-grey via a smoothstep S-curve. 0 is identity;
-/// positive blends toward the S, negative toward its exact inverse.
+/// positive blends toward the S, negative toward its exact inverse `0.5 - sin(asin(1 - 2x) / 3)`.
 fn contrast_curve(x: f32, contrast: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     let s = x * x * (3.0 - 2.0 * x);
     if contrast >= 0.0 {
         x + (s - x) * contrast
     } else {
-        let inv = 0.5 - ((1.0 - 2.0 * x).clamp(-1.0, 1.0)).asin() / 3.0;
+        let inv = 0.5 - ((1.0 - 2.0 * x).clamp(-1.0, 1.0).asin() / 3.0).sin();
         x + (inv - x) * (-contrast)
     }
 }
@@ -755,27 +755,28 @@ pub fn grade_from_linear(
         (lin[2] * ev).max(0.0),
     ];
 
-    // 3b. Whites and Blacks trims (linear white/black point trims anchored at midtone ~0.18).
+    // 3b. Luminance-anchored Whites and Blacks trims (prevents hue shifts on saturated highlights/shadows).
     if p.whites != 0.0 {
-        for v in &mut lin {
-            if *v > 0.18 {
-                let t = ((*v - 0.18) / 0.82).min(1.0);
-                let w = t * t;
-                *v = (*v * (1.0 + p.whites * 0.35 * w)).max(0.0);
-            }
+        let luma = (0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]).max(0.0);
+        if luma > 0.18 {
+            let t = ((luma - 0.18) / 0.82).min(1.0);
+            let w = t * t;
+            let scale = (1.0 + p.whites * 0.35 * w).max(0.0);
+            lin = [lin[0] * scale, lin[1] * scale, lin[2] * scale];
         }
     }
 
     if p.blacks != 0.0 {
-        for v in &mut lin {
-            if *v < 0.18 {
-                let t = (1.0 - *v / 0.18).max(0.0);
-                let w = t * t;
-                if p.blacks >= 0.0 {
-                    *v += p.blacks * 0.04 * w;
-                } else {
-                    *v = (*v * (1.0 + p.blacks * 0.6 * w)).max(0.0);
-                }
+        let luma = (0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]).max(0.0);
+        if luma < 0.18 {
+            let t = (1.0 - luma / 0.18).max(0.0);
+            let w = t * t;
+            if p.blacks >= 0.0 {
+                let lift = p.blacks * 0.04 * w;
+                lin = [lin[0] + lift, lin[1] + lift, lin[2] + lift];
+            } else {
+                let scale = (1.0 + p.blacks * 0.6 * w).max(0.0);
+                lin = [lin[0] * scale, lin[1] * scale, lin[2] * scale];
             }
         }
     }
@@ -791,18 +792,33 @@ pub fn grade_from_linear(
         *v = contrast_curve(*v, p.contrast);
     }
 
-    // 4b. Pointwise highlights and shadows (perceptual/luma, issue #94).
+    // 4b. Smooth perceptual Highlights & Shadows (C1 smoothstep roll-off anchored at 0.5 midtone).
     if p.highlights != 0.0 || p.shadows != 0.0 {
         let luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-        let shadow_delta = p.shadows * (1.0 - 2.0 * luma).clamp(0.0, 1.0) * 0.5;
-        let highlight_delta = p.highlights * (2.0 * luma - 1.0).clamp(0.0, 1.0) * 0.5;
+        let st = ((0.5 - luma) * 2.0).clamp(0.0, 1.0);
+        let shadow_w = st * st * (3.0 - 2.0 * st);
+        let ht = ((luma - 0.5) * 2.0).clamp(0.0, 1.0);
+        let highlight_w = ht * ht * (3.0 - 2.0 * ht);
+
+        let shadow_delta = p.shadows * shadow_w * 0.45;
+        let highlight_delta = p.highlights * highlight_w * 0.45;
         let target = (luma + shadow_delta + highlight_delta).clamp(0.0, 1.0);
-        let scale = if luma > 1e-3 { target / luma } else { 1.0 };
-        c = [
-            (c[0] * scale).clamp(0.0, 1.0),
-            (c[1] * scale).clamp(0.0, 1.0),
-            (c[2] * scale).clamp(0.0, 1.0),
-        ];
+
+        if luma > 1e-3 {
+            let scale = target / luma;
+            c = [
+                (c[0] * scale).clamp(0.0, 1.0),
+                (c[1] * scale).clamp(0.0, 1.0),
+                (c[2] * scale).clamp(0.0, 1.0),
+            ];
+        } else if shadow_delta > 0.0 {
+            let lift = shadow_delta.clamp(0.0, 1.0);
+            c = [
+                (c[0] + lift).clamp(0.0, 1.0),
+                (c[1] + lift).clamp(0.0, 1.0),
+                (c[2] + lift).clamp(0.0, 1.0),
+            ];
+        }
     }
 
     // 5. vibrance, then saturation — saturation in Oklab (hue-preserving).
@@ -2185,6 +2201,21 @@ pub mod golden {
             "midtones unaffected: {:?}",
             mid_graded
         );
+    }
+
+    #[test]
+    fn contrast_curve_inverse_is_exact_and_bounded() {
+        for i in 0..=20 {
+            let x = i as f32 / 20.0;
+            let fwd = contrast_curve(x, 1.0);
+            let roundtrip = contrast_curve(fwd, -1.0);
+            assert!(
+                (roundtrip - x).abs() < 1e-4,
+                "x={x}, fwd={fwd}, roundtrip={roundtrip}"
+            );
+            let neg = contrast_curve(x, -1.0);
+            assert!((0.0..=1.0).contains(&neg), "out of bounds at x={x}: {neg}");
+        }
     }
 
     #[test]

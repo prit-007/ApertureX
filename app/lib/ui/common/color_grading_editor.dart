@@ -316,6 +316,20 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                 },
               ),
             ),
+            const SizedBox(height: 4),
+            Center(
+              child: Text(
+                zSat > 0.005
+                    ? 'H ${zHue.round()}° · S ${(zSat * 100).round()}%'
+                    : 'Neutral · Double-tap wheel to reset',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: zSat > 0.005 ? scheme.primary : scheme.onSurfaceVariant,
+                  fontWeight: zSat > 0.005 ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
             const SizedBox(height: 2),
             sliderRow(
               label: 'Luminance',

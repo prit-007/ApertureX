@@ -149,9 +149,10 @@ class _HslMixerState extends ConsumerState<HslMixer> {
       colors: [const Color(0xFF141414), activeColor, const Color(0xFFF0F0F0)],
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         // Swatch Bar
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -281,6 +282,7 @@ class _HslMixerState extends ConsumerState<HslMixer> {
         slider('Luminance', 2, lumGradient),
         const SizedBox(height: 6),
       ],
+    ),
     );
   }
 }

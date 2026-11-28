@@ -15,6 +15,17 @@ import '../../viewport/live_warp.dart';
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 
+/// Composition overlay guide types for CropScreen (Lightroom-style).
+enum CropGuideOverlay {
+  thirds('Thirds'),
+  golden('Golden φ'),
+  diagonal('Diagonal'),
+  grid('Fine Grid');
+
+  const CropGuideOverlay(this.label);
+  final String label;
+}
+
 /// Aspect presets for the crop tool (`null` = free).
 const List<(String, double?)> kCropAspects = [
   ('Free', null),
@@ -22,8 +33,11 @@ const List<(String, double?)> kCropAspects = [
   ('1:1', 1),
   ('4:5', 4 / 5),
   ('5:4', 5 / 4),
+  ('4:3', 4 / 3),
+  ('3:4', 3 / 4),
   ('16:9', 16 / 9),
   ('9:16', 9 / 16),
+  ('2.39:1', 2.39),
 ];
 
 /// A full-screen, non-destructive crop tool: drag handles over the image, pick
@@ -50,6 +64,7 @@ class _CropScreenState extends ConsumerState<CropScreen>
 
   Rect _crop = const Rect.fromLTRB(0, 0, 1, 1);
   int _aspectIndex = 0;
+  CropGuideOverlay _guide = CropGuideOverlay.thirds;
   late int _rotation;
   late bool _flipH;
   double _straighten = 0;
@@ -274,6 +289,7 @@ class _CropScreenState extends ConsumerState<CropScreen>
                   painter: _CropPainter(
                     crop: _crop,
                     dst: dst,
+                    guide: _guide,
                     gridOpacity: _gridController.value,
                   ),
                 ),
@@ -360,19 +376,39 @@ class _CropScreenState extends ConsumerState<CropScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 48,
+              height: 44,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: Insets.sm),
+                padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 6),
                 children: [
                   for (var i = 0; i < kCropAspects.length; i++)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text(kCropAspects[i].$1),
-                        selected: _aspectIndex == i,
-                        showCheckmark: false,
-                        onSelected: (_) => _pickAspect(i),
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _pickAspect(i),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                          decoration: ProSurface.pill(
+                            scheme,
+                            selected: _aspectIndex == i,
+                          ),
+                          child: Center(
+                            child: Text(
+                              kCropAspects[i].$1,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _aspectIndex == i
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _aspectIndex == i
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -395,6 +431,19 @@ class _CropScreenState extends ConsumerState<CropScreen>
                   tooltip: 'Flip',
                   onPressed: _flip,
                   icon: const Icon(Icons.flip),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _guide = CropGuideOverlay.values[
+                          (_guide.index + 1) % CropGuideOverlay.values.length];
+                    });
+                  },
+                  icon: const Icon(Icons.grid_on_rounded, size: 16),
+                  label: Text(
+                    _guide.label,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
@@ -428,13 +477,19 @@ class _HandleDot extends StatelessWidget {
   }
 }
 
-/// Dims everything outside the crop, draws the border + rule-of-thirds grid.
+/// Dims everything outside the crop, draws the border + selectable composition guide.
 /// Grid fades in/out based on [gridOpacity] (0 = hidden, 1 = visible).
 class _CropPainter extends CustomPainter {
-  _CropPainter({required this.crop, required this.dst, this.gridOpacity = 0.0});
+  _CropPainter({
+    required this.crop,
+    required this.dst,
+    required this.guide,
+    this.gridOpacity = 0.0,
+  });
 
   final Rect crop;
   final Rect dst;
+  final CropGuideOverlay guide;
   final double gridOpacity;
 
   @override
@@ -466,18 +521,46 @@ class _CropPainter extends CustomPainter {
     );
 
     final grid = Paint()
-      ..color = Colors.white38.withValues(alpha: gridOpacity)
+      ..color = Colors.white54.withValues(alpha: gridOpacity.clamp(0.25, 1.0))
       ..strokeWidth = 1;
-    for (var i = 1; i < 3; i++) {
-      final x = rect.left + rect.width * i / 3;
-      final y = rect.top + rect.height * i / 3;
-      canvas
-        ..drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid)
-        ..drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
+
+    switch (guide) {
+      case CropGuideOverlay.thirds:
+        for (var i = 1; i < 3; i++) {
+          final x = rect.left + rect.width * i / 3;
+          final y = rect.top + rect.height * i / 3;
+          canvas
+            ..drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid)
+            ..drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
+        }
+      case CropGuideOverlay.golden:
+        const phi = 0.381966; // 1 - 1/φ
+        for (final f in [phi, 1.0 - phi]) {
+          final x = rect.left + rect.width * f;
+          final y = rect.top + rect.height * f;
+          canvas
+            ..drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid)
+            ..drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
+        }
+      case CropGuideOverlay.diagonal:
+        canvas
+          ..drawLine(rect.topLeft, rect.bottomRight, grid)
+          ..drawLine(rect.topRight, rect.bottomLeft, grid);
+      case CropGuideOverlay.grid:
+        for (var i = 1; i < 6; i++) {
+          final x = rect.left + rect.width * i / 6;
+          final y = rect.top + rect.height * i / 6;
+          canvas
+            ..drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid)
+            ..drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
+        }
     }
   }
 
   @override
   bool shouldRepaint(_CropPainter old) =>
-      old.crop != crop || old.dst != dst || old.gridOpacity != gridOpacity;
+      old.crop != crop ||
+      old.dst != dst ||
+      old.guide != guide ||
+      old.gridOpacity != gridOpacity;
 }
