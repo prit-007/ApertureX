@@ -10,7 +10,7 @@ import '../../settings/about_screen.dart';
 /// `test/core/offline_guard_test.dart`.
 const String kOfflineClaim =
     '100% On-Device Processing. Zero Cloud Analytics. No AI training on your photos. '
-    'You own your data.';
+    'Network is used only when you explicitly request updates, community presets, or AI model downloads.';
 
 /// Settings sheet for About ApertureX, developers, and open-source licenses.
 class SettingsAboutSheet extends StatelessWidget {

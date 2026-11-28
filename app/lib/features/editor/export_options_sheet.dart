@@ -275,6 +275,53 @@ class _ExportOptionsSheetContentState
 
                 const Divider(height: 1),
 
+                // Save Destination: Save Copy vs Overwrite Original
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Insets.md,
+                    vertical: Insets.xs,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Save Destination',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: Insets.xs),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ExportDestination>(
+                          segments: const [
+                            ButtonSegment<ExportDestination>(
+                              value: ExportDestination.saveCopy,
+                              label: Text('Save Copy'),
+                              icon: Icon(Icons.file_copy_outlined, size: 16),
+                            ),
+                            ButtonSegment<ExportDestination>(
+                              value: ExportDestination.overwriteOriginal,
+                              label: Text('Overwrite'),
+                              icon: Icon(Icons.save_as_outlined, size: 16),
+                            ),
+                          ],
+                          selected: {
+                            ref.watch(exportSettingsProvider).destination,
+                          },
+                          onSelectionChanged: (selection) {
+                            ref
+                                .read(exportSettingsProvider.notifier)
+                                .setDestination(selection.first);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const Divider(height: 1),
+
                 // Export Presets Quick Profile Bar
                 Padding(
                   padding: const EdgeInsets.symmetric(

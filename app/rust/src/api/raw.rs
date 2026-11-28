@@ -24,7 +24,7 @@ fn raw_buffer_hash(bytes: &[u8]) -> u64 {
     hasher.finish()
 }
 
-fn get_cached_or_decode_raw(bytes: &[u8]) -> Result<Arc<raw::RawLinearImage>, String> {
+pub(crate) fn get_cached_or_decode_raw(bytes: &[u8]) -> Result<Arc<raw::RawLinearImage>, String> {
     let key = raw_buffer_hash(bytes);
     if let Ok(guard) = RAW_DECODE_CACHE.lock() {
         if let Some((cached_key, ref img)) = *guard {

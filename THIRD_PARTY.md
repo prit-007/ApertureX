@@ -53,7 +53,10 @@ The IJG notice must be included in the app's license bundle.
 
 `Pat David Film Curves` are mathematical spline control points and color response
 datasets derived from analog film response curves published on PIXLS.US (licensed
-under CC-BY-SA-4.0 / CC0 public domain derivations). These curves are embedded as
+under CC-BY-SA-4.0 / CC0 public domain derivations). Creative Commons officially
+designates GPL-3.0 as a BY-SA-4.0 Compatible License for adapted material, so
+distributing these curves within ApertureX under **GPL-3.0-or-later** is
+license-compatible for F-Droid. These curves are embedded as
 numerical LUT / parameter data in presets; appropriate attribution notices and look
 origins are carried in `about_screen.dart` and `preset_catalog.dart` without asserting
 false universal inbound GPL copyleft compatibility.

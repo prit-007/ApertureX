@@ -412,6 +412,13 @@ class ExportSettingsNotifier extends Notifier<ExportSettings> {
     axLog(LogDomain.export, 'Export filename pattern set to "$pattern"');
   }
 
+  void setDestination(ExportDestination destination) {
+    _userSet = true;
+    state = state.copyWith(destination: destination);
+    _persist();
+    axLog(LogDomain.export, 'Export destination set to ${destination.label}');
+  }
+
   void setResizeMode(ExportResizeMode mode, {int? dimension, int? width, int? height, int? percentage}) {
     _userSet = true;
     state = state.copyWith(

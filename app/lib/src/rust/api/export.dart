@@ -67,6 +67,24 @@ Future<Uint8List> exportTiff16Linear({
   xmp: xmp,
 );
 
+/// Decodes `bytes` (RAW or JPEG) in scene-linear float, applies the full
+/// colour grade in scene-linear space, and exports a genuine 16-bit TIFF.
+Future<Uint8List> exportTiff16LinearGraded({
+  required List<int> bytes,
+  required bool isRaw,
+  required ColorParams params,
+  required CurveParams curves,
+  required List<double> hsl,
+  required String xmp,
+}) => RustLib.instance.api.crateApiExportExportTiff16LinearGraded(
+  bytes: bytes,
+  isRaw: isRaw,
+  params: params,
+  curves: curves,
+  hsl: hsl,
+  xmp: xmp,
+);
+
 /// Exports RGBA8 pixels as a lossless PNG (Phase 1 Pro baseline).
 Future<Uint8List> exportPng({
   required List<int> rgba,

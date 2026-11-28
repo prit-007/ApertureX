@@ -50,6 +50,7 @@ class ExportTask {
     this.layers = const <AdjustmentLayer>[],
     this.lutAtlas,
     this.lutSize = 0,
+    this.linearData,
   });
 
   final String id;
@@ -69,6 +70,7 @@ class ExportTask {
   final List<AdjustmentLayer> layers;
   final Uint8List? lutAtlas;
   final int lutSize;
+  final Float32List? linearData;
 
   bool get isTerminal =>
       status == ExportTaskStatus.completed ||
@@ -332,12 +334,25 @@ class BackgroundExportWorker extends Notifier<List<ExportTask>> {
             );
             break;
           case ExportFormat.tiff16:
-            exportedBytes = await AxEngine.exportTiff16(
-              rgba: task.rgba,
-              width: task.width,
-              height: task.height,
-              xmp: '',
-            );
+            if (task.linearData != null && task.linearData!.isNotEmpty) {
+              final gradedLinear = await AxEngine.gradeLinearRgba(
+                task.linearData!,
+                GradeSpec.fromRecipe(task.recipe),
+              );
+              exportedBytes = await AxEngine.exportTiff16Linear(
+                linear: gradedLinear,
+                width: task.width,
+                height: task.height,
+                xmp: '',
+              );
+            } else {
+              exportedBytes = await AxEngine.exportTiff16(
+                rgba: task.rgba,
+                width: task.width,
+                height: task.height,
+                xmp: '',
+              );
+            }
             break;
           case ExportFormat.dng:
             exportedBytes = await AxEngine.exportDng(

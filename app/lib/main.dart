@@ -14,6 +14,9 @@ import 'core/error/crash_report_dialog.dart';
 import 'core/error/error_dialog.dart';
 import 'core/error/error_reporter.dart';
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'core/log/activity_log.dart';
 import 'core/log/log_file_store.dart';
 import 'core/log/lifecycle_observer.dart';
@@ -22,10 +25,12 @@ import 'core/log/nav_observer.dart';
 import 'core/log/native_log_bridge.dart';
 import 'core/theme/app_theme.dart';
 import 'engine/engine.dart';
+import 'features/editor/editor_screen.dart';
 import 'gallery/gallery_controller.dart';
 import 'gallery/gallery_screen.dart';
 import 'gallery/gallery_source_factory.dart';
 import 'l10n/app_strings.dart';
+import 'platform/intent_handler.dart';
 import 'settings/app_settings.dart';
 import 'settings/shared_preferences_provider.dart';
 import 'ui/desktop/desktop_menu_bar.dart';
@@ -91,11 +96,52 @@ Future<void> _initActivityLog(ErrorReporter reporter) async {
   axLog(LogDomain.app, 'ApertureX started');
 }
 
-class ApertureXApp extends ConsumerWidget {
+class ApertureXApp extends ConsumerStatefulWidget {
   const ApertureXApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ApertureXApp> createState() => _ApertureXAppState();
+}
+
+class _ApertureXAppState extends ConsumerState<ApertureXApp> {
+  final IntentHandler _intentHandler = IntentHandler();
+  StreamSubscription<Uint8List>? _intentSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _initIntentHandler();
+  }
+
+  Future<void> _initIntentHandler() async {
+    _intentSub = _intentHandler.onImageReceived.listen(_openIncomingImage);
+    final initial = await _intentHandler.init();
+    if (initial != null && initial.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openIncomingImage(initial);
+      });
+    }
+  }
+
+  void _openIncomingImage(Uint8List bytes) {
+    final nav = rootNavigatorKey.currentState;
+    if (nav == null || !mounted) return;
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditorScreen(imageBytes: bytes),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _intentSub?.cancel();
+    _intentHandler.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     // Material You on Android S+; seed fallback elsewhere (ADR 0006).
     return DynamicColorBuilder(

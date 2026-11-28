@@ -113,8 +113,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   /// Longest side of the preview proxy. ~1.3MP for a 3:4 phone photo.
   static const int _maxPreviewDim = 1440;
 
-  /// Preview LUT is small; export grades per-pixel exactly.
-  static const int _previewLutSize = 33;
+  /// Settled preview LUT matches export LUT resolution (65³) for parity.
+  static const int _previewLutSize = 65;
 
   /// Fast 17³ proxy LUT during active gesture drags (<0.2ms bake, 120 FPS).
   static const int _scrubLutSize = 17;
@@ -628,12 +628,31 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           }
         }
       }
-      final proxy = await _decode(jpeg, maxDim: _maxPreviewDim);
+      // Phase 2: For RAW files, show embedded JPEG preview immediately while
+      // full linear demosaic runs in the background.
+      final rawInput = isRawImage(jpeg);
+      Uint8List? embeddedPreview;
+      if (rawInput) {
+        try {
+          embeddedPreview = await AxEngine.extractRawEmbeddedPreview(jpeg);
+        } catch (e) {
+          axLog(LogDomain.engine, 'Embedded RAW preview extraction failed: $e');
+        }
+      }
+
+      final (ui.Image, Uint8List, int, int) proxy;
+      final bool usingEmbeddedFastPath =
+          rawInput && embeddedPreview != null && embeddedPreview.isNotEmpty;
+      if (usingEmbeddedFastPath) {
+        proxy = await _decode(embeddedPreview, maxDim: _maxPreviewDim);
+      } else {
+        proxy = await _decode(jpeg, maxDim: _maxPreviewDim);
+      }
       if (!mounted) {
         proxy.$1.dispose();
         return;
       }
-      if (!isRawImage(jpeg) && _fullW == 0 && proxy.$3 > 0) {
+      if (!rawInput && _fullW == 0 && proxy.$3 > 0) {
         _fullW = proxy.$3;
         _fullH = proxy.$4;
         _tileGrid = TileGrid(
@@ -650,7 +669,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       _embeddedDepthAssetId = null;
       int handle;
       int? fastHandle;
-      if (isRawImage(jpeg) && proxy.$2.isNotEmpty) {
+      if (rawInput && !usingEmbeddedFastPath && proxy.$2.isNotEmpty) {
         handle = await AxEngine.previewOpen(
           rgba: proxy.$2,
           width: proxy.$1.width,
@@ -676,13 +695,14 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           fastHandle = null;
         }
       } else {
+        final previewBytes = usingEmbeddedFastPath ? embeddedPreview : jpeg;
         handle = await AxEngine.previewOpenJpeg(
-          jpegBytes: jpeg,
+          jpegBytes: previewBytes,
           maxDim: _maxPreviewDim,
         );
         try {
           fastHandle = await AxEngine.previewOpenJpeg(
-            jpegBytes: jpeg,
+            jpegBytes: previewBytes,
             maxDim: _maxPreviewDim ~/ 2,
           );
         } catch (e) {
@@ -710,6 +730,15 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         forceFullRes: true,
       );
       if (mounted && (_baseImage != null || _useTexture)) setState(() {});
+      if (usingEmbeddedFastPath) {
+        unawaited(
+          _upgradeRawLinearPreview(
+            jpeg,
+            expectedHandle: handle,
+            expectedFastHandle: fastHandle,
+          ),
+        );
+      }
       if (ref.read(recipeControllerProvider).recipe.blurEnabled) {
         unawaited(_ensureEmbeddedDepth());
       }
@@ -1039,39 +1068,28 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     }
   }
 
-  /// RAW/DNG branch of [_decode]: fast-loads embedded preview JPEG if available,
-  /// then demosaics with the camera colour matrix and downscales to the proxy size.
+  /// RAW/DNG branch of [_decode]: demosaics in scene-linear float via
+  /// `decodeRawLinear`, downscales in linear space to the proxy size, and
+  /// converts to sRGB RGBA8 for display (avoiding a duplicate RGBA8 decode).
   Future<(ui.Image, Uint8List, int, int)> _decodeRaw(
     Uint8List bytes, {
     int? maxDim,
   }) async {
-    final embedded = await AxEngine.extractRawEmbeddedPreview(bytes);
-    if (embedded != null && embedded.isNotEmpty) {
-      try {
-        final buffer = await ui.ImmutableBuffer.fromUint8List(embedded);
-        final descriptor = await ui.ImageDescriptor.encoded(buffer);
-        final targetW = maxDim != null && descriptor.width > maxDim
-            ? maxDim
-            : descriptor.width;
-        final targetH = maxDim != null && descriptor.height > maxDim
-            ? ((descriptor.height * targetW) / descriptor.width).round()
-            : descriptor.height;
-        final codec = await descriptor.instantiateCodec(
-          targetWidth: targetW,
-          targetHeight: targetH,
-        );
-        final frame = await codec.getNextFrame();
-        descriptor.dispose();
-        buffer.dispose();
-        return (frame.image, embedded, frame.image.width, frame.image.height);
-      } catch (e) {
-        axLog(LogDomain.engine, 'Embedded preview decode failed: $e');
-      }
-    }
     if (_useLinearPipeline) {
       try {
-        final linear = await AxEngine.decodeRawLinear(bytes);
+        var linear = await AxEngine.decodeRawLinear(bytes);
+        if (maxDim != null && math.max(linear.width, linear.height) > maxDim) {
+          linear = await AxEngine.downscaleLinearRgba(
+            linear.data,
+            width: linear.width,
+            height: linear.height,
+            maxDim: maxDim,
+          );
+        }
         _linearProxy = linear.data;
+        final rgba = await AxEngine.linearRgbaToSrgbRgba8(linear.data);
+        final image = await _imageFrom(rgba, linear.width, linear.height);
+        return (image, rgba, linear.width, linear.height);
       } catch (e) {
         axLog(
           LogDomain.engine,
@@ -1097,6 +1115,77 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     }
     final image = await _imageFrom(rgba, w, h);
     return (image, rgba, w, h);
+  }
+
+  /// Background upgrade from fast embedded RAW preview to full linear demosaic.
+  Future<void> _upgradeRawLinearPreview(
+    Uint8List rawBytes, {
+    required int expectedHandle,
+    required int? expectedFastHandle,
+  }) async {
+    try {
+      final decoded = await _decodeRaw(rawBytes, maxDim: _maxPreviewDim);
+      if (!mounted || _disposed || _previewHandle != expectedHandle) {
+        decoded.$1.dispose();
+        return;
+      }
+      final newHandle = await AxEngine.previewOpen(
+        rgba: decoded.$2,
+        width: decoded.$3,
+        height: decoded.$4,
+      );
+      int? newFastHandle;
+      try {
+        const halfMaxDim = _maxPreviewDim ~/ 2;
+        if (math.max(decoded.$3, decoded.$4) > halfMaxDim) {
+          final downscaled = await AxEngine.downscale(
+            decoded.$2,
+            width: decoded.$3,
+            height: decoded.$4,
+            maxDim: halfMaxDim,
+          );
+          newFastHandle = await AxEngine.previewOpen(
+            rgba: downscaled.rgba,
+            width: downscaled.width,
+            height: downscaled.height,
+          );
+        }
+      } catch (e) {
+        axLog(LogDomain.engine, 'Linear RAW fast proxy downscale failed: $e');
+      }
+      if (!mounted || _disposed || _previewHandle != expectedHandle) {
+        decoded.$1.dispose();
+        unawaited(AxEngine.previewClose(newHandle));
+        if (newFastHandle != null) {
+          unawaited(AxEngine.previewClose(newFastHandle));
+        }
+        return;
+      }
+      final oldSource = _source;
+      _source = decoded.$1;
+      _previewHandle = newHandle;
+      _fastProxyHandle = newFastHandle;
+      oldSource?.dispose();
+      unawaited(AxEngine.previewClose(expectedHandle));
+      if (expectedFastHandle != null) {
+        unawaited(AxEngine.previewClose(expectedFastHandle));
+      }
+      await _tryBindTexture(newHandle, decoded.$3, decoded.$4);
+      _useTexture = _computeUseTexture();
+      await _rebake(
+        _renderRecipe(ref.read(recipeControllerProvider).recipe),
+        baseChanged: true,
+        gradeChanged: true,
+        forceFullRes: true,
+      );
+      if (mounted) setState(() {});
+    } catch (e) {
+      axLog(
+        LogDomain.engine,
+        'Background linear RAW upgrade failed, keeping embedded preview: $e',
+        level: LogLevel.warning,
+      );
+    }
   }
 
   Future<ui.Image> _imageFrom(Uint8List rgba, int w, int h) {

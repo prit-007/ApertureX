@@ -172,6 +172,93 @@ pub fn grade_rgba(
     out
 }
 
+/// Applies the colour pipeline in scene-linear float over RGBA f32 pixels,
+/// preserving highlight headroom without 8-bit clipping.
+pub fn grade_linear_rgba(
+    linear_rgba: Vec<f32>,
+    params: ColorParams,
+    curves: CurveParams,
+    hsl: Vec<f32>,
+) -> Vec<f32> {
+    use rayon::prelude::*;
+    let p = params.to_core();
+    let set = curves.to_set();
+    let hsl = to_hsl24(&hsl);
+    let mut out = linear_rgba;
+    out.par_chunks_exact_mut(4).for_each(|px| {
+        let graded = color::grade_pixel_linear(px[0], px[1], px[2], p, Some(&set), &hsl);
+        px[0] = graded[0];
+        px[1] = graded[1];
+        px[2] = graded[2];
+    });
+    out
+}
+
+/// Converts a scene-linear RGBA f32 buffer to sRGB RGBA8 for display/texture upload.
+pub fn linear_rgba_to_srgb_rgba8(linear_rgba: Vec<f32>) -> Vec<u8> {
+    use rayon::prelude::*;
+    let count = linear_rgba.len() / 4;
+    let mut out = vec![0u8; count * 4];
+    out.par_chunks_exact_mut(4)
+        .zip(linear_rgba.par_chunks_exact(4))
+        .for_each(|(dst, src)| {
+            dst[0] = (color::linear_to_srgb(src[0].clamp(0.0, 1.0)) * 255.0 + 0.5) as u8;
+            dst[1] = (color::linear_to_srgb(src[1].clamp(0.0, 1.0)) * 255.0 + 0.5) as u8;
+            dst[2] = (color::linear_to_srgb(src[2].clamp(0.0, 1.0)) * 255.0 + 0.5) as u8;
+            dst[3] = (src[3].clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        });
+    out
+}
+
+/// Bilinearly downscales a scene-linear RGBA f32 buffer so its longest edge <= `max_dim`.
+pub fn downscale_linear_rgba(
+    linear_rgba: Vec<f32>,
+    width: u32,
+    height: u32,
+    max_dim: u32,
+) -> crate::api::decode::LinearRgbaImage {
+    let w = width as usize;
+    let h = height as usize;
+    if w == 0 || h == 0 || max_dim == 0 || w.max(h) <= max_dim as usize {
+        return crate::api::decode::LinearRgbaImage {
+            width,
+            height,
+            data: linear_rgba,
+        };
+    }
+    let scale = max_dim as f32 / w.max(h) as f32;
+    let dst_w = ((w as f32 * scale).round() as usize).max(1);
+    let dst_h = ((h as f32 * scale).round() as usize).max(1);
+    let mut out = vec![0.0f32; dst_w * dst_h * 4];
+    for dy in 0..dst_h {
+        let sy = (dy as f32 + 0.5) * (h as f32 / dst_h as f32) - 0.5;
+        let y0 = (sy.floor() as isize).clamp(0, h as isize - 1) as usize;
+        let y1 = (y0 + 1).min(h - 1);
+        let fy = (sy - y0 as f32).clamp(0.0, 1.0);
+        for dx in 0..dst_w {
+            let sx = (dx as f32 + 0.5) * (w as f32 / dst_w as f32) - 0.5;
+            let x0 = (sx.floor() as isize).clamp(0, w as isize - 1) as usize;
+            let x1 = (x0 + 1).min(w - 1);
+            let fx = (sx - x0 as f32).clamp(0.0, 1.0);
+            let i00 = (y0 * w + x0) * 4;
+            let i10 = (y0 * w + x1) * 4;
+            let i01 = (y1 * w + x0) * 4;
+            let i11 = (y1 * w + x1) * 4;
+            let dst_i = (dy * dst_w + dx) * 4;
+            for c in 0..4 {
+                let top = linear_rgba[i00 + c] * (1.0 - fx) + linear_rgba[i10 + c] * fx;
+                let bot = linear_rgba[i01 + c] * (1.0 - fx) + linear_rgba[i11 + c] * fx;
+                out[dst_i + c] = top * (1.0 - fy) + bot * fy;
+            }
+        }
+    }
+    crate::api::decode::LinearRgbaImage {
+        width: dst_w as u32,
+        height: dst_h as u32,
+        data: out,
+    }
+}
+
 /// Exports the grade (tone curves + HSL mix + color wheels) as a DaVinci Resolve / Premiere compliant `.cube` 3D LUT string.
 pub fn export_cube_lut(
     size: u32,
@@ -795,5 +882,50 @@ mod tests {
 
         let long = vec![0.5f32; 30];
         assert!(try_to_hsl24(&long).is_err());
+    }
+
+    #[test]
+    fn grade_linear_rgba_preserves_highlight_headroom() {
+        let linear = vec![0.5, 0.25, 0.1, 1.0];
+        let params = ColorParams {
+            exposure: 1.0,
+            ..Default::default()
+        };
+        let curves = CurveParams {
+            master: vec![],
+            red: vec![],
+            green: vec![],
+            blue: vec![],
+        };
+        let out = grade_linear_rgba(linear, params, curves, vec![]);
+        assert_eq!(out.len(), 4);
+        assert!(
+            out[0] > 0.5,
+            "positive exposure should lift linear R: {}",
+            out[0]
+        );
+        assert!((out[3] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn linear_rgba_to_srgb_rgba8_maps_mid_grey_correctly() {
+        let rgba8 = linear_rgba_to_srgb_rgba8(vec![0.0, 0.5, 1.0, 1.0]);
+        assert_eq!(rgba8[0], 0);
+        assert!(
+            rgba8[1] > 180 && rgba8[1] < 195,
+            "0.5 linear -> ~188 sRGB, got {}",
+            rgba8[1]
+        );
+        assert_eq!(rgba8[2], 255);
+        assert_eq!(rgba8[3], 255);
+    }
+
+    #[test]
+    fn downscale_linear_rgba_halves_dimensions() {
+        let src = vec![0.5f32; 4 * 4 * 4];
+        let dst = downscale_linear_rgba(src, 4, 4, 2);
+        assert_eq!((dst.width, dst.height), (2, 2));
+        assert_eq!(dst.data.len(), 2 * 2 * 4);
+        assert!((dst.data[0] - 0.5).abs() < 1e-5);
     }
 }

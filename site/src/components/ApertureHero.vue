@@ -103,7 +103,7 @@
             </svg>
             GitHub (FOSS)
           </a>
-          <p class="hero-note">Android 8.0+ &bull; Signed Universal APK &bull; F-Droid Ready &bull; 100% Offline</p>
+          <p class="hero-note">Android 8.0+ &bull; Signed Universal APK &bull; F-Droid Ready &bull; Offline Core Editing</p>
         </div>
       </div>
 

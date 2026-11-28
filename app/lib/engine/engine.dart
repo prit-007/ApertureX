@@ -509,6 +509,38 @@ class AxEngine {
         hsl: spec.hsl,
       );
 
+  /// Applies the colour pipeline in scene-linear float over RGBA f32 pixels.
+  static Future<Float32List> gradeLinearRgba(
+    Float32List linearRgba,
+    GradeSpec spec,
+  ) =>
+      rust_color.gradeLinearRgba(
+        linearRgba: linearRgba,
+        params: _colorParams(spec),
+        curves: _curveParams(spec),
+        hsl: spec.hsl,
+      );
+
+  /// Converts a scene-linear RGBA f32 buffer to sRGB RGBA8 for display.
+  static Future<Uint8List> linearRgbaToSrgbRgba8(Float32List linearRgba) =>
+      rust_color.linearRgbaToSrgbRgba8(linearRgba: linearRgba);
+
+  /// Bilinearly downscales a scene-linear RGBA f32 buffer so its longest edge <= [maxDim].
+  static Future<LinearImage> downscaleLinearRgba(
+    Float32List linearRgba, {
+    required int width,
+    required int height,
+    required int maxDim,
+  }) async {
+    final res = await rust_color.downscaleLinearRgba(
+      linearRgba: linearRgba,
+      width: width,
+      height: height,
+      maxDim: maxDim,
+    );
+    return LinearImage(width: res.width, height: res.height, data: res.data);
+  }
+
   /// Exports the grade (and tone curves / color wheels) as a DaVinci Resolve / Premiere compliant `.cube` string.
   static Future<String> exportCubeLut(
     GradeSpec spec, {
@@ -1817,6 +1849,23 @@ class AxEngine {
         linear: linear,
         width: width,
         height: height,
+        xmp: xmp,
+      );
+
+  /// Decodes [bytes] (RAW or JPEG) in scene-linear float, grades in linear space,
+  /// and exports a genuine 16-bit TIFF without 8-bit quantization.
+  static Future<Uint8List> exportTiff16LinearGraded({
+    required Uint8List bytes,
+    required bool isRaw,
+    required GradeSpec spec,
+    required String xmp,
+  }) =>
+      rust_export.exportTiff16LinearGraded(
+        bytes: bytes,
+        isRaw: isRaw,
+        params: _colorParams(spec),
+        curves: _curveParams(spec),
+        hsl: spec.hsl,
         xmp: xmp,
       );
 
