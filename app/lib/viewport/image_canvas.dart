@@ -1818,8 +1818,9 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           final sized = SizedBox(
             width: width,
             height: height,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_compare, _maskPeek, _zebraTicker]),
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_compare, _maskPeek, _zebraTicker]),
               builder: (context, _) {
                 // High-zoom tiles (#16): the cached, baked level-0
                 // tiles, drawn over the proxy through the shader.
@@ -1891,6 +1892,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                   },
                 );
               },
+            ),
             ),
           );
           if (widget.heroTag == null) return sized;
@@ -1978,6 +1980,22 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                 top: 8,
                 right: 8,
                 child: IgnorePointer(child: CanvasBadge(text: 'BEFORE')),
+              )
+            else if (_scale > 1.02)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: GestureDetector(
+                  key: const Key('canvas-zoom-pill'),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    setState(() => _resetView(fitted, bounds));
+                  },
+                  child: CanvasChip(
+                    icon: Icons.zoom_out_map,
+                    text: '${(_scale * 100).round()}% · Fit',
+                  ),
+                ),
               ),
             if (blurEnabled)
               Positioned(

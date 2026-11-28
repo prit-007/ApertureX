@@ -98,6 +98,39 @@ pub fn crop_rgba(
     })
 }
 
+/// Crops an owned RGBA image in place when cropping a full-width band,
+/// avoiding a second heap allocation on the hot ROI decode path.
+pub fn crop_rgba_owned(
+    mut img: DecodedImage,
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+) -> Result<DecodedImage, String> {
+    if x.saturating_add(width) > img.width || y.saturating_add(height) > img.height {
+        return Err(format!(
+            "crop rect ({x},{y},{width},{height}) outside {}x{} image",
+            img.width, img.height
+        ));
+    }
+    if x == 0 && width == img.width {
+        if y == 0 && height == img.height {
+            return Ok(img);
+        }
+        let row_bytes = width * 4;
+        let start = y * row_bytes;
+        let len = height * row_bytes;
+        if start > 0 && len > 0 {
+            img.rgba.copy_within(start..start + len, 0);
+        }
+        img.rgba.truncate(len);
+        img.rgba.shrink_to_fit();
+        img.height = height;
+        return Ok(img);
+    }
+    crop_rgba(&img, x, y, width, height)
+}
+
 /// Decodes a JPEG into a full RGBA linear f32 buffer.
 /// Converts non-linear sRGB values [0, 255] to scene-linear light [0.0, 1.0].
 pub fn decode_linear(data: &[u8]) -> Result<DecodedLinear, String> {

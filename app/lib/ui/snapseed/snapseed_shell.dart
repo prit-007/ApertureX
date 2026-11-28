@@ -465,11 +465,11 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                    filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.75),
+                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: scheme.outlineVariant.withValues(alpha: 0.35),
@@ -489,6 +489,32 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                 fontWeight: FontWeight.w600,
                                 color: scheme.onSurface,
                               ),
+                            ),
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final param = primaryParameterForTool(widget.tool);
+                                final spec = specOf(param);
+                                final val = ref.watch(
+                                  recipeControllerProvider.select((s) => valueOf(s.recipe, param)),
+                                );
+                                final isNeutral = (val - spec.neutral).abs() < 1e-4;
+                                final formatted = spec.max - spec.min <= 10.0
+                                    ? '${val > 0 ? '+' : ''}${val.toStringAsFixed(2)}'
+                                    : '${val > 0 ? '+' : ''}${val.round()}';
+                                if (isNeutral) return const SizedBox.shrink();
+                                return Padding(
+                                  padding: const EdgeInsets.only(left: 5),
+                                  child: Text(
+                                    formatted,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: scheme.primary,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -577,7 +603,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                       child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                    filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerHighest.withValues(alpha: 0.88),
@@ -801,12 +827,9 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                   left: 16,
                   right: isLargeScreen ? 300 : (isWide ? Insets.xl : 16),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
-                    child: Container(
-                      key: const Key('snapseed-looks-carousel'),
+                child: RepaintBoundary(
+                  child: Container(
+                    key: const Key('snapseed-looks-carousel'),
                       constraints: BoxConstraints(
                         maxWidth: math.min(500.0, MediaQuery.sizeOf(context).width - 24.0),
                       ),
@@ -960,7 +983,6 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                 ),
               ),
             ),
-          ),
 
         // Floating straighten & rotation dial HUD
         if (_straightenOpen && !nodeMode)
