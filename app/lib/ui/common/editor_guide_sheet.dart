@@ -47,8 +47,14 @@ class _EditorGuideSheetState extends State<EditorGuideSheet>
     return Container(
       height: size.height * 0.78,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        color: scheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xl)),
+        border: Border(
+          top: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+            width: 0.75,
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -71,15 +77,16 @@ class _EditorGuideSheetState extends State<EditorGuideSheet>
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(Insets.xs),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    shape: BoxShape.circle,
+                  padding: const EdgeInsets.all(Insets.xs + 2),
+                  decoration: ProSurface.panel(
+                    scheme,
+                    borderRadius: Radii.pillAll,
+                    highlighted: true,
                   ),
                   child: Icon(
                     Icons.auto_awesome,
-                    size: 20,
-                    color: scheme.onPrimaryContainer,
+                    size: 18,
+                    color: scheme.primary,
                   ),
                 ),
                 const SizedBox(width: Insets.sm),
@@ -236,6 +243,10 @@ class _GesturesTab extends StatelessWidget {
           description:
               'Swipe 3 fingers UP to quickly copy current recipe settings, DOWN to paste onto '
               'the photo, and LEFT or RIGHT to navigate to the previous or next photo in your library.',
+          demo: const GestureAnimationPlayer(
+            type: GestureDemoType.speedEditorMacros,
+            height: 112,
+          ),
           scheme: scheme,
           theme: theme,
         ),
@@ -296,6 +307,10 @@ class _ProToolsTab extends StatelessWidget {
           description:
               'Fine-tune tonal contrast with a 5-point cubic spline. Switch '
               'between Luminance and individual Red, Green, and Blue color channels.',
+          demo: const GestureAnimationPlayer(
+            type: GestureDemoType.toneCurveAndWheels,
+            height: 136,
+          ),
           scheme: scheme,
           theme: theme,
         ),
@@ -399,6 +414,10 @@ class _MaskingTab extends StatelessWidget {
           description:
               'Tap the Eye icon to view the red rubylith mask overlay. Use the Invert '
               'button to instantly flip the masked and protected regions.',
+          demo: const GestureAnimationPlayer(
+            type: GestureDemoType.aiMaskRubylith,
+            height: 128,
+          ),
           scheme: scheme,
           theme: theme,
         ),
@@ -425,6 +444,10 @@ class _PanelsTab extends StatelessWidget {
           description:
               'The Lightroom shell consolidates editing into 6 dedicated master tabs: '
               'Light & Color, Effects & Detail, Crop & Geometry, Pro Tools, Masks, and Neural Plugins.',
+          demo: const GestureAnimationPlayer(
+            type: GestureDemoType.lightroomPanelScrub,
+            height: 132,
+          ),
           scheme: scheme,
           theme: theme,
         ),
@@ -481,10 +504,10 @@ class _GuideCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(Insets.md),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      decoration: ProSurface.panel(
+        scheme,
+        borderRadius: Radii.lgAll,
+        color: scheme.surfaceContainer,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -494,11 +517,12 @@ class _GuideCard extends StatelessWidget {
             children: [
               Container(
                 padding: const EdgeInsets.all(Insets.sm),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                decoration: ProSurface.panel(
+                  scheme,
+                  borderRadius: Radii.mdAll,
+                  highlighted: true,
                 ),
-                child: Icon(icon, color: scheme.primary, size: 22),
+                child: Icon(icon, color: scheme.primary, size: 20),
               ),
               const SizedBox(width: Insets.md),
               Expanded(
@@ -517,18 +541,16 @@ class _GuideCard extends StatelessWidget {
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: Insets.xs + 2,
+                            horizontal: Insets.xs + 3,
                             vertical: 2,
                           ),
-                          decoration: BoxDecoration(
-                            color: scheme.secondaryContainer,
-                            borderRadius: Radii.pillAll,
-                          ),
+                          decoration: ProSurface.pill(scheme, selected: true),
                           child: Text(
                             badge,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSecondaryContainer,
+                              color: scheme.primary,
                               fontWeight: FontWeight.w600,
+                              fontSize: 10.5,
                             ),
                           ),
                         ),

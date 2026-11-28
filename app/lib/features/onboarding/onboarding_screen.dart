@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../settings/onboarding.dart';
 import '../../settings/shell_preference.dart';
+import '../../ui/common/pro_controls.dart';
+import '../guide/gesture_animation_player.dart';
 
 /// Interactive onboarding tour presenting ApertureX pro editing features,
 /// dual UI shells, offline AI neural forge, and shell preferences.
@@ -56,11 +58,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         badge: 'PROFESSIONAL FOSS SUITE',
         title: 'Welcome to ApertureX',
         subtitle:
-            'A mobile-native pro photo studio powered by Flutter and an ultra-fast Rust engine via zero-copy GPU textures.',
+            'A mobile-native pro photo studio powered by Flutter and a Rust imaging engine with 3D LUT GPU shaders.',
+        demoType: GestureDemoType.splitWiper,
         highlights: [
           'Non-destructive editing with infinite undo & branch history',
           'Linear photometric color grading and 65×65×65 3D LUTs',
-          '100% offline, zero telemetry, full privacy compliance',
+          'Offline core editing with opt-in community presets & model downloads',
         ],
       ),
       const _OnboardingSlide(
@@ -69,6 +72,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         title: 'Two Shells, One Shared Recipe',
         subtitle:
             'Switch anytime between deep Lightroom-style precision panels and Snapseed-style on-canvas gesture HUD.',
+        demoType: GestureDemoType.lightroomPanelScrub,
         highlights: [
           'Panels: Parametric tone curves, HSL mixer wheels, and Detail tools',
           'Gestures: Swipe up/down to pick tool, swipe left/right to adjust',
@@ -81,6 +85,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         title: 'Neural Forge & Pro Diagnostics',
         subtitle:
             'State-of-the-art on-device AI tools and cinema-grade exposure assist built directly into the viewport.',
+        demoType: GestureDemoType.aiMaskRubylith,
         highlights: [
           'AI Neural Denoise & one-tap Subject, Sky, and Face masking',
           'Real-time Wiper and Split Before/After (Y) comparisons',
@@ -93,25 +98,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         title: 'Choose Your Editing Style',
         subtitle:
             'Select your preferred default interface. You can change this at any time in App Settings.',
+        demoType: GestureDemoType.toneCurveAndWheels,
         customContent: Padding(
           padding: const EdgeInsets.symmetric(vertical: Insets.md),
-          child: SegmentedButton<AppShellKind>(
-            segments: const [
-              ButtonSegment(
-                value: AppShellKind.lightroom,
-                icon: Icon(Icons.tune),
-                label: Text('Precision Panels'),
-              ),
-              ButtonSegment(
-                value: AppShellKind.snapseed,
-                icon: Icon(Icons.gesture),
-                label: Text('Gesture HUD'),
-              ),
+          child: ProSegmentBar<AppShellKind>(
+            options: const [
+              (AppShellKind.lightroom, 'Precision Panels'),
+              (AppShellKind.snapseed, 'Gesture HUD'),
             ],
-            selected: {currentShell},
-            onSelectionChanged: (selected) {
-              ref.read(shellPreferenceProvider.notifier).select(selected.first);
-            },
+            selected: currentShell,
+            onSelected: (selected) =>
+                ref.read(shellPreferenceProvider.notifier).select(selected),
           ),
         ),
         highlights: const [
@@ -265,6 +262,7 @@ class _OnboardingSlide extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.highlights,
+    this.demoType,
     this.customContent,
   });
 
@@ -273,6 +271,7 @@ class _OnboardingSlide extends StatelessWidget {
   final String title;
   final String subtitle;
   final List<String> highlights;
+  final GestureDemoType? demoType;
   final Widget? customContent;
 
   @override
@@ -285,45 +284,44 @@ class _OnboardingSlide extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const SizedBox(height: Insets.sm),
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  scheme.primaryContainer,
-                  scheme.primaryContainer.withValues(alpha: 0.6),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.15),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
+          const SizedBox(height: Insets.xs),
+          if (demoType != null) ...[
+            GestureAnimationPlayer(type: demoType!, height: 132),
+            const SizedBox(height: Insets.md),
+          ] else ...[
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+                borderRadius: Radii.pillAll,
+                border: Border.all(
+                  color: scheme.primary.withValues(alpha: 0.85),
+                  width: 1.0,
                 ),
-              ],
+              ),
+              child: Icon(icon, size: 34, color: scheme.primary),
             ),
-            child: Icon(icon, size: 40, color: scheme.onPrimaryContainer),
-          ),
-          const SizedBox(height: Insets.md),
+            const SizedBox(height: Insets.md),
+          ],
 
           // Badge
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
-              color: scheme.secondaryContainer.withValues(alpha: 0.8),
-              borderRadius: BorderRadius.circular(12),
+              color: scheme.primary.withValues(alpha: 0.16),
+              borderRadius: Radii.pillAll,
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.85),
+                width: 1.0,
+              ),
             ),
             child: Text(
               badge,
               style: theme.textTheme.labelSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.8,
-                color: scheme.onSecondaryContainer,
+                color: scheme.primary,
               ),
             ),
           ),
@@ -349,7 +347,7 @@ class _OnboardingSlide extends StatelessWidget {
               height: 1.35,
             ),
           ),
-          const SizedBox(height: Insets.lg),
+          const SizedBox(height: Insets.md),
 
           ?customContent,
 
@@ -357,10 +355,11 @@ class _OnboardingSlide extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(Insets.md),
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
+              color: scheme.surfaceContainerLow,
+              borderRadius: Radii.lgAll,
               border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.4),
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
+                width: 0.75,
               ),
             ),
             child: Column(

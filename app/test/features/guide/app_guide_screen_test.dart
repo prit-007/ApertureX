@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aperturex/features/guide/app_guide_screen.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 
 void main() {
   group('AppGuideScreen', () {
@@ -37,7 +38,7 @@ void main() {
       expect(find.text('0 EV'), findsOneWidget);
 
       // Find slider in the simulator and drag it
-      final sliderFinder = find.byType(Slider);
+      final sliderFinder = find.byType(ProScrubTrack);
       expect(sliderFinder, findsOneWidget);
 
       await tester.drag(sliderFinder, const Offset(60, 0));
@@ -73,6 +74,8 @@ void main() {
 
       final tryButton = find.text('Try in Editor');
       expect(tryButton, findsOneWidget);
+      await tester.ensureVisible(tryButton);
+      await tester.pumpAndSettle();
 
       await tester.tap(tryButton);
       await tester.pumpAndSettle();
