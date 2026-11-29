@@ -212,6 +212,33 @@ class HistoryTree {
     );
   }
 
+  /// The root ancestor node (`parentId == null`).
+  HistoryNode get rootNode => nodes.values.firstWhere(
+        (n) => n.parentId == null,
+        orElse: () => currentNode,
+      );
+
+  /// Jumps directly back to the unedited root node.
+  HistoryTree jumpToRoot() => jumpTo(rootNode.id);
+
+  /// Assigns deterministic visual lane indices (`main` = 0, branches = 1..N)
+  /// for fast multi-branch DAG visualization even with 200+ commits.
+  Map<String, int> computeDagLanes() {
+    final lanes = <String, int>{'main': 0};
+    var nextLane = 1;
+    for (final name in branches.keys) {
+      if (!lanes.containsKey(name)) {
+        lanes[name] = nextLane++;
+      }
+    }
+    for (final node in nodes.values) {
+      if (!lanes.containsKey(node.branchName)) {
+        lanes[node.branchName] = nextLane++;
+      }
+    }
+    return lanes;
+  }
+
   /// Returns all direct child nodes for a given [nodeId].
   List<HistoryNode> childrenOf(NodeId nodeId) {
     return nodes.values.where((n) => n.parentId == nodeId).toList();

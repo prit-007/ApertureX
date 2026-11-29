@@ -35,6 +35,26 @@ class HistoryTreeSheet extends ConsumerStatefulWidget {
 
 class _HistoryTreeSheetState extends ConsumerState<HistoryTreeSheet> {
   int _selectedView = 0; // 0: History & Branches, 1: Snapshots
+  final ScrollController _historyScroll = ScrollController();
+  double _scrollOffset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _historyScroll.addListener(() {
+      if (!mounted) return;
+      final next = _historyScroll.offset.clamp(0.0, 120.0);
+      if ((next - _scrollOffset).abs() > 1.0) {
+        setState(() => _scrollOffset = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _historyScroll.dispose();
+    super.dispose();
+  }
 
   String _formatRelativeTime(DateTime dt) {
     final now = DateTime.now().toUtc();
@@ -176,6 +196,68 @@ class _HistoryTreeSheetState extends ConsumerState<HistoryTreeSheet> {
             const SizedBox(height: 6),
 
             if (_selectedView == 0) ...[
+              // Parallax Hero summary banner: active branch, total commits, Root jump
+              Transform.translate(
+                offset: Offset(0, -(_scrollOffset * 0.14).clamp(0.0, 10.0)),
+                child: Hero(
+                  tag: 'history-tree-hero',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            scheme.primaryContainer.withValues(alpha: 0.45),
+                            scheme.surfaceContainerHigh,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: scheme.primary.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.account_tree_rounded,
+                              size: 16, color: scheme.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '$activeBranch · ${tree.nodes.length} commits · ${branches.length} branches',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurface,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('history-jump-root-btn'),
+                            onPressed: () {
+                              ref
+                                  .read(recipeControllerProvider.notifier)
+                                  .jumpToNode(tree.rootNode.id);
+                              HapticFeedback.lightImpact();
+                            },
+                            icon: const Icon(Icons.first_page, size: 15),
+                            label: const Text('Root'),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 4),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               // Branch selector row
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -225,69 +307,71 @@ class _HistoryTreeSheetState extends ConsumerState<HistoryTreeSheet> {
 
               const Divider(height: 16),
 
-              // Commit lineage tree list
+              // Commit lineage tree list (virtualized for 200+ edits)
               Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: lineage.length,
-                  itemBuilder: (context, idx) {
-                    // Display from newest to oldest for intuitive history viewing
-                    final node = lineage[lineage.length - 1 - idx];
-                    final isCurrent = node.id == tree.currentNodeId;
-                    final isRoot = node.parentId == null;
-                    final branchHead = tree.branches[node.branchName] == node.id;
+                child: Builder(
+                  builder: (context) {
+                    final lanes = tree.computeDagLanes();
+                    final totalLanes = lanes.values.fold<int>(1, math.max) + 1;
+                    return ListView.builder(
+                      controller: _historyScroll,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      itemCount: lineage.length,
+                      itemBuilder: (context, idx) {
+                        // Display from newest to oldest for intuitive history viewing
+                        final node = lineage[lineage.length - 1 - idx];
+                        final isCurrent = node.id == tree.currentNodeId;
+                        final isRoot = node.parentId == null;
+                        final branchHead = tree.branches[node.branchName] == node.id;
+                        final lane = lanes[node.branchName] ?? 0;
 
-                    final branchColor = switch (node.branchName) {
-                      'main' => scheme.primary,
-                      'moody' || 'bw' || 'bw-moody' => Colors.purpleAccent,
-                      'film' || 'vintage' => Colors.amber,
-                      _ => Colors.tealAccent,
-                    };
+                        final branchColor = switch (node.branchName) {
+                          'main' => scheme.primary,
+                          'moody' || 'bw' || 'bw-moody' => Colors.purpleAccent,
+                          'film' || 'vintage' => Colors.amber,
+                          _ => Colors.tealAccent,
+                        };
 
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        ref
-                            .read(recipeControllerProvider.notifier)
-                            .jumpToNode(node.id);
-                        HapticFeedback.lightImpact();
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: isCurrent
-                              ? scheme.primaryContainer.withValues(alpha: 0.3)
-                              : scheme.surfaceContainer,
+                        return InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isCurrent
-                                ? scheme.primary
-                                : scheme.outlineVariant.withValues(alpha: 0.2),
-                            width: isCurrent ? 2 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            // Commit node indicator
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
+                          onTap: () {
+                            ref
+                                .read(recipeControllerProvider.notifier)
+                                .jumpToNode(node.id);
+                            HapticFeedback.lightImpact();
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isCurrent
+                                  ? scheme.primaryContainer.withValues(alpha: 0.3)
+                                  : scheme.surfaceContainer,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isCurrent
+                                    ? scheme.primary
+                                    : scheme.outlineVariant.withValues(alpha: 0.2),
+                                width: isCurrent ? 2 : 1,
+                              ),
+                            ),
+                            child: Row(
                               children: [
-                                Container(
-                                  width: 14,
-                                  height: 14,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: branchColor,
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: isCurrent ? 2.5 : 1,
+                                // Visual DAG multi-lane rail & Bézier fork painter
+                                SizedBox(
+                                  width: (totalLanes.clamp(1, 4) * 12.0) + 8.0,
+                                  height: 32,
+                                  child: CustomPaint(
+                                    painter: _DagLanePainter(
+                                      lane: lane.clamp(0, 3),
+                                      totalLanes: totalLanes.clamp(1, 4),
+                                      color: branchColor,
+                                      isCurrent: isCurrent,
+                                      isRoot: isRoot,
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                            const SizedBox(width: 12),
+                                const SizedBox(width: 8),
                             // Label and metadata
                             Expanded(
                               child: Column(
@@ -378,10 +462,43 @@ class _HistoryTreeSheetState extends ConsumerState<HistoryTreeSheet> {
                                 ],
                               ),
                             ),
+                            // A/B Split Compare against this node
+                            IconButton(
+                              icon: const Icon(Icons.compare_arrows, size: 17),
+                              tooltip: 'A/B Compare vs current',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                              onPressed: () {
+                                ref
+                                    .read(snapshotCompareRecipeProvider.notifier)
+                                    .setRecipe(node.recipe);
+                                ref.read(splitCompareProvider.notifier).setEnabled(true);
+                                HapticFeedback.mediumImpact();
+                                Navigator.of(context).pop();
+                              },
+                            ),
+                            // Parameter Diff vs current
+                            IconButton(
+                              icon: const Icon(Icons.difference_outlined, size: 17),
+                              tooltip: 'Inspect Diff vs current',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                              onPressed: () => RecipeDiffSheet.show(
+                                context,
+                                title: 'Diff: ${node.label} vs Current',
+                                before: node.recipe,
+                                after: ref.read(recipeControllerProvider).recipe,
+                              ),
+                            ),
                             // Branch from here button
                             IconButton(
-                              icon: const Icon(Icons.add_road, size: 18),
+                              icon: const Icon(Icons.add_road, size: 17),
                               tooltip: 'Branch from here',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                               onPressed: () {
                                 ref
                                     .read(recipeControllerProvider.notifier)
@@ -393,6 +510,8 @@ class _HistoryTreeSheetState extends ConsumerState<HistoryTreeSheet> {
                         ),
                       ),
                     );
+                  },
+                );
                   },
                 ),
               ),
@@ -849,4 +968,65 @@ class _TextInputDialogState extends State<_TextInputDialog> {
       ],
     );
   }
+}
+
+/// Visualizes Git-style DAG branch lanes and curved fork rails per commit node.
+class _DagLanePainter extends CustomPainter {
+  const _DagLanePainter({
+    required this.lane,
+    required this.totalLanes,
+    required this.color,
+    required this.isCurrent,
+    required this.isRoot,
+  });
+
+  final int lane;
+  final int totalLanes;
+  final Color color;
+  final bool isCurrent;
+  final bool isRoot;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final railPaint = Paint()
+      ..color = color.withValues(alpha: 0.45)
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke;
+    final laneX = 8.0 + lane * 11.0;
+    final centerY = size.height / 2;
+
+    if (!isRoot) {
+      canvas.drawLine(Offset(laneX, centerY), Offset(laneX, size.height), railPaint);
+    }
+    canvas.drawLine(Offset(laneX, 0), Offset(laneX, centerY), railPaint);
+
+    if (lane > 0) {
+      final forkPath = Path()
+        ..moveTo(8.0, size.height)
+        ..cubicTo(8.0, centerY + 6, laneX, centerY + 6, laneX, centerY);
+      canvas.drawPath(forkPath, railPaint);
+    }
+
+    canvas.drawCircle(
+      Offset(laneX, centerY),
+      isCurrent ? 6.0 : 4.5,
+      Paint()..color = color,
+    );
+    canvas.drawCircle(
+      Offset(laneX, centerY),
+      isCurrent ? 6.0 : 4.5,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isCurrent ? 2.0 : 1.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DagLanePainter old) =>
+      old.lane != lane ||
+      old.totalLanes != totalLanes ||
+      old.color != color ||
+      old.isCurrent != isCurrent ||
+      old.isRoot != isRoot;
 }
