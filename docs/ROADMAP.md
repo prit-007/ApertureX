@@ -5,7 +5,8 @@ ordered to retire the highest-risk assumptions earliest.
 
 Legend: **[scope]** → *exit criteria*.  Status: ✅ done · 🚧 in progress · ⬜ not started.
 
-**Current status (2026-11-01 — v0.3.9 Release):**
+**Current status (2026-11-29 — v0.4.0 Release):**
+- **v0.4.0 Highlights ✅** — Pro Darkroom UI/UX overhaul, "Steal the Look" reference color matcher + `.cube` export, swipeable Broadcast Scopes (Waveform / RGB Parade / Vectorscope), Optical & Cinema FX Lab (`Black Pro-Mist`, `800T Halation`, `Anamorphic Streak`, `Orton Glow`), `AiTask.inpainting` (LaMa ONNX), Crop safe-zone overlays (`IG 4:5`, `9:16 Reels`, `Print 3:2`, `Fibonacci`, `Golden Triangle`), AI burst culling, `RecipeDiffSheet` inspector, Parallax Hero History DAG (200+ commits), desktop mouse/keyboard ergonomics (`J`/`P`/`Z`, scroll zoom, context menu), and foldable hinge-aware agile shells.
 
 - **P-1 ✅ · P0 ✅** — spike folded into `app/`; foundations green (repo, CI,
   Material 3 shell, bridge typed + byte-buffer round-trip).

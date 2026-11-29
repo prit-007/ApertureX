@@ -1,0 +1,6 @@
+v0.4.0 — Pro Darkroom, Scopes & Cross-Device UX
+* Steal the Look reference color matcher + .cube 3D LUT export
+* Swipeable Broadcast Scopes (Waveform, RGB Parade, Vectorscope)
+* Optical FX Lab: Black Pro-Mist, 800T Halation, Anamorphic, Orton Glow
+* LaMa Neural Object Eraser AI plugin & AI Burst Culling
+* 200+ edit Parallax Hero DAG, Recipe Diff, Crop safe-zones, Mouse/Keyboard & Foldables

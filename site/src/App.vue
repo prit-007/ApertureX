@@ -8,6 +8,7 @@
           <ApertureHero />
           <Marquee />
           <HeroSpecs />
+          <HeroRoadway />
           <PitchSection />
           <CompareSection />
           <FeaturesGrid />
@@ -28,6 +29,7 @@ import Layout from './components/Layout.vue'
 import ApertureHero from './components/ApertureHero.vue'
 import Marquee from './components/Marquee.vue'
 import HeroSpecs from './components/HeroSpecs.vue'
+import HeroRoadway from './components/HeroRoadway.vue'
 import PitchSection from './components/PitchSection.vue'
 import CompareSection from './components/CompareSection.vue'
 import FeaturesGrid from './components/FeaturesGrid.vue'

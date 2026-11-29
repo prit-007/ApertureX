@@ -508,6 +508,7 @@ body.drawer-open {
   padding: 110px 0 80px 0;
   overflow: hidden;
   text-align: center;
+  contain: layout style;
 }
 .hero-ambient {
   position: absolute;
@@ -536,6 +537,7 @@ body.drawer-open {
   z-index: 2;
   max-width: 940px;
   margin: 0 auto;
+  will-change: transform, opacity;
 }
 .hero-badge-wrap {
   display: inline-flex;

@@ -142,7 +142,7 @@ const bladesRef = ref(null)
 const fxRef = ref(null)
 const flashRef = ref(null)
 
-const version = 'v0.3.9'
+const version = 'v0.4.0'
 const irisImageSrc = irisImg
 
 const primaryOrb = [
@@ -153,12 +153,12 @@ const primaryOrb = [
 ]
 
 const secondaryOrb = [
-  { label: '65³ LUT', angle: 0 },
-  { label: '16-bit TIFF', angle: 60 },
-  { label: 'AI masks', angle: 120 },
-  { label: '0 trackers', angle: 180 },
-  { label: 'GPL-3.0', angle: 240 },
-  { label: '200 MP', angle: 300 },
+  { label: 'Broadcast Scopes', angle: 0 },
+  { label: 'Steal Look', angle: 60 },
+  { label: '800T Halation', angle: 120 },
+  { label: 'LaMa Eraser', angle: 180 },
+  { label: '0 trackers', angle: 240 },
+  { label: 'GPL-3.0', angle: 300 },
 ]
 
 const apertureStops = [16, 11, 8, 5.6, 4, 2.8, 2, 1.4, 1.2]
