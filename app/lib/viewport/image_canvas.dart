@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,10 +25,12 @@ import '../edit/parameter.dart';
 import '../edit/recipe.dart';
 import '../edit/recipe_controller.dart';
 import '../edit/recipe_state.dart';
+import '../edit/settings_clipboard.dart';
 import '../edit/snapshots_provider.dart';
 import '../engine/engine.dart';
 import '../engine/image_format.dart';
 import '../engine/preview_texture.dart';
+import '../features/editor/editor_shortcuts.dart';
 import '../gallery/gallery_controller.dart' show gallerySourceProvider;
 import '../ui/edit_activity.dart';
 import '../core/haptics.dart';
@@ -54,6 +57,19 @@ import 'shader_warmup.dart';
 import 'soft_proofing.dart';
 import 'tile_grid.dart';
 import 'tile_lru.dart';
+
+/// Computes the next zoom scale from a desktop mouse wheel / trackpad
+/// scroll event (`scrollDeltaY < 0` zooms in, `> 0` zooms out).
+double computeScrollZoomScale({
+  required double currentScale,
+  required double scrollDeltaY,
+  double minScale = 1.0,
+  double maxScale = 8.0,
+}) {
+  if (scrollDeltaY == 0) return currentScale.clamp(minScale, maxScale);
+  final factor = math.pow(1.0018, -scrollDeltaY).toDouble();
+  return (currentScale * factor).clamp(minScale, maxScale);
+}
 
 /// The contain-fit display size of [content] within [bounds]: the largest
 /// size at which the whole content is visible with its aspect preserved.
@@ -1904,11 +1920,44 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         );
         final lensBlur = ref.watch(lensBlurControllerProvider);
 
+        ref.listen<bool>(zoom100Provider, (prev, next) {
+          if (!mounted) return;
+          final targetScale = next ? 2.5 : 1.0;
+          final anchor = Offset(bounds.width / 2, bounds.height / 2);
+          final scene = _toScene(anchor);
+          final nextOffset = _clampOffset(
+            anchor - scene * targetScale,
+            targetScale,
+            fitted,
+            bounds,
+          );
+          setState(() {
+            _scale = targetScale;
+            _offset = nextOffset;
+          });
+          _publishTransform(
+            CanvasTransform(fitted: fitted, offset: nextOffset, scale: targetScale),
+            immediate: true,
+          );
+        });
+
         return Stack(
           children: [
             Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: MouseRegion(
+                cursor: _scale > 1.02
+                    ? SystemMouseCursors.grab
+                    : (tat ? SystemMouseCursors.precise : SystemMouseCursors.basic),
+                child: Listener(
+                  onPointerSignal: (event) {
+                    if (event is PointerScrollEvent) {
+                      _onScrollZoom(event, fitted, bounds);
+                    }
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapDown: (d) =>
+                        _showCanvasContextMenu(context, d.globalPosition),
                 onTap: () {
                   if (!blurEnabled) {
                     widget.onTap?.call();
@@ -1961,6 +2010,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                     ),
                   ),
                 ),
+              ),
+              ),
               ),
             ),
             if (tat && _tatBand != null)
@@ -2127,6 +2178,79 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       content.height,
     );
     return m.scaledByDouble(scale, scale, 1, 1);
+  }
+
+  void _onScrollZoom(PointerScrollEvent event, Size fitted, Size bounds) {
+    final nextScale = computeScrollZoomScale(
+      currentScale: _scale,
+      scrollDeltaY: event.scrollDelta.dy,
+      maxScale: _maxScale,
+    );
+    if ((nextScale - _scale).abs() < 1e-4) return;
+    final scene = _toScene(event.localPosition);
+    final nextOffset = _clampOffset(
+      event.localPosition - scene * nextScale,
+      nextScale,
+      fitted,
+      bounds,
+    );
+    setState(() {
+      _scale = nextScale;
+      _offset = nextOffset;
+    });
+    _publishTransform(
+      CanvasTransform(fitted: fitted, offset: nextOffset, scale: nextScale),
+      immediate: true,
+    );
+    _scheduleRoi();
+  }
+
+  Future<void> _showCanvasContextMenu(
+    BuildContext context,
+    Offset globalPosition,
+  ) async {
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        globalPosition.dx,
+        globalPosition.dy,
+        globalPosition.dx,
+        globalPosition.dy,
+      ),
+      items: const [
+        PopupMenuItem(value: 'compare', child: Text('Before / After (\\)')),
+        PopupMenuItem(value: 'zoom100', child: Text('Toggle 100% Zoom (Z)')),
+        PopupMenuItem(value: 'clipping', child: Text('Clipping Zebras (J)')),
+        PopupMenuItem(value: 'copy', child: Text('Copy Settings (Ctrl+C)')),
+        PopupMenuItem(value: 'paste', child: Text('Paste Settings (Ctrl+V)')),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case 'compare':
+        final hold = ref.read(compareHoldProvider);
+        ref.read(compareHoldProvider.notifier).set(!hold);
+      case 'zoom100':
+        ref.read(zoom100Provider.notifier).toggle();
+      case 'clipping':
+        final mode = ref.read(exposureAssistProvider).mode;
+        ref.read(exposureAssistProvider.notifier).setMode(
+              mode == ExposureAssistMode.zebras
+                  ? ExposureAssistMode.off
+                  : ExposureAssistMode.zebras,
+            );
+      case 'copy':
+        ref
+            .read(settingsClipboardProvider.notifier)
+            .copy(ref.read(recipeControllerProvider).recipe);
+      case 'paste':
+        final clip = ref.read(settingsClipboardProvider);
+        if (clip != null) {
+          ref
+              .read(recipeControllerProvider.notifier)
+              .loadRecipe(clip, label: 'Pasted');
+        }
+    }
   }
 
   void _onScaleStart(ScaleStartDetails d, Size fitted, bool tat) {

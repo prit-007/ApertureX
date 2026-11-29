@@ -638,7 +638,10 @@ class _AppShellState extends ConsumerState<AppShell> {
               final size = MediaQuery.sizeOf(context);
               final isLandscape = size.width > size.height;
               final widthClass = windowSizeClassFor(constraints.maxWidth);
-              final wide = widthClass != WindowSizeClass.compact || (isLandscape && size.width >= 560);
+              final hinge = hingeBoundsOf(context);
+              final wide = hinge != null ||
+                  widthClass != WindowSizeClass.compact ||
+                  (isLandscape && size.width >= 560);
               final canvas = Stack(
                 children: [
                   Positioned.fill(child: _canvas()),
@@ -763,14 +766,18 @@ class _AppShellState extends ConsumerState<AppShell> {
               );
 
               if (wide) {
-                final sidebarWidth = (constraints.maxWidth * 0.30)
-                    .clamp(240.0, 480.0)
-                    .clamp(200.0, constraints.maxWidth * 0.40);
+                final sidebarWidth = hinge != null
+                    ? (constraints.maxWidth - hinge.right)
+                        .clamp(220.0, constraints.maxWidth * 0.5)
+                    : (constraints.maxWidth * 0.30)
+                        .clamp(240.0, 480.0)
+                        .clamp(200.0, constraints.maxWidth * 0.40);
                 return Material(
                   color: scheme.surface,
                   child: Row(
                     children: [
                       Expanded(child: canvas),
+                      if (hinge != null) SizedBox(width: hinge.width),
                       // Notch/punch-hole protection on the trailing edge.
                       SafeArea(
                         left: false,
