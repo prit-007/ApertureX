@@ -766,59 +766,68 @@ class _AppShellState extends ConsumerState<AppShell> {
               );
 
               if (wide) {
+                final sidebarSide = ref.watch(sidebarSideProvider);
+                final density = ref.watch(layoutDensityProvider);
+                final densityFraction = switch (density) {
+                  LayoutDensity.compact => 0.25,
+                  LayoutDensity.comfortable => 0.30,
+                  LayoutDensity.spacious => 0.34,
+                };
                 final sidebarWidth = hinge != null
                     ? (constraints.maxWidth - hinge.right)
                         .clamp(220.0, constraints.maxWidth * 0.5)
-                    : (constraints.maxWidth * 0.30)
+                    : (constraints.maxWidth * densityFraction)
                         .clamp(240.0, 480.0)
                         .clamp(200.0, constraints.maxWidth * 0.40);
+                final placeLeft =
+                    hinge == null && sidebarSide == SidebarSide.left;
+                final sidebarPane = SafeArea(
+                  left: placeLeft,
+                  right: !placeLeft,
+                  child: SizedBox(
+                    width: sidebarWidth,
+                    child: Material(
+                      color: scheme.surface,
+                      child: Column(
+                        children: [
+                          _PanelHandle(
+                            collapsed: _panelCollapsed,
+                            onToggle: () => setState(
+                              () => _panelCollapsed = !_panelCollapsed,
+                            ),
+                          ),
+                          if (!_panelCollapsed && hasHistogram)
+                            _HistogramDrawer(
+                              open: _histogramOpen,
+                              setOpen: (v) => setState(() => _histogramOpen = v),
+                            ),
+                          Expanded(
+                            child: Offstage(
+                              offstage: _panelCollapsed,
+                              child: TickerMode(
+                                enabled: !_panelCollapsed,
+                                child: const RepaintBoundary(
+                                  child: LightroomShell(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
                 return Material(
                   color: scheme.surface,
                   child: Row(
                     children: [
+                      if (placeLeft) sidebarPane,
                       Expanded(child: canvas),
                       if (hinge != null) SizedBox(width: hinge.width),
-                      // Notch/punch-hole protection on the trailing edge.
-                      SafeArea(
-                        left: false,
-                        right: true,
-                        child: SizedBox(
-                          width: sidebarWidth,
-                          child: Material(
-                            color: scheme.surface,
-                            child: Column(
-                              children: [
-                                _PanelHandle(
-                                  collapsed: _panelCollapsed,
-                                  onToggle: () => setState(
-                                    () => _panelCollapsed = !_panelCollapsed,
-                                  ),
-                                ),
-                                if (!_panelCollapsed && hasHistogram)
-                                  _HistogramDrawer(
-                                        open: _histogramOpen,
-                                        setOpen: (v) =>
-                                            setState(() => _histogramOpen = v),
-                                      ),
-                                    Expanded(
-                                      child: Offstage(
-                                        offstage: _panelCollapsed,
-                                        child: TickerMode(
-                                          enabled: !_panelCollapsed,
-                                          child: const RepaintBoundary(
-                                            child: LightroomShell(),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
+                      if (!placeLeft) sidebarPane,
+                    ],
+                  ),
+                );
               }
 
               // Docked Instrument Tray layout (Lightroom Mobile parity):

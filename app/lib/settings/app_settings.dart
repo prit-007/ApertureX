@@ -322,5 +322,71 @@ final canvasGestureModeProvider =
   CanvasGestureModeSettings.new,
 );
 
+/// Preferred sidebar placement in wide/tablet/desktop shells.
+enum SidebarSide { auto, left, right }
+
+/// Preferred control spacing & target sizing for touch vs mouse ergonomics.
+enum LayoutDensity { compact, comfortable, spacious }
+
+class SidebarSideSettings extends Notifier<SidebarSide> {
+  static const String _key = 'sidebar_side';
+
+  @override
+  SidebarSide build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    if (prefs != null) {
+      return _fromName(prefs.getString(_key));
+    }
+    return SidebarSide.auto;
+  }
+
+  void set(SidebarSide side) {
+    state = side;
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(_key, side.name))
+        .ignore();
+  }
+
+  static SidebarSide _fromName(String? name) => switch (name) {
+        'left' => SidebarSide.left,
+        'right' => SidebarSide.right,
+        _ => SidebarSide.auto,
+      };
+}
+
+final sidebarSideProvider =
+    NotifierProvider<SidebarSideSettings, SidebarSide>(SidebarSideSettings.new);
+
+class LayoutDensitySettings extends Notifier<LayoutDensity> {
+  static const String _key = 'layout_density';
+
+  @override
+  LayoutDensity build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    if (prefs != null) {
+      return _fromName(prefs.getString(_key));
+    }
+    return LayoutDensity.comfortable;
+  }
+
+  void set(LayoutDensity density) {
+    state = density;
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(_key, density.name))
+        .ignore();
+  }
+
+  static LayoutDensity _fromName(String? name) => switch (name) {
+        'compact' => LayoutDensity.compact,
+        'spacious' => LayoutDensity.spacious,
+        _ => LayoutDensity.comfortable,
+      };
+}
+
+final layoutDensityProvider =
+    NotifierProvider<LayoutDensitySettings, LayoutDensity>(
+  LayoutDensitySettings.new,
+);
+
 
 
