@@ -15,6 +15,18 @@ enum GestureDemoType {
 
   /// Demonstrates the split curtain wiper sweeping to compare before and after.
   splitWiper,
+
+  /// Lightroom-style precision panel mockup: live photo + histogram + moving slider + reset badge.
+  lightroomPanelScrub,
+
+  /// Tone curve spline + 3-way color wheel mockup shifting photo mood in real time.
+  toneCurveAndWheels,
+
+  /// AI Subject/Sky rubylith mask sweep + local exposure adjustment mockup.
+  aiMaskRubylith,
+
+  /// 3-finger Speed Editor macro swipe (Copy / Paste / Next Photo) mockup.
+  speedEditorMacros,
 }
 
 /// Smooth, lightweight animated looping visual mockups demonstrating ApertureX gestures.
@@ -106,6 +118,14 @@ class _GestureAnimationPlayerState extends State<GestureAnimationPlayer>
         return const Duration(milliseconds: 3200);
       case GestureDemoType.splitWiper:
         return const Duration(milliseconds: 3000);
+      case GestureDemoType.lightroomPanelScrub:
+        return const Duration(milliseconds: 3400);
+      case GestureDemoType.toneCurveAndWheels:
+        return const Duration(milliseconds: 3600);
+      case GestureDemoType.aiMaskRubylith:
+        return const Duration(milliseconds: 3200);
+      case GestureDemoType.speedEditorMacros:
+        return const Duration(milliseconds: 3000);
     }
   }
 
@@ -123,10 +143,11 @@ class _GestureAnimationPlayerState extends State<GestureAnimationPlayer>
     return Container(
       height: widget.height,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(14),
+        color: scheme.surfaceContainerLow,
+        borderRadius: Radii.mdAll,
         border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.4),
+          color: scheme.outlineVariant.withValues(alpha: 0.6),
+          width: 0.75,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -157,6 +178,26 @@ class _GestureAnimationPlayerState extends State<GestureAnimationPlayer>
                 progress: _controller.value,
                 scheme: scheme,
                 theme: theme,
+              );
+            case GestureDemoType.lightroomPanelScrub:
+              return _LightroomPanelScrubPlayer(
+                progress: _controller.value,
+                scheme: scheme,
+              );
+            case GestureDemoType.toneCurveAndWheels:
+              return _ToneCurveAndWheelsPlayer(
+                progress: _controller.value,
+                scheme: scheme,
+              );
+            case GestureDemoType.aiMaskRubylith:
+              return _AiMaskRubylithPlayer(
+                progress: _controller.value,
+                scheme: scheme,
+              );
+            case GestureDemoType.speedEditorMacros:
+              return _SpeedEditorMacrosPlayer(
+                progress: _controller.value,
+                scheme: scheme,
               );
           }
         },
@@ -1011,4 +1052,786 @@ class _TouchPoint extends StatelessWidget {
       ),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Lightroom Panel Scrub & Live Histogram Mockup
+// ---------------------------------------------------------------------------
+
+class _LightroomPanelScrubPlayer extends StatelessWidget {
+  const _LightroomPanelScrubPlayer({
+    required this.progress,
+    required this.scheme,
+  });
+
+  final double progress;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = (math.sin((progress * 2 * math.pi) - (math.pi / 2)) + 1) / 2;
+    final ev = (t - 0.35) * 1.8;
+    final evText = '${ev >= 0 ? '+' : ''}${ev.toStringAsFixed(2)} EV';
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          // Left: Miniature darkroom canvas with live tonal response
+          Expanded(
+            flex: 5,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: Radii.smAll,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                  width: 0.75,
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.lerp(
+                      const Color(0xFF141E30),
+                      const Color(0xFF4CA1AF),
+                      t.clamp(0.0, 1.0),
+                    )!,
+                    Color.lerp(
+                      const Color(0xFF243B55),
+                      const Color(0xFFFFB86C),
+                      t.clamp(0.0, 1.0),
+                    )!,
+                  ],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  // Mini landscape silhouette
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _MiniScenePainter(
+                        warmth: t,
+                        maskOpacity: 0.0,
+                        accent: scheme.primary,
+                      ),
+                    ),
+                  ),
+                  // Mini histogram overlay top-left
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      width: 46,
+                      height: 20,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: Radii.xsAll,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: CustomPaint(
+                        painter: _MiniHistogramPainter(shift: t),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 5,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: Radii.xsAll,
+                      ),
+                      child: Text(
+                        evText,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          // Right: Lightroom-style panel sliders & touch beacon
+          Expanded(
+            flex: 6,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MockSliderRow(
+                  label: 'Exposure',
+                  fraction: t,
+                  active: true,
+                  scheme: scheme,
+                  showBeacon: true,
+                ),
+                const SizedBox(height: 4),
+                _MockSliderRow(
+                  label: 'Contrast',
+                  fraction: (0.45 + 0.35 * (1 - t)).clamp(0.0, 1.0),
+                  active: false,
+                  scheme: scheme,
+                ),
+                const SizedBox(height: 4),
+                _MockSliderRow(
+                  label: 'Highlights',
+                  fraction: (0.25 + 0.4 * t).clamp(0.0, 1.0),
+                  active: false,
+                  scheme: scheme,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MockSliderRow extends StatelessWidget {
+  const _MockSliderRow({
+    required this.label,
+    required this.fraction,
+    required this.active,
+    required this.scheme,
+    this.showBeacon = false,
+  });
+
+  final String label;
+  final double fraction;
+  final bool active;
+  final ColorScheme scheme;
+  final bool showBeacon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? scheme.onSurface : scheme.onSurfaceVariant,
+              ),
+            ),
+            if (active)
+              Text(
+                '2× Tap Reset',
+                style: TextStyle(
+                  fontSize: 8.5,
+                  color: scheme.primary.withValues(alpha: 0.85),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            final thumbX = (fraction * w).clamp(6.0, w - 6.0);
+            return SizedBox(
+              height: 12,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  Container(
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: scheme.onSurface.withValues(alpha: 0.15),
+                      borderRadius: Radii.pillAll,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.5 - 0.75,
+                    child: Container(
+                      width: 1.5,
+                      height: 8,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  Positioned(
+                    left: math.min(w * 0.5, thumbX),
+                    width: (thumbX - w * 0.5).abs(),
+                    child: Container(
+                      height: 3,
+                      color: active
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  Positioned(
+                    left: thumbX - 5,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.surfaceContainerLowest,
+                        border: Border.all(
+                          color: active ? scheme.primary : scheme.onSurfaceVariant,
+                          width: 1.75,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (showBeacon)
+                    Positioned(
+                      left: thumbX - 8,
+                      top: 2,
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: scheme.primary.withValues(alpha: 0.22),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Tone Curve & Color Grading Wheels Mockup
+// ---------------------------------------------------------------------------
+
+class _ToneCurveAndWheelsPlayer extends StatelessWidget {
+  const _ToneCurveAndWheelsPlayer({
+    required this.progress,
+    required this.scheme,
+  });
+
+  final double progress;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final angle = progress * 2 * math.pi;
+    final bend = math.sin(angle) * 0.22;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          // Left: Animated Cubic Tone Curve
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLowest,
+                borderRadius: Radii.smAll,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                  width: 0.75,
+                ),
+              ),
+              child: CustomPaint(
+                painter: _MockCurvePainter(
+                  bend: bend,
+                  accent: scheme.primary,
+                  gridColor: scheme.onSurface,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          // Right: Animated Color Grading Wheel
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: CustomPaint(
+                      painter: _MockWheelPainter(
+                        angle: angle,
+                        scheme: scheme,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Spline + 3-Way Wheels',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7. AI Mask & Rubylith Overlay Mockup
+// ---------------------------------------------------------------------------
+
+class _AiMaskRubylithPlayer extends StatelessWidget {
+  const _AiMaskRubylithPlayer({
+    required this.progress,
+    required this.scheme,
+  });
+
+  final double progress;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = (math.sin((progress * 2 * math.pi) - (math.pi / 2)) + 1) / 2;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: Radii.smAll,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                  width: 0.75,
+                ),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF1A2A3A), Color(0xFF2B3A42)],
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: Radii.smAll,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _MiniScenePainter(
+                          warmth: 0.5,
+                          maskOpacity: (0.25 + 0.45 * t).clamp(0.0, 0.7),
+                          accent: const Color(0xFFE53935),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE53935).withValues(alpha: 0.85),
+                          borderRadius: Radii.xsAll,
+                        ),
+                        child: const Text(
+                          'RUBYLITH MASK',
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 5,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.auto_awesome, size: 13, color: scheme.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Subject + Sky',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                _MockSliderRow(
+                  label: 'Local Exp',
+                  fraction: (0.5 + 0.35 * t).clamp(0.0, 1.0),
+                  active: true,
+                  scheme: scheme,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tap Subject · Paint · Feather',
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 8. 3-Finger Speed Editor Macros Mockup
+// ---------------------------------------------------------------------------
+
+class _SpeedEditorMacrosPlayer extends StatelessWidget {
+  const _SpeedEditorMacrosPlayer({
+    required this.progress,
+    required this.scheme,
+  });
+
+  final double progress;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCopyPhase = progress < 0.5;
+    final phaseT = isCopyPhase ? progress * 2 : (progress - 0.5) * 2;
+    final dy = isCopyPhase ? (1 - phaseT) * 26 - 13 : 0.0;
+    final dx = isCopyPhase ? 0.0 : (1 - phaseT) * 32 - 16;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Transform.translate(
+                  offset: Offset(dx, dy),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _TouchPoint(scheme: scheme, label: '1'),
+                      const SizedBox(width: 4),
+                      _TouchPoint(scheme: scheme, label: '2'),
+                      const SizedBox(width: 4),
+                      _TouchPoint(scheme: scheme, label: '3'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 132,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.16),
+              borderRadius: Radii.pillAll,
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.85),
+                width: 1.0,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCopyPhase ? Icons.copy_rounded : Icons.skip_next_rounded,
+                  size: 15,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    isCopyPhase ? '3-Finger ↑ Copy' : '3-Finger ← Next',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniScenePainter extends CustomPainter {
+  const _MiniScenePainter({
+    required this.warmth,
+    required this.maskOpacity,
+    required this.accent,
+  });
+
+  final double warmth;
+  final double maskOpacity;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Horizon hills
+    final path = Path()
+      ..moveTo(0, size.height * 0.72)
+      ..quadraticBezierTo(
+        size.width * 0.28,
+        size.height * 0.45,
+        size.width * 0.56,
+        size.height * 0.65,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.8,
+        size.height * 0.5,
+        size.width,
+        size.height * 0.68,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Color.lerp(
+          const Color(0xFF0E1520),
+          const Color(0xFF283C4F),
+          warmth,
+        )!,
+    );
+
+    // Subject circle / sun
+    final sunCenter = Offset(size.width * 0.68, size.height * 0.34);
+    canvas.drawCircle(
+      sunCenter,
+      12,
+      Paint()
+        ..color = Color.lerp(
+          const Color(0xFF6B8BAE),
+          const Color(0xFFFFCF70),
+          warmth,
+        )!,
+    );
+
+    if (maskOpacity > 0) {
+      canvas.drawCircle(
+        sunCenter,
+        18,
+        Paint()..color = accent.withValues(alpha: maskOpacity),
+      );
+      canvas.drawPath(
+        path,
+        Paint()..color = accent.withValues(alpha: maskOpacity * 0.45),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MiniScenePainter old) =>
+      old.warmth != warmth || old.maskOpacity != maskOpacity;
+}
+
+class _MiniHistogramPainter extends CustomPainter {
+  const _MiniHistogramPainter({required this.shift});
+  final double shift;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..moveTo(0, size.height);
+    for (int i = 0; i <= 16; i++) {
+      final x = (i / 16) * size.width;
+      final norm = (i / 16) - (0.25 + shift * 0.45);
+      final h = math.exp(-norm * norm * 16) * size.height * 0.85;
+      path.lineTo(x, size.height - h);
+    }
+    path.lineTo(size.width, size.height);
+    path.close();
+    canvas.drawPath(
+      path,
+      Paint()..color = Colors.white.withValues(alpha: 0.72),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MiniHistogramPainter old) => old.shift != shift;
+}
+
+class _MockCurvePainter extends CustomPainter {
+  const _MockCurvePainter({
+    required this.bend,
+    required this.accent,
+    this.gridColor = Colors.white,
+  });
+  final double bend;
+  final Color accent;
+  final Color gridColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = gridColor.withValues(alpha: 0.12)
+      ..strokeWidth = 0.75;
+    for (final f in [0.25, 0.5, 0.75]) {
+      canvas.drawLine(
+        Offset(size.width * f, 0),
+        Offset(size.width * f, size.height),
+        gridPaint,
+      );
+      canvas.drawLine(
+        Offset(0, size.height * f),
+        Offset(size.width, size.height * f),
+        gridPaint,
+      );
+    }
+    // Diagonal reference
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, 0),
+      Paint()
+        ..color = gridColor.withValues(alpha: 0.22)
+        ..strokeWidth = 1,
+    );
+
+    final path = Path()..moveTo(0, size.height);
+    final p1 = Offset(
+      size.width * 0.3,
+      size.height * (0.7 + bend * 0.5).clamp(0.1, 0.9),
+    );
+    final p2 = Offset(
+      size.width * 0.7,
+      size.height * (0.3 - bend * 0.5).clamp(0.1, 0.9),
+    );
+    path.cubicTo(
+      p1.dx,
+      p1.dy,
+      p2.dx,
+      p2.dy,
+      size.width,
+      0,
+    );
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+    for (final p in [p1, p2]) {
+      canvas.drawCircle(p, 3.5, Paint()..color = gridColor);
+      canvas.drawCircle(
+        p,
+        3.5,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MockCurvePainter old) =>
+      old.bend != bend || old.accent != accent;
+}
+
+class _MockWheelPainter extends CustomPainter {
+  const _MockWheelPainter({required this.angle, required this.scheme});
+  final double angle;
+  final ColorScheme scheme;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = math.min(size.width, size.height) / 2 - 4;
+
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..shader = const SweepGradient(
+          colors: [
+            Color(0xFFFF5E73),
+            Color(0xFFFFB247),
+            Color(0xFF4CD97B),
+            Color(0xFF3898FF),
+            Color(0xFFE95FD5),
+            Color(0xFFFF5E73),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.0,
+    );
+    canvas.drawCircle(
+      center,
+      r - 4,
+      Paint()..color = scheme.surfaceContainerLowest,
+    );
+
+    final puck = center + Offset(math.cos(angle) * r * 0.45, math.sin(angle) * r * 0.45);
+    canvas.drawLine(
+      center,
+      puck,
+      Paint()
+        ..color = scheme.primary.withValues(alpha: 0.5)
+        ..strokeWidth = 1.2,
+    );
+    canvas.drawCircle(puck, 4.5, Paint()..color = scheme.primary);
+    canvas.drawCircle(
+      puck,
+      4.5,
+      Paint()
+        ..color = scheme.onSurface
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MockWheelPainter old) => old.angle != angle;
 }

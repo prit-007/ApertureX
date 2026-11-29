@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../gallery/photo_quality_evaluator.dart';
+import '../../ui/common/pro_controls.dart';
 import 'tether_controller.dart';
 import 'tether_hud.dart';
 
@@ -144,6 +146,40 @@ class TetherScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
+
+                  // AI Burst / Sharpness badge at bottom right
+                  if (selected?.thumbnailBytes != null)
+                    Positioned(
+                      bottom: 12,
+                      right: 12,
+                      child: Builder(
+                        builder: (context) {
+                          final score = PhotoQualityEvaluator.evaluateQuality(
+                            selected!.thumbnailBytes!,
+                            16,
+                            16,
+                          );
+                          final badge = score.cullingBadge ?? 'ready';
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            child: Text(
+                              'Focus: $badge (${score.sharpnessScore.toStringAsFixed(0)})',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -248,14 +284,14 @@ class TetherScreen extends ConsumerWidget {
                   title: const Text('Destination Folder'),
                   subtitle: Text(state.session.destinationPath),
                 ),
-                SwitchListTile(
-                  title: const Text('Auto-Select Latest Capture'),
+                ProToggleRow(
+                  title: 'Auto-Select Latest Capture',
                   value: state.session.autoSelectLatest,
                   onChanged: (v) => notifier.configureSession(autoSelectLatest: v),
                 ),
-                SwitchListTile(
-                  title: const Text('Auto-Apply Active Edit Recipe'),
-                  subtitle: const Text('Instantly grade incoming RAW captures'),
+                ProToggleRow(
+                  title: 'Auto-Apply Active Edit Recipe',
+                  subtitle: 'Instantly grade incoming RAW captures',
                   value: state.session.autoApplyRecipe,
                   onChanged: (v) => notifier.configureSession(autoApplyRecipe: v),
                 ),

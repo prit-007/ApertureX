@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aperturex/features/video/video_editor_screen.dart';
 import 'package:aperturex/features/video/video_model.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 
 void main() {
   setUp(() {
@@ -88,7 +89,7 @@ void main() {
 
     expect(find.text('3D LUT APPLIED'), findsNothing);
 
-    final exposureSlider = find.byType(Slider).first;
+    final exposureSlider = find.byType(ProScrubTrack).first;
     await tester.drag(exposureSlider, const Offset(60, 0));
     await tester.pumpAndSettle();
 

@@ -7,6 +7,7 @@ import 'package:aperturex/edit/active_image.dart';
 import 'package:aperturex/edit/parameter.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/ui/common/parameter_slider_row.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:aperturex/ui/edit_activity.dart';
 import 'package:aperturex/viewport/canvas_transform.dart';
 import 'package:aperturex/viewport/compare_hold.dart';
@@ -226,21 +227,20 @@ void main() {
       expect(container.read(editActivityProvider), isFalse);
 
       // Drag the slider
-      final sliderFinder = find.byType(Slider);
+      final sliderFinder = find.byType(ProScrubTrack);
       expect(sliderFinder, findsOneWidget);
 
       final center = tester.getCenter(sliderFinder);
       final gesture = await tester.startGesture(center);
       await tester.pump();
+      await gesture.moveBy(const Offset(30, 0));
+      await tester.pump();
 
       expect(started, isTrue);
       expect(container.read(editActivityProvider), isTrue);
 
-      await gesture.moveBy(const Offset(30, 0));
-      await tester.pump();
-
       await gesture.up();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       expect(ended, isTrue);
       expect(container.read(editActivityProvider), isFalse);

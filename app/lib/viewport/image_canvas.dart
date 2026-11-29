@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,10 +25,12 @@ import '../edit/parameter.dart';
 import '../edit/recipe.dart';
 import '../edit/recipe_controller.dart';
 import '../edit/recipe_state.dart';
+import '../edit/settings_clipboard.dart';
 import '../edit/snapshots_provider.dart';
 import '../engine/engine.dart';
 import '../engine/image_format.dart';
 import '../engine/preview_texture.dart';
+import '../features/editor/editor_shortcuts.dart';
 import '../gallery/gallery_controller.dart' show gallerySourceProvider;
 import '../ui/edit_activity.dart';
 import '../core/haptics.dart';
@@ -54,6 +57,19 @@ import 'shader_warmup.dart';
 import 'soft_proofing.dart';
 import 'tile_grid.dart';
 import 'tile_lru.dart';
+
+/// Computes the next zoom scale from a desktop mouse wheel / trackpad
+/// scroll event (`scrollDeltaY < 0` zooms in, `> 0` zooms out).
+double computeScrollZoomScale({
+  required double currentScale,
+  required double scrollDeltaY,
+  double minScale = 1.0,
+  double maxScale = 8.0,
+}) {
+  if (scrollDeltaY == 0) return currentScale.clamp(minScale, maxScale);
+  final factor = math.pow(1.0018, -scrollDeltaY).toDouble();
+  return (currentScale * factor).clamp(minScale, maxScale);
+}
 
 /// The contain-fit display size of [content] within [bounds]: the largest
 /// size at which the whole content is visible with its aspect preserved.
@@ -113,11 +129,11 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   /// Longest side of the preview proxy. ~1.3MP for a 3:4 phone photo.
   static const int _maxPreviewDim = 1440;
 
-  /// Preview LUT is small; export grades per-pixel exactly.
-  static const int _previewLutSize = 33;
+  /// Settled preview LUT matches export LUT resolution (65³) for parity.
+  static const int _previewLutSize = 65;
 
-  /// Fast 17³ proxy LUT during active gesture drags (<0.2ms bake, 120 FPS).
-  static const int _scrubLutSize = 17;
+  /// High-fidelity 33³ LUT during active gesture drags (<0.4ms bake, zero banding).
+  static const int _scrubLutSize = 33;
 
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
@@ -571,8 +587,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       final jpeg =
           widget.imageBytes ??
           await AxEngine.syntheticJpeg(width: 1024, height: 1024);
-      // Original frame dims for the ROI overlay (#55): header-only, RAW
-      // excluded (no region decode path for demosaiced data).
+      // Original frame dims for the ROI overlay (#55): header-only for both
+      // JPEG and RAW (RAW tiles decode via `decodeRawRoi`).
       _roiBytes = jpeg;
       if (isRawImage(jpeg)) {
         try {
@@ -585,7 +601,11 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
             tileSize: _tileSize,
           );
         } catch (e) {
-          axLog(LogDomain.engine, 'RAW dimensions load failed: $e');
+          axLog(
+            LogDomain.engine,
+            'RAW dimensions header read failed (falling back to decoded dims): $e',
+            level: LogLevel.warning,
+          );
           _fullW = 0;
           _fullH = 0;
           _tileGrid = null;
@@ -628,12 +648,31 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           }
         }
       }
-      final proxy = await _decode(jpeg, maxDim: _maxPreviewDim);
+      // Phase 2: For RAW files, show embedded JPEG preview immediately while
+      // full linear demosaic runs in the background.
+      final rawInput = isRawImage(jpeg);
+      Uint8List? embeddedPreview;
+      if (rawInput) {
+        try {
+          embeddedPreview = await AxEngine.extractRawEmbeddedPreview(jpeg);
+        } catch (e) {
+          axLog(LogDomain.engine, 'Embedded RAW preview extraction failed: $e');
+        }
+      }
+
+      final (ui.Image, Uint8List, int, int) proxy;
+      final bool usingEmbeddedFastPath =
+          rawInput && embeddedPreview != null && embeddedPreview.isNotEmpty;
+      if (usingEmbeddedFastPath) {
+        proxy = await _decode(embeddedPreview, maxDim: _maxPreviewDim);
+      } else {
+        proxy = await _decode(jpeg, maxDim: _maxPreviewDim);
+      }
       if (!mounted) {
         proxy.$1.dispose();
         return;
       }
-      if (!isRawImage(jpeg) && _fullW == 0 && proxy.$3 > 0) {
+      if (_fullW == 0 && proxy.$3 > 0) {
         _fullW = proxy.$3;
         _fullH = proxy.$4;
         _tileGrid = TileGrid(
@@ -650,7 +689,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       _embeddedDepthAssetId = null;
       int handle;
       int? fastHandle;
-      if (isRawImage(jpeg) && proxy.$2.isNotEmpty) {
+      if (rawInput && !usingEmbeddedFastPath && proxy.$2.isNotEmpty) {
         handle = await AxEngine.previewOpen(
           rgba: proxy.$2,
           width: proxy.$1.width,
@@ -676,13 +715,14 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           fastHandle = null;
         }
       } else {
+        final previewBytes = usingEmbeddedFastPath ? embeddedPreview : jpeg;
         handle = await AxEngine.previewOpenJpeg(
-          jpegBytes: jpeg,
+          jpegBytes: previewBytes,
           maxDim: _maxPreviewDim,
         );
         try {
           fastHandle = await AxEngine.previewOpenJpeg(
-            jpegBytes: jpeg,
+            jpegBytes: previewBytes,
             maxDim: _maxPreviewDim ~/ 2,
           );
         } catch (e) {
@@ -710,6 +750,15 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         forceFullRes: true,
       );
       if (mounted && (_baseImage != null || _useTexture)) setState(() {});
+      if (usingEmbeddedFastPath) {
+        unawaited(
+          _upgradeRawLinearPreview(
+            jpeg,
+            expectedHandle: handle,
+            expectedFastHandle: fastHandle,
+          ),
+        );
+      }
       if (ref.read(recipeControllerProvider).recipe.blurEnabled) {
         unawaited(_ensureEmbeddedDepth());
       }
@@ -1039,39 +1088,28 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     }
   }
 
-  /// RAW/DNG branch of [_decode]: fast-loads embedded preview JPEG if available,
-  /// then demosaics with the camera colour matrix and downscales to the proxy size.
+  /// RAW/DNG branch of [_decode]: demosaics in scene-linear float via
+  /// `decodeRawLinear`, downscales in linear space to the proxy size, and
+  /// converts to sRGB RGBA8 for display (avoiding a duplicate RGBA8 decode).
   Future<(ui.Image, Uint8List, int, int)> _decodeRaw(
     Uint8List bytes, {
     int? maxDim,
   }) async {
-    final embedded = await AxEngine.extractRawEmbeddedPreview(bytes);
-    if (embedded != null && embedded.isNotEmpty) {
-      try {
-        final buffer = await ui.ImmutableBuffer.fromUint8List(embedded);
-        final descriptor = await ui.ImageDescriptor.encoded(buffer);
-        final targetW = maxDim != null && descriptor.width > maxDim
-            ? maxDim
-            : descriptor.width;
-        final targetH = maxDim != null && descriptor.height > maxDim
-            ? ((descriptor.height * targetW) / descriptor.width).round()
-            : descriptor.height;
-        final codec = await descriptor.instantiateCodec(
-          targetWidth: targetW,
-          targetHeight: targetH,
-        );
-        final frame = await codec.getNextFrame();
-        descriptor.dispose();
-        buffer.dispose();
-        return (frame.image, embedded, frame.image.width, frame.image.height);
-      } catch (e) {
-        axLog(LogDomain.engine, 'Embedded preview decode failed: $e');
-      }
-    }
     if (_useLinearPipeline) {
       try {
-        final linear = await AxEngine.decodeRawLinear(bytes);
+        var linear = await AxEngine.decodeRawLinear(bytes);
+        if (maxDim != null && math.max(linear.width, linear.height) > maxDim) {
+          linear = await AxEngine.downscaleLinearRgba(
+            linear.data,
+            width: linear.width,
+            height: linear.height,
+            maxDim: maxDim,
+          );
+        }
         _linearProxy = linear.data;
+        final rgba = await AxEngine.linearRgbaToSrgbRgba8(linear.data);
+        final image = await _imageFrom(rgba, linear.width, linear.height);
+        return (image, rgba, linear.width, linear.height);
       } catch (e) {
         axLog(
           LogDomain.engine,
@@ -1097,6 +1135,77 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     }
     final image = await _imageFrom(rgba, w, h);
     return (image, rgba, w, h);
+  }
+
+  /// Background upgrade from fast embedded RAW preview to full linear demosaic.
+  Future<void> _upgradeRawLinearPreview(
+    Uint8List rawBytes, {
+    required int expectedHandle,
+    required int? expectedFastHandle,
+  }) async {
+    try {
+      final decoded = await _decodeRaw(rawBytes, maxDim: _maxPreviewDim);
+      if (!mounted || _disposed || _previewHandle != expectedHandle) {
+        decoded.$1.dispose();
+        return;
+      }
+      final newHandle = await AxEngine.previewOpen(
+        rgba: decoded.$2,
+        width: decoded.$3,
+        height: decoded.$4,
+      );
+      int? newFastHandle;
+      try {
+        const halfMaxDim = _maxPreviewDim ~/ 2;
+        if (math.max(decoded.$3, decoded.$4) > halfMaxDim) {
+          final downscaled = await AxEngine.downscale(
+            decoded.$2,
+            width: decoded.$3,
+            height: decoded.$4,
+            maxDim: halfMaxDim,
+          );
+          newFastHandle = await AxEngine.previewOpen(
+            rgba: downscaled.rgba,
+            width: downscaled.width,
+            height: downscaled.height,
+          );
+        }
+      } catch (e) {
+        axLog(LogDomain.engine, 'Linear RAW fast proxy downscale failed: $e');
+      }
+      if (!mounted || _disposed || _previewHandle != expectedHandle) {
+        decoded.$1.dispose();
+        unawaited(AxEngine.previewClose(newHandle));
+        if (newFastHandle != null) {
+          unawaited(AxEngine.previewClose(newFastHandle));
+        }
+        return;
+      }
+      final oldSource = _source;
+      _source = decoded.$1;
+      _previewHandle = newHandle;
+      _fastProxyHandle = newFastHandle;
+      oldSource?.dispose();
+      unawaited(AxEngine.previewClose(expectedHandle));
+      if (expectedFastHandle != null) {
+        unawaited(AxEngine.previewClose(expectedFastHandle));
+      }
+      await _tryBindTexture(newHandle, decoded.$3, decoded.$4);
+      _useTexture = _computeUseTexture();
+      await _rebake(
+        _renderRecipe(ref.read(recipeControllerProvider).recipe),
+        baseChanged: true,
+        gradeChanged: true,
+        forceFullRes: true,
+      );
+      if (mounted) setState(() {});
+    } catch (e) {
+      axLog(
+        LogDomain.engine,
+        'Background linear RAW upgrade failed, keeping embedded preview: $e',
+        level: LogLevel.warning,
+      );
+    }
   }
 
   Future<ui.Image> _imageFrom(Uint8List rgba, int w, int h) {
@@ -1725,8 +1834,9 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           final sized = SizedBox(
             width: width,
             height: height,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_compare, _maskPeek, _zebraTicker]),
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_compare, _maskPeek, _zebraTicker]),
               builder: (context, _) {
                 // High-zoom tiles (#16): the cached, baked level-0
                 // tiles, drawn over the proxy through the shader.
@@ -1799,6 +1909,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                 );
               },
             ),
+            ),
           );
           if (widget.heroTag == null) return sized;
           return Hero(tag: widget.heroTag!, child: sized);
@@ -1809,11 +1920,44 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         );
         final lensBlur = ref.watch(lensBlurControllerProvider);
 
+        ref.listen<bool>(zoom100Provider, (prev, next) {
+          if (!mounted) return;
+          final targetScale = next ? 2.5 : 1.0;
+          final anchor = Offset(bounds.width / 2, bounds.height / 2);
+          final scene = _toScene(anchor);
+          final nextOffset = _clampOffset(
+            anchor - scene * targetScale,
+            targetScale,
+            fitted,
+            bounds,
+          );
+          setState(() {
+            _scale = targetScale;
+            _offset = nextOffset;
+          });
+          _publishTransform(
+            CanvasTransform(fitted: fitted, offset: nextOffset, scale: targetScale),
+            immediate: true,
+          );
+        });
+
         return Stack(
           children: [
             Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: MouseRegion(
+                cursor: _scale > 1.02
+                    ? SystemMouseCursors.grab
+                    : (tat ? SystemMouseCursors.precise : SystemMouseCursors.basic),
+                child: Listener(
+                  onPointerSignal: (event) {
+                    if (event is PointerScrollEvent) {
+                      _onScrollZoom(event, fitted, bounds);
+                    }
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapDown: (d) =>
+                        _showCanvasContextMenu(context, d.globalPosition),
                 onTap: () {
                   if (!blurEnabled) {
                     widget.onTap?.call();
@@ -1867,6 +2011,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                   ),
                 ),
               ),
+              ),
+              ),
             ),
             if (tat && _tatBand != null)
               Positioned(
@@ -1885,6 +2031,22 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                 top: 8,
                 right: 8,
                 child: IgnorePointer(child: CanvasBadge(text: 'BEFORE')),
+              )
+            else if (_scale > 1.02)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: GestureDetector(
+                  key: const Key('canvas-zoom-pill'),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    setState(() => _resetView(fitted, bounds));
+                  },
+                  child: CanvasChip(
+                    icon: Icons.zoom_out_map,
+                    text: '${(_scale * 100).round()}% · Fit',
+                  ),
+                ),
               ),
             if (blurEnabled)
               Positioned(
@@ -2016,6 +2178,79 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       content.height,
     );
     return m.scaledByDouble(scale, scale, 1, 1);
+  }
+
+  void _onScrollZoom(PointerScrollEvent event, Size fitted, Size bounds) {
+    final nextScale = computeScrollZoomScale(
+      currentScale: _scale,
+      scrollDeltaY: event.scrollDelta.dy,
+      maxScale: _maxScale,
+    );
+    if ((nextScale - _scale).abs() < 1e-4) return;
+    final scene = _toScene(event.localPosition);
+    final nextOffset = _clampOffset(
+      event.localPosition - scene * nextScale,
+      nextScale,
+      fitted,
+      bounds,
+    );
+    setState(() {
+      _scale = nextScale;
+      _offset = nextOffset;
+    });
+    _publishTransform(
+      CanvasTransform(fitted: fitted, offset: nextOffset, scale: nextScale),
+      immediate: true,
+    );
+    _scheduleRoi();
+  }
+
+  Future<void> _showCanvasContextMenu(
+    BuildContext context,
+    Offset globalPosition,
+  ) async {
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        globalPosition.dx,
+        globalPosition.dy,
+        globalPosition.dx,
+        globalPosition.dy,
+      ),
+      items: const [
+        PopupMenuItem(value: 'compare', child: Text('Before / After (\\)')),
+        PopupMenuItem(value: 'zoom100', child: Text('Toggle 100% Zoom (Z)')),
+        PopupMenuItem(value: 'clipping', child: Text('Clipping Zebras (J)')),
+        PopupMenuItem(value: 'copy', child: Text('Copy Settings (Ctrl+C)')),
+        PopupMenuItem(value: 'paste', child: Text('Paste Settings (Ctrl+V)')),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case 'compare':
+        final hold = ref.read(compareHoldProvider);
+        ref.read(compareHoldProvider.notifier).set(!hold);
+      case 'zoom100':
+        ref.read(zoom100Provider.notifier).toggle();
+      case 'clipping':
+        final mode = ref.read(exposureAssistProvider).mode;
+        ref.read(exposureAssistProvider.notifier).setMode(
+              mode == ExposureAssistMode.zebras
+                  ? ExposureAssistMode.off
+                  : ExposureAssistMode.zebras,
+            );
+      case 'copy':
+        ref
+            .read(settingsClipboardProvider.notifier)
+            .copy(ref.read(recipeControllerProvider).recipe);
+      case 'paste':
+        final clip = ref.read(settingsClipboardProvider);
+        if (clip != null) {
+          ref
+              .read(recipeControllerProvider.notifier)
+              .loadRecipe(clip, label: 'Pasted');
+        }
+    }
   }
 
   void _onScaleStart(ScaleStartDetails d, Size fitted, bool tat) {

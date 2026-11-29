@@ -43,6 +43,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   @protected
+  Map<String, double> dco_decode_Map_String_f_32_None(dynamic raw);
+
+  @protected
   Map<String, double> dco_decode_Map_String_f_64_None(dynamic raw);
 
   @protected
@@ -133,6 +136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BrandedFrame dco_decode_branded_frame(dynamic raw);
+
+  @protected
+  BroadcastScopes dco_decode_broadcast_scopes(dynamic raw);
 
   @protected
   C2paDeviceInfo dco_decode_c_2_pa_device_info(dynamic raw);
@@ -246,6 +252,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<(String, double)> dco_decode_list_record_string_f_32(dynamic raw);
+
+  @protected
   List<(String, double)> dco_decode_list_record_string_f_64(dynamic raw);
 
   @protected
@@ -299,6 +308,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewBaseSpec dco_decode_preview_base_spec(dynamic raw);
 
   @protected
+  (String, double) dco_decode_record_string_f_32(dynamic raw);
+
+  @protected
   (String, double) dco_decode_record_string_f_64(dynamic raw);
 
   @protected
@@ -327,6 +339,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WatermarkSpec dco_decode_watermark_spec(dynamic raw);
+
+  @protected
+  Map<String, double> sse_decode_Map_String_f_32_None(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Map<String, double> sse_decode_Map_String_f_64_None(
@@ -445,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BrandedFrame sse_decode_branded_frame(SseDeserializer deserializer);
+
+  @protected
+  BroadcastScopes sse_decode_broadcast_scopes(SseDeserializer deserializer);
 
   @protected
   C2paDeviceInfo sse_decode_c_2_pa_device_info(SseDeserializer deserializer);
@@ -576,6 +596,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<(String, double)> sse_decode_list_record_string_f_32(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<(String, double)> sse_decode_list_record_string_f_64(
     SseDeserializer deserializer,
   );
@@ -641,6 +666,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewBaseSpec sse_decode_preview_base_spec(SseDeserializer deserializer);
 
   @protected
+  (String, double) sse_decode_record_string_f_32(SseDeserializer deserializer);
+
+  @protected
   (String, double) sse_decode_record_string_f_64(SseDeserializer deserializer);
 
   @protected
@@ -669,6 +697,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WatermarkSpec sse_decode_watermark_spec(SseDeserializer deserializer);
+
+  @protected
+  void sse_encode_Map_String_f_32_None(
+    Map<String, double> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_Map_String_f_64_None(
@@ -819,6 +853,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_branded_frame(BrandedFrame self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_broadcast_scopes(
+    BroadcastScopes self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_c_2_pa_device_info(
@@ -995,6 +1035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_record_string_f_32(
+    List<(String, double)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_record_string_f_64(
     List<(String, double)> self,
     SseSerializer serializer,
@@ -1072,6 +1118,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_preview_base_spec(
     PreviewBaseSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_f_32(
+    (String, double) self,
     SseSerializer serializer,
   );
 

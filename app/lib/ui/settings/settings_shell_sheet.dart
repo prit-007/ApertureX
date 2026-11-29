@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import '../../l10n/app_strings.dart';
 import '../../settings/app_settings.dart';
 import '../../settings/shell_preference.dart';
+import '../common/pro_controls.dart';
 
 /// Settings sheet for Workspace & Shell configuration (Lightroom vs Snapseed, Theme, Glassmorphism).
 class SettingsShellSheet extends ConsumerWidget {
@@ -41,51 +42,36 @@ class SettingsShellSheet extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(strings.editorShellLayout, style: theme.textTheme.labelMedium),
           const SizedBox(height: 6),
-          SegmentedButton<AppShellKind>(
+          ProSegmentBar<AppShellKind>(
             key: const Key('shell-selector-segmented'),
-            segments: [
-              ButtonSegment(
-                value: AppShellKind.lightroom,
-                icon: const Icon(Icons.tune),
-                label: Text(strings.panelsLightroom),
-              ),
-              ButtonSegment(
-                value: AppShellKind.snapseed,
-                icon: const Icon(Icons.gesture),
-                label: Text(strings.gesturesSnapseed),
-              ),
+            options: [
+              (AppShellKind.lightroom, strings.panelsLightroom),
+              (AppShellKind.snapseed, strings.gesturesSnapseed),
             ],
-            selected: {shell},
-            onSelectionChanged: (s) =>
-                ref.read(shellPreferenceProvider.notifier).select(s.first),
+            selected: shell,
+            onSelected: (s) =>
+                ref.read(shellPreferenceProvider.notifier).select(s),
           ),
           const SizedBox(height: 16),
           Text(strings.themeMode, style: theme.textTheme.labelMedium),
           const SizedBox(height: 6),
-          SegmentedButton<ThemeMode>(
+          ProSegmentBar<ThemeMode>(
             key: const Key('theme-selector-segmented'),
-            segments: [
-              ButtonSegment(value: ThemeMode.system, label: Text(strings.systemTheme)),
-              ButtonSegment(value: ThemeMode.light, label: Text(strings.lightTheme)),
-              ButtonSegment(value: ThemeMode.dark, label: Text(strings.darkTheme)),
+            options: [
+              (ThemeMode.system, strings.systemTheme),
+              (ThemeMode.light, strings.lightTheme),
+              (ThemeMode.dark, strings.darkTheme),
             ],
-            selected: {themeMode},
-            onSelectionChanged: (s) =>
-                ref.read(themeModeProvider.notifier).setThemeMode(s.first),
+            selected: themeMode,
+            onSelected: (s) =>
+                ref.read(themeModeProvider.notifier).setThemeMode(s),
           ),
           const SizedBox(height: 16),
-          SwitchListTile.adaptive(
-            dense: true,
+          ProToggleRow(
             key: const Key('settings-glassmorphic-toggle'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              strings.glassmorphicUi,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              strings.glassmorphicUiDesc,
-              style: const TextStyle(fontSize: 12.0),
-            ),
+            icon: Icons.blur_on_outlined,
+            title: strings.glassmorphicUi,
+            subtitle: strings.glassmorphicUiDesc,
             value: ref.watch(glassmorphicUiProvider),
             onChanged: (val) =>
                 ref.read(glassmorphicUiProvider.notifier).setEnabled(val),

@@ -43,8 +43,36 @@ class QualityScore {
 }
 
 /// Evaluates photo sharpness (Laplacian variance) and facial quality for culling.
+class BurstCandidate {
+  const BurstCandidate({required this.id, required this.score});
+
+  final String id;
+  final QualityScore score;
+}
+
+/// Evaluates photo sharpness (Laplacian variance) and facial quality for culling.
 class PhotoQualityEvaluator {
   const PhotoQualityEvaluator();
+
+  /// Picks the best frame in a burst sequence, prioritizing open eyes,
+  /// non-blurry frames, and highest Laplacian sharpness score.
+  static BurstCandidate? pickBestInBurst(List<BurstCandidate> candidates) {
+    if (candidates.isEmpty) return null;
+    BurstCandidate best = candidates.first;
+    for (final c in candidates.skip(1)) {
+      if (_burstRank(c.score) > _burstRank(best.score)) {
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  static double _burstRank(QualityScore s) {
+    var bonus = 0.0;
+    if (!s.hasClosedEyes) bonus += 100000.0;
+    if (!s.isBlurry) bonus += 10000.0;
+    return bonus + s.sharpnessScore;
+  }
 
   /// Default Laplacian variance threshold below which an image is flagged blurry.
   static const double kDefaultBlurThreshold = 45.0;

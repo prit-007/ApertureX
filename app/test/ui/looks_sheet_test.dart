@@ -142,7 +142,10 @@ void main() {
     expect(find.text('Kodak Ektar 100'), findsNothing);
 
     // Tap Apply on Nordic Pines
-    await tester.tap(find.byKey(const Key('apply-community-moody_nordic')));
+    final applyBtn = find.byKey(const Key('apply-community-moody_nordic'));
+    await tester.ensureVisible(applyBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(applyBtn);
     await tester.pumpAndSettle();
 
     final recipe = container.read(recipeControllerProvider).recipe;
@@ -158,6 +161,8 @@ void main() {
 
     final saveButton = find.byKey(const Key('download-community-film_ektar_100'));
     expect(saveButton, findsOneWidget);
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
 
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
@@ -180,9 +185,14 @@ void main() {
     await tester.tap(find.byKey(const Key('filter-category-Moody')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('apply-community-moody_nordic')));
+    final applyBtn = find.byKey(const Key('apply-community-moody_nordic'));
+    await tester.ensureVisible(applyBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(applyBtn);
     await tester.pumpAndSettle();
 
+    await tester.drag(find.byType(ListView).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
     expect(find.text('Nordic Pines · 100%'), findsOneWidget);
     var recipe = container.read(recipeControllerProvider).recipe;
     expect(recipe.contrast, closeTo(0.22, 0.001));

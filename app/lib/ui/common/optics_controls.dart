@@ -6,6 +6,7 @@ import '../../edit/recipe_controller.dart';
 import '../../l10n/app_strings.dart';
 import 'app_primitives.dart';
 import 'parameter_control.dart';
+import 'pro_controls.dart';
 
 /// Optics controls: chromatic aberration removal, defringe, and lens profile corrections.
 class OpticsControls extends ConsumerWidget {
@@ -23,28 +24,26 @@ class OpticsControls extends ConsumerWidget {
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       children: [
         SectionHeader(AppStrings.of(context).opticsRemoveCA),
-        SwitchListTile(
-          title: Text(AppStrings.of(context).opticsRemoveCA),
-          subtitle: Text(AppStrings.of(context).opticsRemoveCASubtitle),
+        ProToggleRow(
+          icon: Icons.blur_circular_outlined,
+          title: AppStrings.of(context).opticsRemoveCA,
+          subtitle: AppStrings.of(context).opticsRemoveCASubtitle,
           value: removeCA,
-          onChanged: (val) {
-            notifier.setRemoveChromaticAberration(val);
-          },
+          onChanged: (val) => notifier.setRemoveChromaticAberration(val),
         ),
         const SectionHeader('Defringe (Axial CA)'),
         const ParameterControl(parameter: Parameter.defringePurpleAmount),
         const ParameterControl(parameter: Parameter.defringeGreenAmount),
         SectionHeader(AppStrings.of(context).opticsEnableProfile),
-        SwitchListTile(
-          title: Text(AppStrings.of(context).opticsEnableProfile),
-          subtitle: Text(AppStrings.of(context).opticsProfileSubtitle),
+        ProToggleRow(
+          icon: Icons.camera_outlined,
+          title: AppStrings.of(context).opticsEnableProfile,
+          subtitle: AppStrings.of(context).opticsProfileSubtitle,
           value: profileCorrections,
-          onChanged: (val) {
-            notifier.setProfileCorrections(val);
-          },
+          onChanged: (val) => notifier.setProfileCorrections(val),
         ),
         if (profileCorrections) ...[
           const ParameterControl(parameter: Parameter.profileDistortion),

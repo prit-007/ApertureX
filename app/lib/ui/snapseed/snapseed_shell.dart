@@ -21,6 +21,7 @@ import '../common/history_tree_sheet.dart';
 import '../common/mask_controls.dart';
 import '../common/precision_rotation_dial.dart';
 import '../common/preset_preview_thumbnail.dart';
+import '../common/pro_controls.dart';
 import 'edit_hud.dart';
 import 'snapseed_gesture_hud.dart';
 import 'snapseed_tools_sheet.dart';
@@ -464,11 +465,11 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.75),
+                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: scheme.outlineVariant.withValues(alpha: 0.35),
@@ -479,6 +480,32 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                widget.onCycleCategory();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: ProSurface.pill(scheme, selected: true),
+                                child: Text(
+                                  switch (widget.category) {
+                                    ToolCategory.light => 'LIGHT',
+                                    ToolCategory.color => 'COLOR',
+                                    ToolCategory.effects => 'FX',
+                                    ToolCategory.detail => 'DETAIL',
+                                  },
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.6,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
                             Icon(gradeToolIcon(widget.tool), size: 14, color: scheme.primary),
                             const SizedBox(width: 5),
                             Text(
@@ -488,6 +515,53 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                 fontWeight: FontWeight.w600,
                                 color: scheme.onSurface,
                               ),
+                            ),
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final param = primaryParameterForTool(widget.tool);
+                                final spec = specOf(param);
+                                final val = ref.watch(
+                                  recipeControllerProvider.select((s) => valueOf(s.recipe, param)),
+                                );
+                                final isNeutral = (val - spec.neutral).abs() < 1e-4;
+                                final formatted = spec.max - spec.min <= 10.0
+                                    ? '${val > 0 ? '+' : ''}${val.toStringAsFixed(2)}'
+                                    : '${val > 0 ? '+' : ''}${val.round()}';
+                                if (isNeutral) return const SizedBox.shrink();
+                                return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 5),
+                                      child: Text(
+                                        formatted,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: scheme.primary,
+                                          fontFeatures: const [FontFeature.tabularFigures()],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    GestureDetector(
+                                      key: const Key('snapseed-reset-active-tool'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        HapticFeedback.lightImpact();
+                                        final n = ref.read(recipeControllerProvider.notifier);
+                                        n.update(param, spec.neutral);
+                                        n.commit(label: 'Reset ${gradeToolLabel(widget.tool)}');
+                                      },
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 13,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -576,7 +650,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                       child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerHighest.withValues(alpha: 0.88),
@@ -800,12 +874,9 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                   left: 16,
                   right: isLargeScreen ? 300 : (isWide ? Insets.xl : 16),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: Container(
-                      key: const Key('snapseed-looks-carousel'),
+                child: RepaintBoundary(
+                  child: Container(
+                    key: const Key('snapseed-looks-carousel'),
                       constraints: BoxConstraints(
                         maxWidth: math.min(500.0, MediaQuery.sizeOf(context).width - 24.0),
                       ),
@@ -878,23 +949,20 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: SliderTheme(
-                                        data: SliderTheme.of(context).copyWith(
-                                          trackHeight: 2,
-                                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                                        ),
-                                        child: Slider(
-                                          key: const Key('snapseed-preset-strength-slider'),
-                                          value: _activePresetAmount,
-                                          min: 0.0,
-                                          max: 2.0,
-                                          divisions: 40,
-                                          onChanged: (val) {
-                                            setState(() => _activePresetAmount = val);
-                                            ref.read(recipeControllerProvider.notifier).applyTool(activePreset, amount: val);
-                                          },
-                                        ),
+                                      child: ProScrubTrack(
+                                        key: const Key('snapseed-preset-strength-slider'),
+                                        value: _activePresetAmount,
+                                        min: 0.0,
+                                        max: 2.0,
+                                        defaultValue: 1.0,
+                                        height: 28,
+                                        onChanged: (val) {
+                                          setState(() => _activePresetAmount = val);
+                                          ref.read(recipeControllerProvider.notifier).applyTool(activePreset, amount: val);
+                                        },
+                                        onChangeEnd: (_) {
+                                          ref.read(recipeControllerProvider.notifier).commit(label: activePreset.name);
+                                        },
                                       ),
                                     ),
                                     IconButton(
@@ -962,7 +1030,6 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                 ),
               ),
             ),
-          ),
 
         // Floating straighten & rotation dial HUD
         if (_straightenOpen && !nodeMode)

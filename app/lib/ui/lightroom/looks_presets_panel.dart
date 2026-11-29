@@ -1,21 +1,27 @@
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:universal_io/io.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
+import '../../edit/color_match.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/tool_definition.dart';
+import '../../engine/engine.dart';
 import '../../features/presets/community_preset_model.dart';
 import '../../features/presets/community_presets_provider.dart';
 import '../../features/presets/preset_catalog.dart';
 import '../common/app_sheet.dart';
 import '../common/looks_sheet.dart';
+import '../common/lut_export_sheet.dart';
 import '../common/preset_preview_thumbnail.dart';
+import '../common/pro_controls.dart';
 
 /// Panel for applying built-in looks and community presets to the current image.
 class LooksPresetsPanel extends ConsumerStatefulWidget {
@@ -189,17 +195,15 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: ProSurface.pill(scheme, selected: true),
                 child: Text(
                   '${allItems.length}',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color: scheme.onPrimaryContainer,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: scheme.primary,
                   ),
                 ),
               ),
@@ -215,6 +219,13 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                     if (!_searchOpen) _searchQuery = '';
                   });
                 },
+              ),
+              IconButton(
+                key: const Key('preset-steal-look-btn'),
+                icon: const Icon(Icons.colorize_outlined, size: 18),
+                tooltip: 'Steal Look from Photo',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _stealLookFromPhoto(context, ref),
               ),
               IconButton(
                 key: const Key('preset-scan-qr-btn'),
@@ -251,27 +262,42 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
               ),
             ),
           ),
-        // Horizontal category selector chips
+        // Horizontal category selector pills
         SizedBox(
-          height: 36,
+          height: 34,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+            padding: const EdgeInsets.symmetric(horizontal: Insets.md, vertical: 2),
             itemCount: _categories.length,
             itemBuilder: (context, idx) {
               final cat = _categories[idx];
               final selected = _selectedCategory == cat;
               return Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: FilterChip(
+                child: GestureDetector(
                   key: Key('preset-cat-$cat'),
-                  label: Text(cat, style: const TextStyle(fontSize: 11)),
-                  selected: selected,
-                  onSelected: (val) {
-                    if (val) setState(() => _selectedCategory = cat);
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _selectedCategory = cat);
                   },
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: ProSurface.pill(scheme, selected: selected),
+                    child: Center(
+                      child: Text(
+                        cat,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               );
             },
@@ -302,24 +328,31 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 2,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                      ),
-                      child: Slider(
-                        key: const Key('preset-strength-slider'),
-                        value: _activePresetAmount,
-                        min: 0.0,
-                        max: 2.0,
-                        divisions: 40,
-                        onChanged: (val) {
-                          setState(() => _activePresetAmount = val);
-                          notifier.applyTool(_activePresetTool!, amount: val);
-                        },
-                      ),
+                    child: ProScrubTrack(
+                      key: const Key('preset-strength-slider'),
+                      value: _activePresetAmount,
+                      min: 0.0,
+                      max: 2.0,
+                      defaultValue: 1.0,
+                      height: 28,
+                      onChanged: (val) {
+                        setState(() => _activePresetAmount = val);
+                        notifier.applyTool(_activePresetTool!, amount: val);
+                      },
+                      onChangeEnd: (_) {
+                        notifier.commit(label: _activePresetTool!.name);
+                      },
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.restart_alt_rounded, size: 15),
+                    tooltip: 'Reset Strength (100%)',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () {
+                      setState(() => _activePresetAmount = 1.0);
+                      notifier.applyTool(_activePresetTool!, amount: 1.0);
+                      notifier.commit(label: _activePresetTool!.name);
+                    },
                   ),
                   IconButton(
                     icon: const Icon(Icons.close, size: 14),
@@ -363,6 +396,51 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 ),
         ),
       ],
+    );
+  }
+
+  Future<void> _stealLookFromPhoto(BuildContext context, WidgetRef ref) async {
+    final targetBytes = ref.read(activeImageBytesProvider);
+    if (targetBytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Open a photo first to match a reference look.')),
+      );
+      return;
+    }
+    final picked = await FilePicker.pickFile(type: FileType.image);
+    if (picked?.path == null) return;
+    final refBytes = await File(picked!.path!).readAsBytes();
+
+    final tgt = await AxEngine.decodeAnalysisProxy(targetBytes);
+    final refImg = await AxEngine.decodeAnalysisProxy(refBytes);
+    final match = await AxEngine.matchReferenceLook(
+      targetRgba: tgt.rgba,
+      targetW: tgt.width,
+      targetH: tgt.height,
+      referenceRgba: refImg.rgba,
+      refW: refImg.width,
+      refH: refImg.height,
+    );
+    if (!context.mounted) return;
+    final controller = ref.read(recipeControllerProvider.notifier);
+    final current = ref.read(recipeControllerProvider).recipe;
+    final matched = applyColorMatchMap(current, match);
+    controller.loadRecipe(matched, label: 'Color Match');
+    HapticFeedback.mediumImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Matched tonal & color look from reference photo'),
+        action: SnackBarAction(
+          label: 'Export .cube',
+          onPressed: () {
+            showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => const LutExportSheet(),
+            );
+          },
+        ),
+      ),
     );
   }
 }

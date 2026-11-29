@@ -61,7 +61,60 @@ pub fn export_tiff16_linear(
     height: u32,
     xmp: String,
 ) -> Result<Vec<u8>, String> {
+    let pixel_count = (width as usize).saturating_mul(height as usize);
+    if pixel_count > 0 && linear.len() == pixel_count * 4 {
+        let mut rgb = Vec::with_capacity(pixel_count * 3);
+        for px in linear.as_chunks::<4>().0 {
+            rgb.push(px[0]);
+            rgb.push(px[1]);
+            rgb.push(px[2]);
+        }
+        return crate::raw::export_tiff16_linear(&rgb, width, height, &xmp);
+    }
     crate::raw::export_tiff16_linear(&linear, width, height, &xmp)
+}
+
+/// Decodes `bytes` (RAW or JPEG) in scene-linear float, applies the full
+/// colour grade in scene-linear space, and exports a genuine 16-bit TIFF.
+pub fn export_tiff16_linear_graded(
+    bytes: Vec<u8>,
+    is_raw: bool,
+    params: crate::api::color::ColorParams,
+    curves: crate::api::color::CurveParams,
+    hsl: Vec<f32>,
+    xmp: String,
+) -> Result<Vec<u8>, String> {
+    use rayon::prelude::*;
+    let p = params.to_core();
+    let set = curves.to_set();
+    let hsl24 = crate::api::color::to_hsl24(&hsl);
+
+    let (width, height, mut rgb_linear) = if is_raw {
+        let raw_img = crate::api::raw::get_cached_or_decode_raw(&bytes)?;
+        (
+            raw_img.width as u32,
+            raw_img.height as u32,
+            raw_img.data.clone(),
+        )
+    } else {
+        let lin = crate::decode::decode_linear(&bytes)?;
+        let mut rgb = Vec::with_capacity(lin.width * lin.height * 3);
+        for px in lin.data.as_chunks::<4>().0 {
+            rgb.push(px[0]);
+            rgb.push(px[1]);
+            rgb.push(px[2]);
+        }
+        (lin.width as u32, lin.height as u32, rgb)
+    };
+
+    rgb_linear.par_chunks_exact_mut(3).for_each(|px| {
+        let graded = crate::color::grade_pixel_linear(px[0], px[1], px[2], p, Some(&set), &hsl24);
+        px[0] = graded[0];
+        px[1] = graded[1];
+        px[2] = graded[2];
+    });
+
+    crate::raw::export_tiff16_linear(&rgb_linear, width, height, &xmp)
 }
 
 /// Exports RGBA8 pixels as a lossless PNG (Phase 1 Pro baseline).
@@ -1349,5 +1402,12 @@ mod tests {
         assert!(!handle_res.cancelled);
         assert_eq!(direct_res.jpeg, handle_res.jpeg);
         crate::preview::close(handle);
+    }
+
+    #[test]
+    fn export_tiff16_linear_accepts_rgba_f32() {
+        let rgba_linear = vec![0.25, 0.5, 0.75, 1.0, 0.1, 0.2, 0.3, 1.0];
+        let tiff = export_tiff16_linear(rgba_linear, 2, 1, String::new()).unwrap();
+        assert_eq!(&tiff[0..4], b"II*\x00");
     }
 }

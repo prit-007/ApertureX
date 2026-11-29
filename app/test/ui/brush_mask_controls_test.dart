@@ -102,7 +102,7 @@ void main() {
 
       // Tap Clear Strokes
       await tester.tap(find.byKey(const Key('node-brush-clear')));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       layer = container.read(recipeControllerProvider).recipe.layers.first;
       expect(layer.brushPointCount, 0);
@@ -139,7 +139,7 @@ void main() {
         find.byKey(const Key('node-saturation-slider')),
         const Offset(60, 0),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       final layer = container.read(recipeControllerProvider).recipe.layers.first;
       expect(layer.saturation, greaterThan(0));

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:universal_io/io.dart';
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -142,20 +143,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     if (!mounted) return;
     final navigator = Navigator.of(context);
     final res = await navigator.push<dynamic>(
-      PageRouteBuilder<dynamic>(
-        transitionDuration: const Duration(milliseconds: 400),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) => EditorScreen(asset: asset),
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.fastOutSlowIn,
-            ),
-            child: child,
-          );
-        },
-      ),
+      _buildEditorRoute(EditorScreen(asset: asset)),
     );
     // Fade chrome back in when returning from the editor.
     if (mounted) await _navFade.forward();
@@ -169,20 +157,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
   Future<void> _openEntry(GalleryAsset asset, String entryId) async {
     axLog(LogDomain.editor, 'Opened $entryId');
     final res = await Navigator.of(context).push<dynamic>(
-      PageRouteBuilder<dynamic>(
-        transitionDuration: const Duration(milliseconds: 400),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) => EditorScreen(asset: asset, entryId: entryId),
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.fastOutSlowIn,
-            ),
-            child: child,
-          );
-        },
-      ),
+      _buildEditorRoute(EditorScreen(asset: asset, entryId: entryId)),
     );
     if (res == 'show_edits' && mounted) {
       setState(() => _scope = GalleryScope.edits);
@@ -196,21 +171,29 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     axLog(LogDomain.editor, 'Opened saved edit ${preview.entryId}');
     if (!mounted) return;
     await Navigator.of(context).push<dynamic>(
-      PageRouteBuilder<dynamic>(
-        transitionDuration: const Duration(milliseconds: 400),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) =>
-            EditorScreen(imageBytes: bytes, entryId: preview.entryId),
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.fastOutSlowIn,
-            ),
+      _buildEditorRoute(EditorScreen(imageBytes: bytes, entryId: preview.entryId)),
+    );
+  }
+
+  PageRouteBuilder<dynamic> _buildEditorRoute(Widget page) {
+    return PageRouteBuilder<dynamic>(
+      transitionDuration: const Duration(milliseconds: 380),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Easing.emphasizedDecelerate,
+          reverseCurve: Easing.emphasizedAccelerate,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.965, end: 1.0).animate(curved),
             child: child,
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -1174,18 +1157,20 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
         _filterMinRating > 0 ||
         _filterFlaggedOnly ||
         _filterRawOnly;
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
-      height: 44,
+      height: 36,
       child: ListView(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: Insets.md, vertical: 2),
         children: [
-          FilterChip(
+          _filterPill(
             key: const Key('filter-all'),
-            label: const Text('All', style: TextStyle(fontSize: 12)),
+            scheme: scheme,
+            label: 'All',
             selected: !hasActiveFilter,
-            onSelected: (_) {
+            onTap: () {
               setState(() {
                 _activeSmartCollection = null;
                 _filterColorLabel = null;
@@ -1194,85 +1179,121 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                 _filterRawOnly = false;
               });
             },
-            visualDensity: VisualDensity.compact,
           ),
           const SizedBox(width: 6),
-          FilterChip(
+          _filterPill(
             key: const Key('filter-raw'),
-            avatar: const Icon(Icons.camera_outlined, size: 12),
-            label: const Text('RAW', style: TextStyle(fontSize: 12)),
+            scheme: scheme,
+            icon: Icons.camera_outlined,
+            label: 'RAW',
             selected: _filterRawOnly,
-            onSelected: (val) {
-              setState(() => _filterRawOnly = val);
-            },
-            visualDensity: VisualDensity.compact,
+            onTap: () => setState(() => _filterRawOnly = !_filterRawOnly),
           ),
           const SizedBox(width: 6),
-          FilterChip(
+          _filterPill(
             key: const Key('filter-flagged'),
-            avatar: const Icon(Icons.flag, size: 12),
-            label: const Text('Flagged', style: TextStyle(fontSize: 12)),
+            scheme: scheme,
+            icon: Icons.flag,
+            label: 'Flagged',
             selected: _filterFlaggedOnly,
-            onSelected: (val) {
-              setState(() => _filterFlaggedOnly = val);
-            },
-            visualDensity: VisualDensity.compact,
+            onTap: () => setState(() => _filterFlaggedOnly = !_filterFlaggedOnly),
           ),
           const SizedBox(width: 6),
-          FilterChip(
+          _filterPill(
             key: const Key('filter-rating-1'),
-            avatar: const Icon(Icons.star, size: 12, color: Colors.amber),
-            label: const Text('1+ ★', style: TextStyle(fontSize: 12)),
+            scheme: scheme,
+            icon: Icons.star,
+            iconColor: Colors.amber,
+            label: '1+ ★',
             selected: _filterMinRating == 1,
-            onSelected: (val) {
-              setState(() => _filterMinRating = val ? 1 : 0);
-            },
-            visualDensity: VisualDensity.compact,
+            onTap: () => setState(() => _filterMinRating = _filterMinRating == 1 ? 0 : 1),
           ),
           const SizedBox(width: 6),
-          FilterChip(
+          _filterPill(
             key: const Key('filter-rating-3'),
-            avatar: const Icon(Icons.star, size: 12, color: Colors.amber),
-            label: const Text('3+ ★', style: TextStyle(fontSize: 12)),
+            scheme: scheme,
+            icon: Icons.star,
+            iconColor: Colors.amber,
+            label: '3+ ★',
             selected: _filterMinRating == 3,
-            onSelected: (val) {
-              setState(() => _filterMinRating = val ? 3 : 0);
-            },
-            visualDensity: VisualDensity.compact,
+            onTap: () => setState(() => _filterMinRating = _filterMinRating == 3 ? 0 : 3),
           ),
           for (final label in ColorLabel.values) ...[
             const SizedBox(width: 6),
-            FilterChip(
+            _filterPill(
               key: Key('filter-color-${label.name}'),
-              avatar: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: Color(label.colorValue),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              label: Text(label.displayName, style: const TextStyle(fontSize: 12)),
+              scheme: scheme,
+              dotColor: Color(label.colorValue),
+              label: label.displayName,
               selected: _filterColorLabel == label,
-              onSelected: (val) {
-                setState(() => _filterColorLabel = val ? label : null);
-              },
-              visualDensity: VisualDensity.compact,
+              onTap: () => setState(
+                () => _filterColorLabel = _filterColorLabel == label ? null : label,
+              ),
             ),
           ],
           const SizedBox(width: 6),
-          FilterChip(
+          _filterPill(
             key: const Key('filter-smart-collection'),
-            avatar: const Icon(Icons.auto_awesome_motion, size: 12),
-            label: Text(
-              _activeSmartCollection?.name ?? 'Smart Collections',
-              style: const TextStyle(fontSize: 12),
-            ),
+            scheme: scheme,
+            icon: Icons.auto_awesome_motion,
+            label: _activeSmartCollection?.name ?? 'Smart Collections',
             selected: _activeSmartCollection != null,
-            onSelected: (_) => _showSmartCollectionsSheet(),
-            visualDensity: VisualDensity.compact,
+            onTap: _showSmartCollectionsSheet,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _filterPill({
+    required Key key,
+    required ColorScheme scheme,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    IconData? icon,
+    Color? iconColor,
+    Color? dotColor,
+  }) {
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: ProSurface.pill(scheme, selected: selected),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dotColor != null) ...[
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 5),
+            ] else if (icon != null) ...[
+              Icon(
+                icon,
+                size: 13,
+                color: iconColor ?? (selected ? scheme.primary : scheme.onSurfaceVariant),
+              ),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

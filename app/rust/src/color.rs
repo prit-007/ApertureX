@@ -178,14 +178,14 @@ fn white_balance(lin: [f32; 3], temperature: f32, tint: f32) -> [f32; 3] {
 }
 
 /// Smooth contrast around mid-grey via a smoothstep S-curve. 0 is identity;
-/// positive blends toward the S, negative toward its exact inverse.
+/// positive blends toward the S, negative toward its exact inverse `0.5 - sin(asin(1 - 2x) / 3)`.
 fn contrast_curve(x: f32, contrast: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     let s = x * x * (3.0 - 2.0 * x);
     if contrast >= 0.0 {
         x + (s - x) * contrast
     } else {
-        let inv = 0.5 - ((1.0 - 2.0 * x).clamp(-1.0, 1.0)).asin() / 3.0;
+        let inv = 0.5 - ((1.0 - 2.0 * x).clamp(-1.0, 1.0).asin() / 3.0).sin();
         x + (inv - x) * (-contrast)
     }
 }
@@ -755,27 +755,28 @@ pub fn grade_from_linear(
         (lin[2] * ev).max(0.0),
     ];
 
-    // 3b. Whites and Blacks trims (linear white/black point trims anchored at midtone ~0.18).
+    // 3b. Luminance-anchored Whites and Blacks trims (prevents hue shifts on saturated highlights/shadows).
     if p.whites != 0.0 {
-        for v in &mut lin {
-            if *v > 0.18 {
-                let t = ((*v - 0.18) / 0.82).min(1.0);
-                let w = t * t;
-                *v = (*v * (1.0 + p.whites * 0.35 * w)).max(0.0);
-            }
+        let luma = (0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]).max(0.0);
+        if luma > 0.18 {
+            let t = ((luma - 0.18) / 0.82).min(1.0);
+            let w = t * t;
+            let scale = (1.0 + p.whites * 0.35 * w).max(0.0);
+            lin = [lin[0] * scale, lin[1] * scale, lin[2] * scale];
         }
     }
 
     if p.blacks != 0.0 {
-        for v in &mut lin {
-            if *v < 0.18 {
-                let t = (1.0 - *v / 0.18).max(0.0);
-                let w = t * t;
-                if p.blacks >= 0.0 {
-                    *v += p.blacks * 0.04 * w;
-                } else {
-                    *v = (*v * (1.0 + p.blacks * 0.6 * w)).max(0.0);
-                }
+        let luma = (0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]).max(0.0);
+        if luma < 0.18 {
+            let t = (1.0 - luma / 0.18).max(0.0);
+            let w = t * t;
+            if p.blacks >= 0.0 {
+                let lift = p.blacks * 0.04 * w;
+                lin = [lin[0] + lift, lin[1] + lift, lin[2] + lift];
+            } else {
+                let scale = (1.0 + p.blacks * 0.6 * w).max(0.0);
+                lin = [lin[0] * scale, lin[1] * scale, lin[2] * scale];
             }
         }
     }
@@ -791,18 +792,33 @@ pub fn grade_from_linear(
         *v = contrast_curve(*v, p.contrast);
     }
 
-    // 4b. Pointwise highlights and shadows (perceptual/luma, issue #94).
+    // 4b. Smooth perceptual Highlights & Shadows (C1 smoothstep roll-off anchored at 0.5 midtone).
     if p.highlights != 0.0 || p.shadows != 0.0 {
         let luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-        let shadow_delta = p.shadows * (1.0 - 2.0 * luma).clamp(0.0, 1.0) * 0.5;
-        let highlight_delta = p.highlights * (2.0 * luma - 1.0).clamp(0.0, 1.0) * 0.5;
+        let st = ((0.5 - luma) * 2.0).clamp(0.0, 1.0);
+        let shadow_w = st * st * (3.0 - 2.0 * st);
+        let ht = ((luma - 0.5) * 2.0).clamp(0.0, 1.0);
+        let highlight_w = ht * ht * (3.0 - 2.0 * ht);
+
+        let shadow_delta = p.shadows * shadow_w * 0.45;
+        let highlight_delta = p.highlights * highlight_w * 0.45;
         let target = (luma + shadow_delta + highlight_delta).clamp(0.0, 1.0);
-        let scale = if luma > 1e-3 { target / luma } else { 1.0 };
-        c = [
-            (c[0] * scale).clamp(0.0, 1.0),
-            (c[1] * scale).clamp(0.0, 1.0),
-            (c[2] * scale).clamp(0.0, 1.0),
-        ];
+
+        if luma > 1e-3 {
+            let scale = target / luma;
+            c = [
+                (c[0] * scale).clamp(0.0, 1.0),
+                (c[1] * scale).clamp(0.0, 1.0),
+                (c[2] * scale).clamp(0.0, 1.0),
+            ];
+        } else if shadow_delta > 0.0 {
+            let lift = shadow_delta.clamp(0.0, 1.0);
+            c = [
+                (c[0] + lift).clamp(0.0, 1.0),
+                (c[1] + lift).clamp(0.0, 1.0),
+                (c[2] + lift).clamp(0.0, 1.0),
+            ];
+        }
     }
 
     // 5. vibrance, then saturation — saturation in Oklab (hue-preserving).
@@ -1138,6 +1154,155 @@ pub fn sample_lut(atlas: &[u8], size: u32, r: f32, g: f32, b: f32) -> [f32; 3] {
         lo[1] + (hi[1] - lo[1]) * fb,
         lo[2] + (hi[2] - lo[2]) * fb,
     ]
+}
+
+struct ImageColorStats {
+    mean_luma: f32,
+    std_luma: f32,
+    mean_sat: f32,
+    /// Mean (R-B) and (G - (R+B)/2) across [shadows, midtones, highlights]
+    zone_rb: [f32; 3],
+    zone_gm: [f32; 3],
+}
+
+fn analyze_rgba_stats(rgba: &[u8], width: usize, height: usize) -> ImageColorStats {
+    let total_px = width * height;
+    let step = (total_px / 16384).max(1);
+    let mut count = 0.0f32;
+    let mut sum_l = 0.0f32;
+    let mut sum_l2 = 0.0f32;
+    let mut sum_sat = 0.0f32;
+    let mut z_cnt = [0.0f32; 3];
+    let mut z_rb = [0.0f32; 3];
+    let mut z_gm = [0.0f32; 3];
+
+    for px_idx in (0..total_px).step_by(step) {
+        let i = px_idx * 4;
+        let r = srgb_to_linear(rgba[i] as f32 / 255.0);
+        let g = srgb_to_linear(rgba[i + 1] as f32 / 255.0);
+        let b = srgb_to_linear(rgba[i + 2] as f32 / 255.0);
+        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let max_c = r.max(g).max(b);
+        let min_c = r.min(g).min(b);
+        let sat = if max_c > 1e-4 {
+            (max_c - min_c) / max_c
+        } else {
+            0.0
+        };
+
+        sum_l += l;
+        sum_l2 += l * l;
+        sum_sat += sat;
+        count += 1.0;
+
+        let zone = if l < 0.22 {
+            0
+        } else if l < 0.60 {
+            1
+        } else {
+            2
+        };
+        z_cnt[zone] += 1.0;
+        z_rb[zone] += r - b;
+        z_gm[zone] += g - 0.5 * (r + b);
+    }
+
+    let n = count.max(1.0);
+    let mean_luma = sum_l / n;
+    let var_l = (sum_l2 / n - mean_luma * mean_luma).max(0.0);
+    for z in 0..3 {
+        if z_cnt[z] > 0.0 {
+            z_rb[z] /= z_cnt[z];
+            z_gm[z] /= z_cnt[z];
+        }
+    }
+
+    ImageColorStats {
+        mean_luma,
+        std_luma: var_l.sqrt(),
+        mean_sat: sum_sat / n,
+        zone_rb: z_rb,
+        zone_gm: z_gm,
+    }
+}
+
+fn rb_gm_to_hue_sat(rb: f32, gm: f32) -> (f32, f32) {
+    // Approximate hue angle (0..360) and saturation (0..1) from (R-B, G-M) opponent axes.
+    let mag = (rb * rb + gm * gm).sqrt();
+    if mag < 0.015 {
+        return (0.0, 0.0);
+    }
+    let hue_deg = gm.atan2(rb).to_degrees().rem_euclid(360.0);
+    let sat = (mag * 0.75).clamp(0.0, 0.65);
+    (hue_deg, sat)
+}
+
+/// Computes non-destructive grading parameters that transfer the tonal & color
+/// look of [reference_rgba] onto [target_rgba].
+pub fn match_reference_look(
+    target_rgba: &[u8],
+    target_w: usize,
+    target_h: usize,
+    reference_rgba: &[u8],
+    ref_w: usize,
+    ref_h: usize,
+) -> Result<std::collections::HashMap<String, f32>, String> {
+    if target_w == 0 || target_h == 0 || ref_w == 0 || ref_h == 0 {
+        return Err("target and reference dimensions must be non-zero".to_string());
+    }
+    if target_rgba.len() != target_w * target_h * 4 {
+        return Err(format!(
+            "target buffer length {} != expected {}",
+            target_rgba.len(),
+            target_w * target_h * 4
+        ));
+    }
+    if reference_rgba.len() != ref_w * ref_h * 4 {
+        return Err(format!(
+            "reference buffer length {} != expected {}",
+            reference_rgba.len(),
+            ref_w * ref_h * 4
+        ));
+    }
+
+    let tgt = analyze_rgba_stats(target_rgba, target_w, target_h);
+    let ref_s = analyze_rgba_stats(reference_rgba, ref_w, ref_h);
+
+    let exposure = ((ref_s.mean_luma + 0.03) / (tgt.mean_luma + 0.03))
+        .log2()
+        .clamp(-2.5, 2.5);
+    let contrast = ((ref_s.std_luma - tgt.std_luma) * 2.2).clamp(-0.85, 0.85);
+    let saturation = ((ref_s.mean_sat - tgt.mean_sat) * 1.4).clamp(-0.8, 0.8);
+
+    // Midtone opponent delta maps to overall WB temperature & tint.
+    let mid_rb_delta = ref_s.zone_rb[1] - tgt.zone_rb[1];
+    let mid_gm_delta = ref_s.zone_gm[1] - tgt.zone_gm[1];
+    let temperature = (mid_rb_delta * 1.4).clamp(-0.8, 0.8);
+    let tint = (-mid_gm_delta * 1.4).clamp(-0.8, 0.8);
+
+    let (sh_h, sh_s) = rb_gm_to_hue_sat(
+        ref_s.zone_rb[0] - tgt.zone_rb[0],
+        ref_s.zone_gm[0] - tgt.zone_gm[0],
+    );
+    let (mid_h, mid_s) = rb_gm_to_hue_sat(mid_rb_delta * 0.5, mid_gm_delta * 0.5);
+    let (hi_h, hi_s) = rb_gm_to_hue_sat(
+        ref_s.zone_rb[2] - tgt.zone_rb[2],
+        ref_s.zone_gm[2] - tgt.zone_gm[2],
+    );
+
+    let mut out = std::collections::HashMap::new();
+    out.insert("exposure".to_string(), exposure);
+    out.insert("contrast".to_string(), contrast);
+    out.insert("saturation".to_string(), saturation);
+    out.insert("temperature".to_string(), temperature);
+    out.insert("tint".to_string(), tint);
+    out.insert("gradeShadowHue".to_string(), sh_h);
+    out.insert("gradeShadowSat".to_string(), sh_s);
+    out.insert("gradeMidHue".to_string(), mid_h);
+    out.insert("gradeMidSat".to_string(), mid_s);
+    out.insert("gradeHighlightHue".to_string(), hi_h);
+    out.insert("gradeHighlightSat".to_string(), hi_s);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -2185,6 +2350,21 @@ pub mod golden {
             "midtones unaffected: {:?}",
             mid_graded
         );
+    }
+
+    #[test]
+    fn contrast_curve_inverse_is_exact_and_bounded() {
+        for i in 0..=20 {
+            let x = i as f32 / 20.0;
+            let fwd = contrast_curve(x, 1.0);
+            let roundtrip = contrast_curve(fwd, -1.0);
+            assert!(
+                (roundtrip - x).abs() < 1e-4,
+                "x={x}, fwd={fwd}, roundtrip={roundtrip}"
+            );
+            let neg = contrast_curve(x, -1.0);
+            assert!((0.0..=1.0).contains(&neg), "out of bounds at x={x}: {neg}");
+        }
     }
 
     #[test]

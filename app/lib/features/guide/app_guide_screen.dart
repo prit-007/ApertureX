@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../ui/common/pro_controls.dart';
+import 'gesture_animation_player.dart';
 import 'tool_guide_model.dart';
 import 'tool_guide_registry.dart';
 
@@ -111,12 +113,16 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(Insets.xs),
+                  padding: const EdgeInsets.all(Insets.xs + 2),
                   decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    shape: BoxShape.circle,
+                    color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+                    borderRadius: Radii.pillAll,
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: 0.85),
+                      width: 1.0,
+                    ),
                   ),
-                  child: Icon(Icons.school_outlined, size: 20, color: scheme.onPrimaryContainer),
+                  child: Icon(Icons.school_outlined, size: 18, color: scheme.primary),
                 ),
                 const SizedBox(width: Insets.sm),
                 Expanded(
@@ -253,8 +259,12 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
       return Container(
         height: size.height * 0.85,
         decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          color: scheme.surfaceContainerLow,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xl)),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+            width: 0.75,
+          ),
         ),
         child: content,
       );
@@ -269,6 +279,15 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
     );
   }
 }
+
+GestureDemoType? _demoTypeForGuide(ToolGuideModel guide) =>
+    switch (guide.category) {
+      ToolCategory.light => GestureDemoType.lightroomPanelScrub,
+      ToolCategory.color => GestureDemoType.toneCurveAndWheels,
+      ToolCategory.masking => GestureDemoType.aiMaskRubylith,
+      ToolCategory.workflow => GestureDemoType.splitWiper,
+      _ => null,
+    };
 
 class _ToolGuideCard extends StatefulWidget {
   const _ToolGuideCard({
@@ -411,6 +430,11 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                 ),
                 const SizedBox(height: Insets.md),
 
+                if (_demoTypeForGuide(guide) case final demoType?) ...[
+                  GestureAnimationPlayer(type: demoType, height: 124),
+                  const SizedBox(height: Insets.md),
+                ],
+
                 // Interactive Simulator / Sandbox (if demo bounds exist)
                 if (guide.demoMin != null && guide.demoMax != null) ...[
                   Container(
@@ -478,54 +502,74 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                         const SizedBox(height: Insets.xs),
                         // Live interactive swatch gradient
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: Radii.smAll,
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            height: 36,
+                            duration: const Duration(milliseconds: 120),
+                            height: 54,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: Radii.smAll,
                               border: Border.all(
-                                color: scheme.outlineVariant.withValues(alpha: 0.4),
+                                color: scheme.outlineVariant.withValues(alpha: 0.45),
+                                width: 0.75,
                               ),
                               gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
                                 colors: [
-                                  scheme.surface.withValues(
-                                    alpha: (0.4 + (_demoValue / (guide.demoMax! * 2)))
-                                        .clamp(0.15, 0.95),
-                                  ),
-                                  scheme.primary.withValues(
-                                    alpha: (0.4 + (_demoValue / (guide.demoMax! * 2)))
-                                        .clamp(0.2, 0.95),
-                                  ),
-                                  scheme.surfaceContainerHighest.withValues(
-                                    alpha: (0.4 + (_demoValue / (guide.demoMax! * 2)))
-                                        .clamp(0.15, 0.95),
-                                  ),
+                                  Color.lerp(
+                                    const Color(0xFF101824),
+                                    const Color(0xFF4CA1AF),
+                                    ((_demoValue - guide.demoMin!) /
+                                            ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
+                                                ? 1.0
+                                                : (guide.demoMax! - guide.demoMin!)))
+                                        .clamp(0.0, 1.0),
+                                  )!,
+                                  Color.lerp(
+                                    const Color(0xFF1E293B),
+                                    const Color(0xFFFFB86C),
+                                    ((_demoValue - guide.demoMin!) /
+                                            ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
+                                                ? 1.0
+                                                : (guide.demoMax! - guide.demoMin!)))
+                                        .clamp(0.0, 1.0),
+                                  )!,
                                 ],
                               ),
                             ),
                             child: Center(
-                              child: Text(
-                                'Simulated Output',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: scheme.onSurface,
-                                  shadows: [
-                                    Shadow(
-                                      color: scheme.surface.withValues(alpha: 0.6),
-                                      blurRadius: 4,
-                                    ),
-                                  ],
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.90),
+                                  borderRadius: Radii.pillAll,
+                                  border: Border.all(
+                                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+                                    width: 0.75,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Live Preview · ${_demoValue.toStringAsFixed(2)}${guide.demoUnit ?? ''}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: scheme.onSurface,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        Slider(
+                        const SizedBox(height: Insets.xs),
+                        ProScrubTrack(
                           value: _demoValue.clamp(guide.demoMin!, guide.demoMax!),
                           min: guide.demoMin!,
                           max: guide.demoMax!,
+                          defaultValue: guide.demoDefault ?? 0.0,
                           onChanged: (val) {
                             setState(() => _demoValue = val);
                           },

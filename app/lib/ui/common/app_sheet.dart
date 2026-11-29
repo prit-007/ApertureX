@@ -120,21 +120,39 @@ class AppSheet extends ConsumerWidget {
 
     if (isGlass) {
       return ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xl)),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Material(
-            color: theme.colorScheme.surface.withValues(alpha: 0.70),
-            child: content,
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow.withValues(alpha: 0.86),
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                width: 0.75,
+              ),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: content,
+            ),
           ),
         ),
       );
     }
 
-    return Material(
-      color: theme.colorScheme.surface,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: content,
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xl)),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          width: 0.75,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: content,
+      ),
     );
   }
 }

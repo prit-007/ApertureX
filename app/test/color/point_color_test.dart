@@ -1,5 +1,6 @@
 import 'package:aperturex/color/point_color_editor.dart';
 import 'package:aperturex/edit/recipe.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -94,7 +95,7 @@ void main() {
       );
 
       expect(find.text('Hue Shift'), findsOneWidget);
-      expect(find.byType(Slider), findsWidgets);
+      expect(find.byType(ProScrubTrack), findsWidgets);
     });
   });
 }

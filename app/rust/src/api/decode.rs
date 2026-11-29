@@ -64,14 +64,8 @@ pub fn decode_jpeg_roi(
     height: u32,
 ) -> Result<RgbaImage, String> {
     let img = decode::decode_rgba(&jpeg)?;
-    let cropped = decode::crop_rgba(
-        &img,
-        x as usize,
-        y as usize,
-        width as usize,
-        height as usize,
-    )?;
-    drop(img);
+    let cropped =
+        decode::crop_rgba_owned(img, x as usize, y as usize, width as usize, height as usize)?;
     Ok(RgbaImage {
         width: cropped.width as u32,
         height: cropped.height as u32,

@@ -25,12 +25,14 @@ class Insets {
 class Radii {
   const Radii._();
 
+  static const double xs = 4;
   static const double sm = 8;
   static const double md = 12;
   static const double lg = 16;
-  static const double xl = 24;
+  static const double xl = 22;
   static const double pill = 999;
 
+  static const BorderRadius xsAll = BorderRadius.all(Radius.circular(xs));
   static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
   static const BorderRadius mdAll = BorderRadius.all(Radius.circular(md));
   static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
@@ -38,6 +40,50 @@ class Radii {
   static const BorderRadius pillAll = BorderRadius.all(
     Radius.circular(pill),
   );
+}
+
+/// Bespoke pro-darkroom surface and border helpers (Lightroom / Capture One feel).
+class ProSurface {
+  const ProSurface._();
+
+  static BoxDecoration panel(
+    ColorScheme scheme, {
+    BorderRadius borderRadius = Radii.mdAll,
+    Color? color,
+    bool highlighted = false,
+    double borderAlpha = 0.45,
+  }) {
+    return BoxDecoration(
+      color: color ?? scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+      borderRadius: borderRadius,
+      border: Border.all(
+        color: highlighted
+            ? scheme.primary.withValues(alpha: 0.85)
+            : scheme.outlineVariant.withValues(alpha: borderAlpha),
+        width: highlighted ? 1.0 : 0.75,
+      ),
+    );
+  }
+
+  static BoxDecoration pill(
+    ColorScheme scheme, {
+    bool selected = false,
+    Color? accent,
+  }) {
+    final c = accent ?? scheme.primary;
+    return BoxDecoration(
+      color: selected
+          ? c.withValues(alpha: 0.16)
+          : scheme.surfaceContainerHigh.withValues(alpha: 0.55),
+      borderRadius: Radii.pillAll,
+      border: Border.all(
+        color: selected
+            ? c.withValues(alpha: 0.85)
+            : scheme.outlineVariant.withValues(alpha: 0.4),
+        width: selected ? 1.0 : 0.75,
+      ),
+    );
+  }
 }
 
 class Motion {

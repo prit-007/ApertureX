@@ -24,6 +24,7 @@ import '../common/parameter_panel.dart';
 import '../common/retouch_controls.dart';
 import '../common/tone_curve_editor.dart';
 import '../common/app_sheet.dart' show AppSheet, showAppSheet;
+import '../common/pro_controls.dart';
 import 'looks_presets_panel.dart';
 import 'lightroom_common.dart';
 import 'master_tabs_bar.dart';
@@ -580,19 +581,13 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
             // parameters crossfades to high-contrast detail view. Default off.
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.visibility_off_outlined, size: 14),
-                  const SizedBox(width: 6),
-                  const Text('Ruby Peeks', style: TextStyle(fontSize: 11)),
-                  const Spacer(),
-                  Switch.adaptive(
-                    value: ref.watch(rubyPeeksEnabledProvider),
-                    onChanged: (v) =>
-                        ref.read(rubyPeeksEnabledProvider.notifier).set(v),
-                  ),
-                ],
+              child: ProToggleRow(
+                compact: true,
+                icon: Icons.visibility_outlined,
+                title: 'Ruby Peeks',
+                value: ref.watch(rubyPeeksEnabledProvider),
+                onChanged: (v) =>
+                    ref.read(rubyPeeksEnabledProvider.notifier).set(v),
               ),
             ),
             Expanded(
@@ -839,70 +834,56 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
             subtitle: 'Simulate printer ICC profiles and gamut clipping',
             scrollable: true,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Enabled',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Switch(
-                    key: const Key('soft-proofing-toggle'),
-                    value: proof.enabled,
-                    onChanged: (val) => notifier.setEnabled(val),
-                  ),
-                ],
+              ProToggleRow(
+                key: const Key('soft-proofing-toggle'),
+                icon: Icons.print_outlined,
+                title: 'Enable Soft Proofing',
+                subtitle: 'Preview CMYK / print gamut on screen',
+                value: proof.enabled,
+                onChanged: (val) => notifier.setEnabled(val),
               ),
               const SizedBox(height: 12),
               Text('Target Profile', style: theme.textTheme.labelMedium),
-              DropdownButton<ProofProfile>(
+              const SizedBox(height: 6),
+              ProSegmentBar<ProofProfile>(
                 key: const Key('soft-proofing-profile-dropdown'),
-                value: proof.profile,
-                isExpanded: true,
-                items: ProofProfile.values.map((p) {
-                  return DropdownMenuItem(value: p, child: Text(p.displayName));
-                }).toList(),
-                onChanged: proof.enabled
-                    ? (p) {
-                        if (p != null) notifier.setProfile(p);
-                      }
-                    : null,
+                enabled: proof.enabled,
+                options: [
+                  for (final p in ProofProfile.values) (p, p.displayName),
+                ],
+                selected: proof.profile,
+                onSelected: notifier.setProfile,
               ),
               const SizedBox(height: 12),
               Text('Rendering Intent', style: theme.textTheme.labelMedium),
-              DropdownButton<ProofIntent>(
+              const SizedBox(height: 6),
+              ProSegmentBar<ProofIntent>(
                 key: const Key('soft-proofing-intent-dropdown'),
-                value: proof.intent,
-                isExpanded: true,
-                items: ProofIntent.values.map((i) {
-                  return DropdownMenuItem(value: i, child: Text(i.displayName));
-                }).toList(),
-                onChanged: proof.enabled
-                    ? (i) {
-                        if (i != null) notifier.setIntent(i);
-                      }
-                    : null,
+                enabled: proof.enabled,
+                options: [
+                  for (final i in ProofIntent.values) (i, i.displayName),
+                ],
+                selected: proof.intent,
+                onSelected: notifier.setIntent,
               ),
-              const SizedBox(height: 8),
-              CheckboxListTile(
+              const SizedBox(height: 10),
+              ProToggleRow(
                 key: const Key('soft-proofing-paper-ink'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Simulate Paper & Ink (DMax Black Floor)'),
+                icon: Icons.contrast_outlined,
+                title: 'Simulate Paper & Ink',
+                subtitle: 'Model DMax black floor and paper white',
                 value: proof.simulatePaperAndInk,
-                onChanged: proof.enabled
-                    ? (_) => notifier.togglePaperAndInk()
-                    : null,
+                enabled: proof.enabled,
+                onChanged: (_) => notifier.togglePaperAndInk(),
               ),
-              CheckboxListTile(
+              ProToggleRow(
                 key: const Key('soft-proofing-gamut-warning'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Highlight Out-of-Gamut Pixels'),
+                icon: Icons.warning_amber_rounded,
+                title: 'Out-of-Gamut Overlay',
+                subtitle: 'Highlight colors outside target printer gamut',
                 value: proof.gamutWarning,
-                onChanged: proof.enabled
-                    ? (_) => notifier.toggleGamutWarning()
-                    : null,
+                enabled: proof.enabled,
+                onChanged: (_) => notifier.toggleGamutWarning(),
               ),
             ],
           );

@@ -2,6 +2,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../color/camera_calibration_editor.dart';
+import '../../color/point_color_editor.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/adjustment_layer.dart';
 import '../../edit/node_editor.dart';
@@ -10,8 +12,11 @@ import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../gesture/gesture_interpreter.dart';
 import '../common/blur_controls.dart';
+import '../common/color_grading_editor.dart';
 import '../common/editor_guide_sheet.dart';
 import '../common/film_controls.dart';
+import '../common/geometry_controls.dart';
+import '../common/hsl_mixer.dart';
 import '../common/lab_controls.dart';
 import '../common/mask_controls.dart';
 import '../common/optics_controls.dart';
@@ -34,7 +39,30 @@ enum SnapseedToolType {
   film,
   optics,
   shaderLab,
+  hslMixer,
+  colorGrading,
+  perspective,
+  pointColor,
+  cameraCalibration,
 }
+
+class SnapseedFavoriteToolsNotifier extends Notifier<List<SnapseedToolType>> {
+  @override
+  List<SnapseedToolType> build() => const [];
+
+  void toggle(SnapseedToolType id) {
+    if (state.contains(id)) {
+      state = [for (final t in state) if (t != id) t];
+    } else {
+      state = [...state, id];
+    }
+  }
+}
+
+final snapseedFavoriteToolsProvider =
+    NotifierProvider<SnapseedFavoriteToolsNotifier, List<SnapseedToolType>>(
+  SnapseedFavoriteToolsNotifier.new,
+);
 
 class SnapseedToolDef {
   const SnapseedToolDef({
@@ -136,6 +164,31 @@ const List<SnapseedToolDef> snapseedToolsList = [
     label: 'Shader Lab',
     icon: Icons.science,
   ),
+  SnapseedToolDef(
+    id: SnapseedToolType.hslMixer,
+    label: 'HSL Mixer',
+    icon: Icons.palette_outlined,
+  ),
+  SnapseedToolDef(
+    id: SnapseedToolType.colorGrading,
+    label: 'Color Grading',
+    icon: Icons.tonality_outlined,
+  ),
+  SnapseedToolDef(
+    id: SnapseedToolType.perspective,
+    label: 'Perspective',
+    icon: Icons.transform_outlined,
+  ),
+  SnapseedToolDef(
+    id: SnapseedToolType.pointColor,
+    label: 'Point Color',
+    icon: Icons.colorize_outlined,
+  ),
+  SnapseedToolDef(
+    id: SnapseedToolType.cameraCalibration,
+    label: 'Calibration',
+    icon: Icons.camera_enhance_outlined,
+  ),
 ];
 
 /// Grouped categorized map of tools for the Snapseed Tools Sheet.
@@ -144,6 +197,10 @@ final Map<String, List<SnapseedToolDef>> snapseedCategorizedTools = {
     snapseedToolsList[0], // Tune Image
     snapseedToolsList[2], // Curves
     snapseedToolsList[3], // White Balance
+    snapseedToolsList[15], // HSL Mixer
+    snapseedToolsList[16], // Color Grading
+    snapseedToolsList[18], // Point Color
+    snapseedToolsList[19], // Camera Calibration
   ],
   'Details & Optics': [
     snapseedToolsList[1], // Details
@@ -152,6 +209,7 @@ final Map<String, List<SnapseedToolDef>> snapseedCategorizedTools = {
   'Composition': [
     snapseedToolsList[4], // Crop & Rotate
     snapseedToolsList[5], // Straighten
+    snapseedToolsList[17], // Perspective
   ],
   'Creative & Retouch': [
     snapseedToolsList[6], // Selective
@@ -215,6 +273,70 @@ class SnapseedToolsSheet extends ConsumerWidget {
         _showToolPanel(context, 'Shader Lab', const LabControls());
       case SnapseedToolType.healing:
         _showToolPanel(context, 'Healing', const RetouchControls());
+      case SnapseedToolType.hslMixer:
+        _showToolPanel(context, 'HSL Color Mixer', const HslMixer());
+      case SnapseedToolType.colorGrading:
+        _showToolPanel(context, 'Color Grading Wheels', const ColorGradingEditor());
+      case SnapseedToolType.perspective:
+        _showToolPanel(context, 'Perspective & Geometry', const GeometryControls());
+      case SnapseedToolType.pointColor:
+        _showToolPanel(
+          context,
+          'Point Color',
+          Consumer(
+            builder: (context, ref, _) {
+              final recipe = ref.watch(recipeControllerProvider.select((s) => s.recipe));
+              final notifier = ref.read(recipeControllerProvider.notifier);
+              return PointColorEditor(
+                pointColors: recipe.pointColors,
+                onChanged: (list) =>
+                    notifier.loadRecipe(recipe.copyWith(pointColors: list), label: 'Point Color'),
+              );
+            },
+          ),
+        );
+      case SnapseedToolType.cameraCalibration:
+        _showToolPanel(
+          context,
+          'Camera Calibration',
+          Consumer(
+            builder: (context, ref, _) {
+              final recipe = ref.watch(recipeControllerProvider.select((s) => s.recipe));
+              final notifier = ref.read(recipeControllerProvider.notifier);
+              return CameraCalibrationEditor(
+                shadowTint: recipe.calibrationShadowTint,
+                redHue: recipe.calibrationRedHue,
+                redSat: recipe.calibrationRedSat,
+                greenHue: recipe.calibrationGreenHue,
+                greenSat: recipe.calibrationGreenSat,
+                blueHue: recipe.calibrationBlueHue,
+                blueSat: recipe.calibrationBlueSat,
+                onChanged: ({
+                  double? shadowTint,
+                  double? redHue,
+                  double? redSat,
+                  double? greenHue,
+                  double? greenSat,
+                  double? blueHue,
+                  double? blueSat,
+                }) {
+                  notifier.loadRecipe(
+                    recipe.copyWith(
+                      calibrationShadowTint: shadowTint,
+                      calibrationRedHue: redHue,
+                      calibrationRedSat: redSat,
+                      calibrationGreenHue: greenHue,
+                      calibrationGreenSat: greenSat,
+                      calibrationBlueHue: blueHue,
+                      calibrationBlueSat: blueSat,
+                    ),
+                    label: 'Calibration',
+                  );
+                },
+              );
+            },
+          ),
+        );
       default:
         if (tool.category != null && tool.tool != null) {
           onSelectCategoryAndTool(tool.category!, tool.tool!);
@@ -335,6 +457,76 @@ class SnapseedToolsSheet extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: Insets.xs),
+              Consumer(
+                builder: (context, ref, _) {
+                  final favIds = ref.watch(snapseedFavoriteToolsProvider);
+                  final favTools = [
+                    for (final id in favIds)
+                      ...snapseedToolsList.where((t) => t.id == id),
+                  ];
+                  if (favTools.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.star_rounded, size: 12, color: scheme.primary),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'PINNED FAVORITES · LONG-PRESS TO UNPIN',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 32,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: favTools.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (context, idx) {
+                            final tool = favTools[idx];
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _handleToolTap(context, ref, tool),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: ProSurface.pill(scheme, selected: true),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(tool.icon, size: 14, color: scheme.primary),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      tool.label,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: Insets.sm),
+                    ],
+                  );
+                },
+              ),
               Expanded(
                 child: GridView.builder(
                   physics: const BouncingScrollPhysics(),
@@ -351,6 +543,10 @@ class SnapseedToolsSheet extends ConsumerWidget {
                     return _SnapseedToolTile(
                       tool: tool,
                       onTap: () => _handleToolTap(context, ref, tool),
+                      onLongPress: () {
+                        HapticFeedback.mediumImpact();
+                        ref.read(snapseedFavoriteToolsProvider.notifier).toggle(tool.id);
+                      },
                     );
                   },
                 ),
@@ -367,10 +563,12 @@ class _SnapseedToolTile extends ConsumerWidget {
   const _SnapseedToolTile({
     required this.tool,
     required this.onTap,
+    this.onLongPress,
   });
 
   final SnapseedToolDef tool;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -384,6 +582,7 @@ class _SnapseedToolTile extends ConsumerWidget {
     return InkWell(
       borderRadius: Radii.mdAll,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -450,5 +649,19 @@ bool isSnapseedToolModified(EditRecipe recipe, SnapseedToolType id) => switch (i
   SnapseedToolType.film => isSectionModified(recipe, RecipeSection.film),
   SnapseedToolType.optics => isSectionModified(recipe, RecipeSection.optics),
   SnapseedToolType.shaderLab => isSectionModified(recipe, RecipeSection.lab),
+  SnapseedToolType.hslMixer => recipe.hsl != neutralHsl,
+  SnapseedToolType.colorGrading =>
+    recipe.gradeShadowSat != 0 || recipe.gradeMidSat != 0 || recipe.gradeHighlightSat != 0,
+  SnapseedToolType.perspective =>
+    recipe.perspectiveX != 0 || recipe.perspectiveY != 0 || recipe.skewX != 0 || recipe.skewY != 0,
+  SnapseedToolType.pointColor => recipe.pointColors.isNotEmpty,
+  SnapseedToolType.cameraCalibration =>
+    recipe.calibrationShadowTint != 0 ||
+        recipe.calibrationRedHue != 0 ||
+        recipe.calibrationRedSat != 0 ||
+        recipe.calibrationGreenHue != 0 ||
+        recipe.calibrationGreenSat != 0 ||
+        recipe.calibrationBlueHue != 0 ||
+        recipe.calibrationBlueSat != 0,
 };
 

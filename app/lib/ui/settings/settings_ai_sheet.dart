@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/ai_plugins/ai_plugins_screen.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings/ai_consent.dart';
+import '../common/pro_controls.dart';
 
 /// Settings sheet for On-Device AI, Intelligent Masking, and Local Models.
 class SettingsAiSheet extends ConsumerWidget {
@@ -37,18 +38,11 @@ class SettingsAiSheet extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          SwitchListTile.adaptive(
-            dense: true,
+          ProToggleRow(
             key: const Key('settings-ai-consent-toggle'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              strings.onDeviceAiProcessing,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              strings.onDeviceAiProcessingDesc,
-              style: const TextStyle(fontSize: 12.0),
-            ),
+            icon: Icons.memory_outlined,
+            title: strings.onDeviceAiProcessing,
+            subtitle: strings.onDeviceAiProcessingDesc,
             value: consent == AiConsentStatus.granted,
             onChanged: (val) {
               if (val) {

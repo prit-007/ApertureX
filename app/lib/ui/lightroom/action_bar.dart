@@ -221,7 +221,7 @@ class LightroomActionBar extends ConsumerWidget {
                   ),
                   IconButton(
                     key: const Key('tray-wiper-compare'),
-                    tooltip: 'Split Curtain Wiper Compare (120 FPS)',
+                    tooltip: 'Split Curtain Wiper Compare',
                     visualDensity: VisualDensity.compact,
                     isSelected: ref.watch(wiperCompareProvider).isActive,
                     onPressed: () {

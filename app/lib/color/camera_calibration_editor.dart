@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../ui/common/pro_controls.dart';
+
 /// Camera Calibration panel allowing primary hue/sat and shadow tint adjustments.
 class CameraCalibrationEditor extends StatelessWidget {
   const CameraCalibrationEditor({
@@ -132,12 +134,13 @@ class CameraCalibrationEditor extends StatelessWidget {
       children: [
         SizedBox(width: 80, child: Text(label, style: const TextStyle(fontSize: 12))),
         Expanded(
-          child: Slider(
+          child: ProScrubTrack(
             value: value.clamp(-100.0, 100.0),
             min: -100.0,
             max: 100.0,
-            divisions: 200,
+            defaultValue: 0.0,
             onChanged: onChanged,
+            onReset: () => onChanged(0.0),
           ),
         ),
         SizedBox(

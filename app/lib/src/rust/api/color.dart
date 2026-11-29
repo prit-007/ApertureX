@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_core`, `to_hsl24`, `to_set`, `try_to_hsl24`
@@ -34,6 +35,39 @@ Future<Uint8List> gradeRgba({
   params: params,
   curves: curves,
   hsl: hsl,
+);
+
+/// Applies the colour pipeline in scene-linear float over RGBA f32 pixels,
+/// preserving highlight headroom without 8-bit clipping.
+Future<Float32List> gradeLinearRgba({
+  required List<double> linearRgba,
+  required ColorParams params,
+  required CurveParams curves,
+  required List<double> hsl,
+}) => RustLib.instance.api.crateApiColorGradeLinearRgba(
+  linearRgba: linearRgba,
+  params: params,
+  curves: curves,
+  hsl: hsl,
+);
+
+/// Converts a scene-linear RGBA f32 buffer to sRGB RGBA8 for display/texture upload.
+Future<Uint8List> linearRgbaToSrgbRgba8({required List<double> linearRgba}) =>
+    RustLib.instance.api.crateApiColorLinearRgbaToSrgbRgba8(
+      linearRgba: linearRgba,
+    );
+
+/// Bilinearly downscales a scene-linear RGBA f32 buffer so its longest edge <= `max_dim`.
+Future<LinearRgbaImage> downscaleLinearRgba({
+  required List<double> linearRgba,
+  required int width,
+  required int height,
+  required int maxDim,
+}) => RustLib.instance.api.crateApiColorDownscaleLinearRgba(
+  linearRgba: linearRgba,
+  width: width,
+  height: height,
+  maxDim: maxDim,
 );
 
 /// Exports the grade (tone curves + HSL mix + color wheels) as a DaVinci Resolve / Premiere compliant `.cube` 3D LUT string.
@@ -107,6 +141,24 @@ Future<Uint8List> applyCameraCalibration({
   width: width,
   height: height,
   calib: calib,
+);
+
+/// Transfers the tonal and 3-way color grading look of `reference_rgba`
+/// onto `target_rgba`, returning editable recipe adjustments.
+Future<Map<String, double>> matchReferenceLook({
+  required List<int> targetRgba,
+  required int targetW,
+  required int targetH,
+  required List<int> referenceRgba,
+  required int refW,
+  required int refH,
+}) => RustLib.instance.api.crateApiColorMatchReferenceLook(
+  targetRgba: targetRgba,
+  targetW: targetW,
+  targetH: targetH,
+  referenceRgba: referenceRgba,
+  refW: refW,
+  refH: refH,
 );
 
 /// Camera calibration parameters across the bridge.

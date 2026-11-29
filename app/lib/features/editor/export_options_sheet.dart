@@ -5,6 +5,7 @@ import '../../core/theme/design_tokens.dart';
 import '../../settings/export_branding_settings.dart';
 import '../../settings/export_settings.dart';
 import '../../ui/common/app_sheet.dart';
+import '../../ui/common/pro_controls.dart';
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 
@@ -275,6 +276,53 @@ class _ExportOptionsSheetContentState
 
                 const Divider(height: 1),
 
+                // Save Destination: Save Copy vs Overwrite Original
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Insets.md,
+                    vertical: Insets.xs,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Save Destination',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: Insets.xs),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ExportDestination>(
+                          segments: const [
+                            ButtonSegment<ExportDestination>(
+                              value: ExportDestination.saveCopy,
+                              label: Text('Save Copy'),
+                              icon: Icon(Icons.file_copy_outlined, size: 16),
+                            ),
+                            ButtonSegment<ExportDestination>(
+                              value: ExportDestination.overwriteOriginal,
+                              label: Text('Overwrite'),
+                              icon: Icon(Icons.save_as_outlined, size: 16),
+                            ),
+                          ],
+                          selected: {
+                            ref.watch(exportSettingsProvider).destination,
+                          },
+                          onSelectionChanged: (selection) {
+                            ref
+                                .read(exportSettingsProvider.notifier)
+                                .setDestination(selection.first);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const Divider(height: 1),
+
                 // Export Presets Quick Profile Bar
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -427,12 +475,14 @@ class _ExportOptionsSheetContentState
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      const SizedBox(width: Insets.sm),
                       Expanded(
-                        child: Slider(
+                        child: ProScrubTrack(
                           value: exportSettings.quality.toDouble(),
                           min: 60,
                           max: 100,
-                          divisions: 40,
+                          defaultValue: 92,
+                          height: 28,
                           onChanged: (val) {
                             exportNotifier.setQuality(val.round());
                           },
@@ -487,16 +537,11 @@ class _ExportOptionsSheetContentState
                 ),
 
                 // Ultra HDR (ISO 21496-1 Gain Map #20)
-                SwitchListTile(
+                ProToggleRow(
                   key: const Key('ultra_hdr_switch'),
-                  secondary: const Icon(Icons.hdr_on_outlined),
-                  title: const Text(
-                    'Ultra HDR (Gain Map)',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text(
-                    'ISO 21496-1 gain map for HDR OLED displays & Google Photos',
-                  ),
+                  icon: Icons.hdr_on_outlined,
+                  title: 'Ultra HDR (Gain Map)',
+                  subtitle: 'ISO 21496-1 gain map for HDR OLED displays & Google Photos',
                   value: exportSettings.ultraHdr,
                   onChanged: (enabled) {
                     exportNotifier.setUltraHdr(enabled);
@@ -521,13 +566,13 @@ class _ExportOptionsSheetContentState
                           ),
                         ),
                         Expanded(
-                          child: Slider(
+                          child: ProScrubTrack(
                             value: exportSettings.hdrHeadroom,
                             min: 1.0,
                             max: 4.0,
-                            divisions: 30,
+                            defaultValue: 2.0,
                             onChanged: (val) {
-                              exportNotifier.setHdrHeadroom(val);
+                              exportNotifier.setHdrHeadroom((val * 10).round() / 10.0);
                             },
                           ),
                         ),
@@ -563,22 +608,23 @@ class _ExportOptionsSheetContentState
                 ),
                 if (_brandingExpanded) ...[
                   // 1. Museum Frame (EXIF Print)
-                  SwitchListTile(
-                    key: const Key('museum_frame_switch'),
-                    secondary: const Icon(Icons.crop_original_outlined),
-                    title: const Text('Add Museum Frame'),
-                    subtitle: const Text(
-                      'Pristine border with camera & exposure typography',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                    child: ProToggleRow(
+                      key: const Key('museum_frame_switch'),
+                      icon: Icons.crop_original_outlined,
+                      title: 'Add Museum Frame',
+                      subtitle: 'Pristine border with camera & exposure typography',
+                      value: branding.enableMuseumFrame,
+                      onChanged: (enabled) {
+                        brandingNotifier.setMuseumFrame(
+                          enabled: enabled,
+                          themeIndex: branding.frameThemeIndex,
+                          line1: _exifLine1Controller.text,
+                          line2: _exifLine2Controller.text,
+                        );
+                      },
                     ),
-                    value: branding.enableMuseumFrame,
-                    onChanged: (enabled) {
-                      brandingNotifier.setMuseumFrame(
-                        enabled: enabled,
-                        themeIndex: branding.frameThemeIndex,
-                        line1: _exifLine1Controller.text,
-                        line2: _exifLine2Controller.text,
-                      );
-                    },
                   ),
                   if (branding.enableMuseumFrame) ...[
                     Padding(
@@ -653,20 +699,21 @@ class _ExportOptionsSheetContentState
                   const Divider(indent: Insets.lg, endIndent: Insets.lg),
 
                   // 2. Custom Photographer Signature
-                  SwitchListTile(
-                    key: const Key('signature_switch'),
-                    secondary: const Icon(Icons.draw_outlined),
-                    title: const Text('Photographer Signature'),
-                    subtitle: const Text(
-                      'Anti-aliased vector text with anti-halation drop shadow',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                    child: ProToggleRow(
+                      key: const Key('signature_switch'),
+                      icon: Icons.draw_outlined,
+                      title: 'Photographer Signature',
+                      subtitle: 'Anti-aliased vector text with anti-halation drop shadow',
+                      value: branding.enableSignature,
+                      onChanged: (enabled) {
+                        brandingNotifier.setSignature(
+                          enabled: enabled,
+                          text: _signatureController.text,
+                        );
+                      },
                     ),
-                    value: branding.enableSignature,
-                    onChanged: (enabled) {
-                      brandingNotifier.setSignature(
-                        enabled: enabled,
-                        text: _signatureController.text,
-                      );
-                    },
                   ),
                   if (branding.enableSignature) ...[
                     Padding(
@@ -759,12 +806,13 @@ class _ExportOptionsSheetContentState
                             'Opacity (${(branding.signatureOpacity * 100).round()}%):',
                             style: theme.textTheme.labelMedium,
                           ),
+                          const SizedBox(width: Insets.sm),
                           Expanded(
-                            child: Slider(
+                            child: ProScrubTrack(
                               value: branding.signatureOpacity,
                               min: 0.1,
                               max: 1.0,
-                              divisions: 18,
+                              defaultValue: 0.85,
                               onChanged: (val) {
                                 brandingNotifier.setSignature(
                                   enabled: true,
@@ -781,34 +829,37 @@ class _ExportOptionsSheetContentState
                   const Divider(indent: Insets.lg, endIndent: Insets.lg),
 
                   // 3. Opt-in FOSS Flex Badge
-                  SwitchListTile(
-                    key: const Key('foss_badge_switch'),
-                    secondary: const Icon(Icons.verified_outlined),
-                    title: const Text('Show ApertureX Badge'),
-                    subtitle: const Text(
-                      '⬡ Edited in ApertureX | 100% Offline',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                    child: ProToggleRow(
+                      key: const Key('foss_badge_switch'),
+                      icon: Icons.verified_outlined,
+                      title: 'Show ApertureX Badge',
+                      subtitle: '⬡ Edited in ApertureX | 100% Offline',
+                      value: branding.enableFossBadge,
+                      onChanged: (enabled) {
+                        brandingNotifier.setFossBadge(enabled);
+                      },
                     ),
-                    value: branding.enableFossBadge,
-                    onChanged: (enabled) {
-                      brandingNotifier.setFossBadge(enabled);
-                    },
                   ),
                 ],
 
                 const Divider(height: 1),
 
                 // Progressive Disclosure Section: C2PA Content Credentials
-                SwitchListTile(
-                  key: const Key('c2pa_switch'),
-                  secondary: const Icon(Icons.fingerprint_outlined),
-                  title: const Text('Cryptographic Provenance (C2PA)'),
-                  subtitle: const Text(
-                    'Offline hardware key signature embedded in APP11 metadata to prove authenticity',
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                  child: ProToggleRow(
+                    key: const Key('c2pa_switch'),
+                    icon: Icons.fingerprint_outlined,
+                    title: 'Cryptographic Provenance (C2PA)',
+                    subtitle:
+                        'Offline hardware key signature embedded in APP11 metadata to prove authenticity',
+                    value: branding.enableC2pa,
+                    onChanged: (enabled) {
+                      brandingNotifier.setC2pa(enabled);
+                    },
                   ),
-                  value: branding.enableC2pa,
-                  onChanged: (enabled) {
-                    brandingNotifier.setC2pa(enabled);
-                  },
                 ),
                 const SizedBox(height: Insets.sm),
               ],

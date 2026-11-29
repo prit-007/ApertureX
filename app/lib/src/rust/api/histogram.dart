@@ -27,6 +27,69 @@ Future<Histogram> histogramGraded({
   hsl: hsl,
 );
 
+/// Computes Luma Waveform, RGB Parade, and Rec.709 Vectorscope grids for [rgba].
+Future<BroadcastScopes> broadcastScopesGraded({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required ColorParams params,
+  required int sampleDim,
+  required CurveParams curves,
+  required List<double> hsl,
+}) => RustLib.instance.api.crateApiHistogramBroadcastScopesGraded(
+  rgba: rgba,
+  width: width,
+  height: height,
+  params: params,
+  sampleDim: sampleDim,
+  curves: curves,
+  hsl: hsl,
+);
+
+/// Broadcast scopes (Luma Waveform, RGB Parade, Vectorscope) of the graded image.
+class BroadcastScopes {
+  final int cols;
+  final int rows;
+  final Uint8List lumaWaveform;
+  final Uint8List rParade;
+  final Uint8List gParade;
+  final Uint8List bParade;
+  final Uint8List vectorscope;
+
+  const BroadcastScopes({
+    required this.cols,
+    required this.rows,
+    required this.lumaWaveform,
+    required this.rParade,
+    required this.gParade,
+    required this.bParade,
+    required this.vectorscope,
+  });
+
+  @override
+  int get hashCode =>
+      cols.hashCode ^
+      rows.hashCode ^
+      lumaWaveform.hashCode ^
+      rParade.hashCode ^
+      gParade.hashCode ^
+      bParade.hashCode ^
+      vectorscope.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BroadcastScopes &&
+          runtimeType == other.runtimeType &&
+          cols == other.cols &&
+          rows == other.rows &&
+          lumaWaveform == other.lumaWaveform &&
+          rParade == other.rParade &&
+          gParade == other.gParade &&
+          bParade == other.bParade &&
+          vectorscope == other.vectorscope;
+}
+
 /// 256-bin counts for R, G, B and luminance of the graded image.
 class Histogram {
   final Uint32List r;

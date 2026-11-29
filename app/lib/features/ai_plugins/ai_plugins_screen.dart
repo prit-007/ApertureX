@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../ui/common/app_sheet.dart';
+import '../../ui/common/pro_controls.dart';
 import 'ai_plugin_model.dart';
 import 'ai_plugin_store.dart';
 
@@ -119,24 +120,26 @@ class _InstalledTab extends StatelessWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: isActive
-                                  ? theme.colorScheme.primaryContainer
-                                  : theme.colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(6),
+                            decoration: ProSurface.pill(
+                              theme.colorScheme,
+                              selected: isActive,
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (isActive) ...[
-                                  const Icon(Icons.check_circle_rounded, size: 12, color: Colors.green),
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 12,
+                                    color: theme.colorScheme.primary,
+                                  ),
                                   const SizedBox(width: 4),
                                 ],
                                 Text(
                                   isActive ? 'Active for ${plugin.task.label}' : plugin.task.label,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: isActive
-                                        ? theme.colorScheme.onPrimaryContainer
+                                        ? theme.colorScheme.primary
                                         : theme.colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -171,7 +174,7 @@ class _InstalledTab extends StatelessWidget {
                               ),
                             ),
                           const Spacer(),
-                          Switch.adaptive(
+                          ProSwitch(
                             value: plugin.isEnabled,
                             onChanged: (val) => notifier.togglePlugin(plugin.id, val),
                           ),
@@ -324,6 +327,7 @@ class _CommunityPluginCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return Card.outlined(
       child: Padding(
@@ -335,15 +339,26 @@ class _CommunityPluginCard extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
+                  decoration: ProSurface.pill(scheme, selected: isActive),
                   child: Text(
                     plugin.task.label,
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSecondaryContainer,
-                      fontWeight: FontWeight.bold,
+                      color: isActive ? scheme.primary : scheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: Insets.xs),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: ProSurface.pill(scheme),
+                  child: Text(
+                    plugin.sha256 != null
+                        ? 'FOSS · SHA-256'
+                        : (plugin.license ?? 'FOSS'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -675,9 +690,15 @@ class _TaskRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(aiPluginProvider);
     final active = notifier.getActivePluginForTask(task);
-    final candidates = state.installedPlugins.where(
-      (p) => p.task == task && p.isEnabled && p.isInstalled,
-    ).toList();
+    final allEnabled = state.installedPlugins
+        .where((p) => p.isEnabled && p.isInstalled)
+        .toList();
+    // Prioritize models built for this task first, while still allowing
+    // any installed model to be assigned to any task (Stremio plug-and-play).
+    final candidates = [
+      ...allEnabled.where((p) => p.task == task),
+      ...allEnabled.where((p) => p.task != task),
+    ];
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Insets.xs),
@@ -685,38 +706,29 @@ class _TaskRow extends ConsumerWidget {
         children: [
           SizedBox(
             width: 150,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  task.label,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  active?.name ?? 'None assigned',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              task.label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(width: Insets.md),
-          if (candidates.length > 1)
+          if (candidates.isNotEmpty)
             Expanded(
               child: DropdownButton<String>(
-                value: active?.id,
+                value: candidates.any((c) => c.id == active?.id)
+                    ? active?.id
+                    : candidates.first.id,
                 isExpanded: true,
                 items: [
                   for (final p in candidates)
                     DropdownMenuItem(
                       value: p.id,
                       child: Text(
-                        p.name,
+                        p.task == task
+                            ? p.name
+                            : '${p.name} · ${p.task.label}',
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -730,7 +742,7 @@ class _TaskRow extends ConsumerWidget {
             )
           else
             Text(
-              candidates.isEmpty ? 'No model installed' : 'Only option',
+              'No model installed',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 fontStyle: FontStyle.italic,

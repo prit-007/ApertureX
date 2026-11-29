@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/ui/common/color_grading_editor.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 
 void main() {
   late ProviderContainer container;
@@ -97,7 +98,7 @@ void main() {
   testWidgets('sliders update luminance, blending, and balance', (tester) async {
     await pump(tester);
 
-    final sliders = find.byType(Slider);
+    final sliders = find.byType(ProScrubTrack);
     // 3 sliders: Luminance, Blending, Balance
     expect(sliders, findsNWidgets(3));
 
@@ -252,7 +253,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 5 sliders total: 3 per-zone luminance sliders + Blending + Balance
-      final sliders = find.byType(Slider);
+      final sliders = find.byType(ProScrubTrack);
       expect(sliders, findsNWidgets(5));
 
       // Drag Shadows luminance (slider 0)

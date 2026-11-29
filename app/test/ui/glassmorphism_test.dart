@@ -65,7 +65,7 @@ void main() {
 
     expect(container.read(glassmorphicUiProvider), isTrue);
 
-    // Verify sheet body has sigma 20
+    // Verify sheet body has lightweight sigma 8 blur
     final sheetBody = find.byKey(const Key('lightroom-sheet-body'));
     expect(sheetBody, findsOneWidget);
 
@@ -73,7 +73,7 @@ void main() {
       find.descendant(of: sheetBody, matching: find.byType(BackdropFilter)),
     );
     expect(backdropFilters, isNotEmpty);
-    expect(backdropFilters.first.filter, equals(ImageFilter.blur(sigmaX: 20, sigmaY: 20)));
+    expect(backdropFilters.first.filter, equals(ImageFilter.blur(sigmaX: 8, sigmaY: 8)));
   });
 
   testWidgets('Glassmorphism enabled: Top HUD in Snapseed mode renders with frosted glass blur', (tester) async {
@@ -109,7 +109,7 @@ void main() {
     final hudBackdrop = tester.widget<BackdropFilter>(
       find.ancestor(of: hudFinder, matching: find.byType(BackdropFilter)).first,
     );
-    expect(hudBackdrop.filter, equals(ImageFilter.blur(sigmaX: 16, sigmaY: 16)));
+    expect(hudBackdrop.filter, equals(ImageFilter.blur(sigmaX: 8, sigmaY: 8)));
   });
 }
 

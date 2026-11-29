@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe_controller.dart';
+import 'pro_controls.dart';
 
 /// Lightroom-style HSL color mixer: pick one of eight colour bands, then shift
 /// its Hue / Saturation / Luminance. Writes to the shared recipe.
@@ -38,6 +39,7 @@ class _HslMixerState extends ConsumerState<HslMixer> {
   ];
 
   int _band = 0;
+  int _viewMode = 0; // 0: Band (H/S/L), 1: All Hue, 2: All Sat, 3: All Lum
 
   Color _prevBandColor(int index) {
     return _bands[(index - 1 + _bands.length) % _bands.length];
@@ -116,43 +118,20 @@ class _HslMixerState extends ConsumerState<HslMixer> {
               ],
             ),
             const SizedBox(height: 2),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                // Visual gradient underlay
-                Container(
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    gradient: trackGradient,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                SliderTheme(
-                  data: SliderThemeData(
-                    activeTrackColor: Colors.transparent,
-                    inactiveTrackColor: Colors.transparent,
-                    thumbColor: activeColor,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 7,
-                      elevation: 2,
-                    ),
-                    overlayColor: activeColor.withValues(alpha: 0.15),
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                  ),
-                  child: Slider(
-                    value: value.clamp(-1.0, 1.0),
-                    min: -1,
-                    max: 1,
-                    onChanged: (v) => switch (offset) {
-                      0 => notifier.setHsl(_band, hue: v),
-                      1 => notifier.setHsl(_band, saturation: v),
-                      _ => notifier.setHsl(_band, luminance: v),
-                    },
-                    onChangeEnd: (_) => notifier.commit(label: 'HSL'),
-                  ),
-                ),
-              ],
+            ProScrubTrack(
+              value: value.clamp(-1.0, 1.0),
+              min: -1.0,
+              max: 1.0,
+              defaultValue: 0.0,
+              height: 28,
+              trackGradient: trackGradient,
+              accentColor: activeColor,
+              onChanged: (v) => switch (offset) {
+                0 => notifier.setHsl(_band, hue: v),
+                1 => notifier.setHsl(_band, saturation: v),
+                _ => notifier.setHsl(_band, luminance: v),
+              },
+              onChangeEnd: (_) => notifier.commit(label: 'HSL'),
             ),
           ],
         ),
@@ -171,9 +150,25 @@ class _HslMixerState extends ConsumerState<HslMixer> {
       colors: [const Color(0xFF141414), activeColor, const Color(0xFFF0F0F0)],
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+        // Lightroom-style View Mode Selector (Band vs All Hue / Sat / Lum)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+          child: ProSegmentBar<int>(
+            options: const [
+              (0, 'By Color'),
+              (1, 'Hue'),
+              (2, 'Sat'),
+              (3, 'Lum'),
+            ],
+            selected: _viewMode,
+            onSelected: (v) => setState(() => _viewMode = v),
+          ),
+        ),
+        if (_viewMode == 0) ...[
         // Swatch Bar
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -181,6 +176,7 @@ class _HslMixerState extends ConsumerState<HslMixer> {
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             child: Row(
+              key: const Key('hsl-swatch-bar'),
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (var i = 0; i < _bands.length; i++)
@@ -301,8 +297,92 @@ class _HslMixerState extends ConsumerState<HslMixer> {
         slider('Hue', 0, hueGradient),
         slider('Saturation', 1, satGradient),
         slider('Luminance', 2, lumGradient),
+        ] else ...[
+          const SizedBox(height: 4),
+          for (var b = 0; b < _bands.length; b++)
+            Builder(
+              builder: (context) {
+                final offset = _viewMode - 1;
+                final bandColor = _bands[b];
+                final value = hsl[b * 3 + offset];
+                final isModified = value.abs() > 0.001;
+                final grad = switch (offset) {
+                  0 => LinearGradient(
+                      colors: [_prevBandColor(b), bandColor, _nextBandColor(b)],
+                    ),
+                  1 => LinearGradient(
+                      colors: [const Color(0xFF6E6E6E), bandColor],
+                    ),
+                  _ => LinearGradient(
+                      colors: [
+                        const Color(0xFF141414),
+                        bandColor,
+                        const Color(0xFFF0F0F0),
+                      ],
+                    ),
+                };
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Insets.md, vertical: 2),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: bandColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 58,
+                        child: Text(
+                          _bandNames[b],
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: isModified ? scheme.primary : scheme.onSurfaceVariant,
+                            fontWeight: isModified ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: ProScrubTrack(
+                          value: value.clamp(-1.0, 1.0),
+                          min: -1.0,
+                          max: 1.0,
+                          defaultValue: 0.0,
+                          height: 26,
+                          trackGradient: grad,
+                          accentColor: bandColor,
+                          onChanged: (v) => switch (offset) {
+                            0 => notifier.setHsl(b, hue: v),
+                            1 => notifier.setHsl(b, saturation: v),
+                            _ => notifier.setHsl(b, luminance: v),
+                          },
+                          onChangeEnd: (_) => notifier.commit(label: 'HSL'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 40,
+                        child: Text(
+                          '${value >= 0 ? '+' : ''}${value.toStringAsFixed(2)}',
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            color: isModified ? scheme.primary : scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
         const SizedBox(height: 6),
       ],
+    ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../edit/recipe.dart';
+import '../ui/common/pro_controls.dart';
 
 /// Interactive editor for Point Color targets with range and shift controls.
 class PointColorEditor extends StatefulWidget {
@@ -246,10 +247,11 @@ class _PointColorEditorState extends State<PointColorEditor> {
       children: [
         SizedBox(width: 90, child: Text(label, style: const TextStyle(fontSize: 12))),
         Expanded(
-          child: Slider(
+          child: ProScrubTrack(
             value: value.clamp(min, max),
             min: min,
             max: max,
+            defaultValue: 0.0.clamp(min, max),
             onChanged: onChanged,
           ),
         ),

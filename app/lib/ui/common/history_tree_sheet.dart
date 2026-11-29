@@ -8,6 +8,7 @@ import '../../edit/history_tree.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
+import '../../edit/recipe_diff.dart';
 import '../../edit/snapshots_provider.dart';
 import '../../l10n/app_strings.dart';
 import '../../viewport/split_compare.dart';
@@ -714,6 +715,16 @@ class _HistoryTreeSheetState extends ConsumerState<HistoryTreeSheet> {
                                     ),
                                   );
                                 },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.difference_outlined, size: 18),
+                                tooltip: 'Inspect Parameter Diff',
+                                onPressed: () => RecipeDiffSheet.show(
+                                  context,
+                                  title: 'Diff: ${snap.name} vs Current',
+                                  before: snap.recipe,
+                                  after: ref.read(recipeControllerProvider).recipe,
+                                ),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.delete_outline, size: 18),

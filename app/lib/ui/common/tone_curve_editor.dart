@@ -1,9 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../color/histogram_view.dart';
+import '../../core/theme/design_tokens.dart';
 import '../../edit/curve_math.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
@@ -130,6 +129,15 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
     final Offset? activePoint = (_active != null && _active! >= 0 && _active! < pts.length)
         ? pts[_active!]
         : null;
+    final recipe = ref.watch(recipeControllerProvider.select((s) => s.recipe));
+
+    const presets = <(String, ToneCurve)>[
+      ('Linear', ToneCurve.identity),
+      ('Soft S', ToneCurve([0.0, 0.0, 0.25, 0.22, 0.75, 0.78, 1.0, 1.0])),
+      ('Punch', ToneCurve([0.0, 0.0, 0.22, 0.16, 0.78, 0.84, 1.0, 1.0])),
+      ('Matte Fade', ToneCurve([0.0, 0.08, 0.25, 0.24, 0.75, 0.78, 1.0, 0.96])),
+      ('Film', ToneCurve([0.0, 0.04, 0.25, 0.21, 0.5, 0.52, 0.75, 0.80, 1.0, 0.98])),
+    ];
 
     return Column(
       children: [
@@ -140,54 +148,74 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
             children: [
               for (final channel in ToneCurveChannel.values)
                 Expanded(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      backgroundColor: channel == _channel
-                          ? _channelColor(channel).withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                        side: BorderSide(
-                          color: channel == _channel
-                              ? _channelColor(channel).withValues(alpha: 0.5)
-                              : Colors.transparent,
-                        ),
-                      ),
-                    ),
-                    onPressed: () => setState(() {
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() {
                       _channel = channel;
                       _active = null;
                     }),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: _channelColor(channel),
-                              shape: BoxShape.circle,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      decoration: BoxDecoration(
+                        color: channel == _channel
+                            ? _channelColor(channel).withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: Radii.smAll,
+                        border: Border.all(
+                          color: channel == _channel
+                              ? _channelColor(channel).withValues(alpha: 0.6)
+                              : scheme.outlineVariant.withValues(alpha: 0.25),
+                          width: 0.75,
+                        ),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: _channelColor(channel),
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            channel.name.toUpperCase(),
-                            style: TextStyle(
-                              color: channel == _channel
-                                  ? _channelColor(channel)
-                                  : scheme.onSurfaceVariant,
-                              fontSize: 11,
-                              letterSpacing: 0.8,
-                              fontWeight: channel == _channel
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                            const SizedBox(width: 4),
+                            Text(
+                              channel.name.toUpperCase(),
+                              style: TextStyle(
+                                color: channel == _channel
+                                    ? _channelColor(channel)
+                                    : scheme.onSurfaceVariant,
+                                fontSize: 10.5,
+                                letterSpacing: 0.7,
+                                fontWeight: channel == _channel
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
                             ),
-                          ),
-                        ],
+                            if (!(switch (channel) {
+                              ToneCurveChannel.master => recipe.masterCurve,
+                              ToneCurveChannel.red => recipe.redCurve,
+                              ToneCurveChannel.green => recipe.greenCurve,
+                              ToneCurveChannel.blue => recipe.blueCurve,
+                            })
+                                .isIdentity) ...[
+                              const SizedBox(width: 3),
+                              Container(
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: _channelColor(channel),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -213,6 +241,54 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
           ),
         ),
 
+        // Quick Curve Presets Strip
+        SizedBox(
+          height: 28,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            children: [
+              for (final (label, presetCurve) in presets)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      notifier.setCurve(_channel, presetCurve);
+                      notifier.commit(label: '$label Curve');
+                      setState(() => _active = null);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: ProSurface.pill(
+                        scheme,
+                        selected: curve == presetCurve,
+                      ),
+                      child: Center(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: curve == presetCurve
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: curve == presetCurve
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+
         // Live Coordinate Readout / Pro Hint
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
@@ -223,32 +299,32 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Input: ${(activePoint.dx * 255).round()}',
+                        'In: ${(activePoint.dx * 255).round()}',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          fontFamily: 'monospace',
+                          fontFeatures: const [FontFeature.tabularFigures()],
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(width: 16),
                       Text(
-                        'Output: ${(activePoint.dy * 255).round()}',
+                        'Out: ${(activePoint.dy * 255).round()}',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          fontFamily: 'monospace',
+                          fontFeatures: const [FontFeature.tabularFigures()],
                           color: currentColor,
                         ),
                       ),
                     ],
                   )
                 : Text(
-                    'Tap to add point · Drag to curve · Double-tap to remove',
+                    'Tap to add · Drag to shape · Double-tap to remove',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12.0,
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      fontSize: 11.0,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                     ),
                   ),
           ),
@@ -256,21 +332,25 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
 
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final padding = MediaQuery.of(context).padding;
-                final maxSide = math.min(
-                  constraints.maxWidth - padding.horizontal,
-                  constraints.maxHeight - padding.vertical,
-                ).clamp(0.0, double.infinity);
-                final side =
-                    constraints.biggest.shortestSide.clamp(0.0, maxSide);
-                final tolerance = ToneCurveEditor.toleranceFor(Size(side, side));
+                final side = constraints.biggest.shortestSide.clamp(0.0, double.infinity);
+                final tolerance = side > 0
+                    ? ToneCurveEditor.toleranceFor(Size(side, side))
+                    : 0.09;
                 return Center(
-                  child: SizedBox(
+                  child: Container(
                     width: side,
                     height: side,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLowest,
+                      borderRadius: Radii.smAll,
+                      border: Border.all(
+                        color: scheme.outlineVariant.withValues(alpha: 0.45),
+                        width: 0.75,
+                      ),
+                    ),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTapDown: (d) => apply(

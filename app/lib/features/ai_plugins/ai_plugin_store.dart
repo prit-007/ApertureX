@@ -99,6 +99,20 @@ const List<AiPluginModel> kCommunityAiPlugins = [
     fileSizeBytes: 54000000,
     version: '1.0.0',
   ),
+  AiPluginModel(
+    id: 'lama-inpaint-512',
+    name: 'LaMa Fourier Inpainting',
+    description:
+        'Resolution-robust Large Mask Inpainting with Fast Fourier Convolutions for seamless object removal.',
+    author: 'Samsung AI / Advimman',
+    task: AiTask.inpainting,
+    sourceUrl: 'https://github.com/advimman/lama',
+    inputWidth: 512,
+    inputHeight: 512,
+    fileSizeBytes: 198000000,
+    version: '1.0.0',
+    license: 'Apache-2.0',
+  ),
 ];
 
 const String _kPrefsAiPluginsKey = 'aperturex_installed_ai_plugins';
@@ -258,6 +272,8 @@ class AiPluginNotifier extends Notifier<AiPluginState> {
         return 'upscale';
       case AiTask.neuralFilter:
         return 'filter';
+      case AiTask.inpainting:
+        return 'inpaint';
     }
   }
 

@@ -111,7 +111,7 @@ void main() {
       expect(p[3] / p[2], closeTo(4 / 3, 1e-6));
 
       await tester.tap(find.byKey(const Key('node-delete')));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(container.read(recipeControllerProvider).recipe.layers, isEmpty);
       expect(find.byKey(const Key('node-controls')), findsOneWidget);
       expect(find.text('Selective'), findsOneWidget); // back to the hint

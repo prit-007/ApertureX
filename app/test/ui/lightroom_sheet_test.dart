@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:aperturex/ui/app_shell.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:aperturex/ui/lightroom/lightroom_shell.dart';
 import 'package:aperturex/viewport/image_canvas.dart';
 
@@ -196,7 +197,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Blur'));
       await tester.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsWidgets);
+      expect(find.byType(ProToggleRow), findsWidgets);
 
       final chipBarScrollable = find.descendant(
         of: chipBar,
@@ -211,7 +212,7 @@ void main() {
 
       await tester.tap(find.text('Optics'));
       await tester.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsWidgets);
+      expect(find.byType(ProToggleRow), findsWidgets);
 
       // Ensure Masks is visible and tap it
       await tester.scrollUntilVisible(find.text('Masks'), 50, scrollable: chipBarScrollable);

@@ -98,7 +98,7 @@ class AboutScreen extends StatelessWidget {
                   alignment: WrapAlignment.center,
                   children: [
                     _chip(context, 'GPL-3.0 License', Icons.balance),
-                    _chip(context, '100% Offline', Icons.cloud_off),
+                    _chip(context, 'Offline Core', Icons.cloud_off),
                     _chip(context, 'Zero Telemetry', Icons.security),
                     _chip(context, 'Compiled Rust Engine', Icons.speed),
                   ],
@@ -202,7 +202,7 @@ class AboutScreen extends StatelessWidget {
                       Icon(Icons.shield_outlined, color: Colors.green.shade600),
                       const SizedBox(width: Insets.sm),
                       Text(
-                        '100% Offline Integrity',
+                        'Offline Core & On-Device Privacy',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: Colors.green.shade700,
@@ -294,7 +294,7 @@ class AboutScreen extends StatelessWidget {
                 _thirdPartyTile(
                   title: 'UI, Touch & Gestures',
                   subtitle: 'extended_image (MIT), pro_image_editor fork (BSD-3-Clause, hm21), dynamic_color (Apache-2.0)',
-                  description: 'Enables 120 FPS pinch/pan tile compositing, Material You color harmonization, and fluid slider controls.',
+                  description: 'Enables fluid pinch/pan tile compositing, Material You color harmonization, and responsive slider controls.',
                 ),
                 const Divider(height: 1),
                 _thirdPartyTile(

@@ -543,8 +543,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: ClipRect(
                       child: BackdropFilter(
                         filter: ImageFilter.blur(
-                          sigmaX: glassmorphic ? 16 : 0,
-                          sigmaY: glassmorphic ? 16 : 0,
+                          sigmaX: glassmorphic ? 8 : 0,
+                          sigmaY: glassmorphic ? 8 : 0,
                         ),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
@@ -638,7 +638,10 @@ class _AppShellState extends ConsumerState<AppShell> {
               final size = MediaQuery.sizeOf(context);
               final isLandscape = size.width > size.height;
               final widthClass = windowSizeClassFor(constraints.maxWidth);
-              final wide = widthClass != WindowSizeClass.compact || (isLandscape && size.width >= 560);
+              final hinge = hingeBoundsOf(context);
+              final wide = hinge != null ||
+                  widthClass != WindowSizeClass.compact ||
+                  (isLandscape && size.width >= 560);
               final canvas = Stack(
                 children: [
                   Positioned.fill(child: _canvas()),
@@ -763,41 +766,36 @@ class _AppShellState extends ConsumerState<AppShell> {
               );
 
               if (wide) {
-                final sidebarWidth = (constraints.maxWidth * 0.30)
-                    .clamp(240.0, 480.0)
-                    .clamp(200.0, constraints.maxWidth * 0.40);
+                final sidebarWidth = hinge != null
+                    ? (constraints.maxWidth - hinge.right)
+                        .clamp(220.0, constraints.maxWidth * 0.5)
+                    : (constraints.maxWidth * 0.30)
+                        .clamp(240.0, 480.0)
+                        .clamp(200.0, constraints.maxWidth * 0.40);
                 return Material(
                   color: scheme.surface,
                   child: Row(
                     children: [
                       Expanded(child: canvas),
+                      if (hinge != null) SizedBox(width: hinge.width),
                       // Notch/punch-hole protection on the trailing edge.
                       SafeArea(
                         left: false,
                         right: true,
                         child: SizedBox(
                           width: sidebarWidth,
-                          child: ClipRect(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(
-                                sigmaX: glassmorphic ? 20 : 0,
-                                sigmaY: glassmorphic ? 20 : 0,
-                              ),
-                              child: Material(
-                                color: glassmorphic
-                                    ? scheme.surface.withValues(alpha: 0.75)
-                                    : scheme.surface,
-                                child: Column(
-                                  children: [
-                                    _PanelHandle(
-                                      collapsed: _panelCollapsed,
-                                      onToggle: () => setState(
-                                        () =>
-                                            _panelCollapsed = !_panelCollapsed,
-                                      ),
-                                    ),
-                                    if (!_panelCollapsed && hasHistogram)
-                                      _HistogramDrawer(
+                          child: Material(
+                            color: scheme.surface,
+                            child: Column(
+                              children: [
+                                _PanelHandle(
+                                  collapsed: _panelCollapsed,
+                                  onToggle: () => setState(
+                                    () => _panelCollapsed = !_panelCollapsed,
+                                  ),
+                                ),
+                                if (!_panelCollapsed && hasHistogram)
+                                  _HistogramDrawer(
                                         open: _histogramOpen,
                                         setOpen: (v) =>
                                             setState(() => _histogramOpen = v),
@@ -813,16 +811,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                                         ),
                                       ),
                                     ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
+                    );
               }
 
               // Docked Instrument Tray layout (Lightroom Mobile parity):
@@ -932,18 +928,9 @@ class _PanelHandle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final glassmorphic = ref.watch(glassmorphicUiProvider);
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: glassmorphic ? 16 : 0,
-          sigmaY: glassmorphic ? 16 : 0,
-        ),
-        child: Material(
-          color: glassmorphic
-              ? scheme.surface.withValues(alpha: 0.65)
-              : scheme.surface,
-          child: InkWell(
+    return Material(
+      color: scheme.surface,
+      child: InkWell(
             onTap: onToggle,
             onDoubleTap: onDoubleTap,
             child: Column(
@@ -985,9 +972,7 @@ class _PanelHandle extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 
@@ -1143,8 +1128,8 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
                 ),
               child: BackdropFilter(
                 filter: ImageFilter.blur(
-                  sigmaX: (glassmorphic && contentHeight > 0.5) ? 20 : 0,
-                  sigmaY: (glassmorphic && contentHeight > 0.5) ? 20 : 0,
+                  sigmaX: (glassmorphic && contentHeight > 0.5) ? 8 : 0,
+                  sigmaY: (glassmorphic && contentHeight > 0.5) ? 8 : 0,
                 ),
                 child: Material(
                   color: glassmorphic
@@ -1332,7 +1317,7 @@ class _HistogramOverlay extends StatelessWidget {
         bottom: Radius.circular(Radii.md),
       ),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
         child: ColoredBox(
           color: scheme.surface.withValues(alpha: 0.55),
           child: const Padding(
@@ -1799,7 +1784,7 @@ class _LiveScrubHudPill extends ConsumerWidget {
       key: const Key('live-scrub-hud-pill'),
       borderRadius: BorderRadius.circular(24),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(

@@ -710,11 +710,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         if (!mounted) return;
         setState(() => _exportPhase = ExportPhase.saving);
         final outName = 'aperturex_${DateTime.now().millisecondsSinceEpoch}';
-        // Desktop → save dialog; mobile → gal. The branch lives in PhotoSaver
-        // so this screen never touches gal directly (#104).
-        final outcome = await ref
-            .read(photoSaverProvider)
-            .saveBytes(jpeg, name: outName);
+        final settings = ref.read(exportSettingsProvider);
+        final saver = ref.read(photoSaverProvider);
+        final PhotoSaveOutcome? outcome;
+        if (settings.destination == ExportDestination.overwriteOriginal &&
+            widget.asset != null) {
+          outcome = await saver.saveOverwriteOriginal(
+            jpeg,
+            originalPath: widget.asset!.id,
+          );
+        } else {
+          outcome = await saver.saveCopy(jpeg, originalName: outName);
+        }
         if (outcome == null) {
           // User cancelled the dialog: abort quietly, no sidecar (#104).
           axLog(LogDomain.export, 'Save cancelled at the file dialog');
@@ -732,7 +739,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           outName,
           recipe,
         );
-        final settings = ref.read(exportSettingsProvider);
         axLog(
           LogDomain.export,
           'Exported $width×$height '
@@ -741,9 +747,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: outcome is SavedToFile
-                ? Text('Saved to ${outcome.file.path}')
-                : const Text('Saved to your photos'),
+            content: switch (outcome) {
+              OverwrittenOriginal(:final path) =>
+                Text('Overwrote original at $path'),
+              SavedToFile(:final file) => Text('Saved to ${file.path}'),
+              SavedToGallery() => const Text('Saved to your photos'),
+            },
             action: SnackBarAction(
               label: 'Share',
               onPressed: () => _share(jpeg, recipe),
@@ -864,101 +873,77 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   }
 
   Future<void> _exportTiff16ToPhotos() async {
-    await _runJpegExportPipeline(
-      exportJpeg: (decoded, exif, token, bytes, recipe, residentHandle) async {
-        final settings = ref.read(exportSettingsProvider);
-        final exportCustoms = await _buildExportBrandingAndC2pa(
-          bytes: bytes,
-          recipe: recipe,
-          exif: exif,
-        );
-        return await AxEngine.exportJpegFullFromHandle(
-          handle: residentHandle,
-          spec: GradeSpec.fromRecipe(recipe),
-          spatial: SpatialSpec.fromRecipe(recipe),
-          geometry: GeometrySpec.fromRecipe(recipe),
-          optics: OpticsSpec.fromRecipe(recipe),
-          blur: LensBlurSpec.fromRecipe(recipe),
-          layers: recipe.layers,
-          maskGroups: recipe.maskGroups,
-          retouchPatches: recipe.retouchPatches,
-          lutAtlas: ref.read(importedLutProvider)?.rgba,
-          lutSize: ref.read(importedLutProvider)?.size ?? 0,
-          exif: exif,
-          branding: exportCustoms.branding,
-          c2pa: exportCustoms.c2pa,
-          quality: settings.quality,
-          maxDim: settings.maxDim == 0 ? null : settings.maxDim,
-          cancelToken: token,
-          colorSpace: settings.colorSpace,
-          ultraHdr: false,
-          hdrHeadroom: settings.hdrHeadroom,
-          outputSharpenMedia: settings.outputSharpenMedia,
-          outputSharpen: settings.outputSharpen,
-        );
-      },
-      onSaveResult: (jpeg, recipe, exif, rgba, width, height) async {
-        if (!mounted) return;
-        setState(() => _exportPhase = ExportPhase.saving);
+    if (_exporting) return;
+    final bytes = widget.imageBytes;
+    final recipe = ref.read(recipeControllerProvider).recipe;
+    if (bytes == null || bytes.isEmpty) return;
 
-        final (rawRgba, rawW, rawH) = rgba.isNotEmpty
-            ? (rgba, width, height)
-            : await () async {
-                final baked = await AxEngine.decodeJpegRgba(jpeg);
-                return (baked.rgba, baked.width, baked.height);
-              }();
-        final xmp = writeXmp(recipe);
-        final tiff = await AxEngine.exportTiff16(
-          rgba: rawRgba,
-          width: rawW,
-          height: rawH,
-          xmp: xmp,
-        );
+    setState(() {
+      _exporting = true;
+      _exportPhase = ExportPhase.rendering;
+    });
+    try {
+      final xmp = writeXmp(recipe);
+      final tiff = await AxEngine.exportTiff16LinearGraded(
+        bytes: bytes,
+        isRaw: isRawImage(bytes),
+        spec: GradeSpec.fromRecipe(recipe),
+        xmp: xmp,
+      );
 
-        if (!mounted) return;
-        final outName = 'aperturex_${DateTime.now().millisecondsSinceEpoch}';
-        final outcome = await ref
-            .read(photoSaverProvider)
-            .saveFile(tiff, name: outName, extension: 'tiff');
-        if (outcome == null) {
-          axLog(LogDomain.export, 'TIFF save cancelled at the file dialog');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Save cancelled')),
-            );
-          }
-          return;
+      if (!mounted) return;
+      setState(() => _exportPhase = ExportPhase.saving);
+
+      final outName = 'aperturex_${DateTime.now().millisecondsSinceEpoch}';
+      final outcome = await ref
+          .read(photoSaverProvider)
+          .saveFile(tiff, name: outName, extension: 'tiff');
+      if (outcome == null) {
+        axLog(LogDomain.export, 'TIFF save cancelled at the file dialog');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Save cancelled')),
+          );
         }
+        return;
+      }
 
-        await emitXmpSidecar(
-          ref.read(exportSidecarSinkProvider),
-          outName,
-          recipe,
-        );
+      await emitXmpSidecar(
+        ref.read(exportSidecarSinkProvider),
+        outName,
+        recipe,
+      );
 
-        axLog(
-          LogDomain.export,
-          'Exported TIFF 16-bit (${tiff.length} bytes)',
-        );
-        if (!mounted) return;
+      axLog(
+        LogDomain.export,
+        '16-bit linear TIFF saved: $outName (${tiff.length} bytes)',
+      );
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: outcome is SavedToFile
-                ? Text('TIFF 16-bit saved to ${outcome.file.path}')
-                : const Text('TIFF 16-bit saved to your photos'),
-          ),
+          SnackBar(content: Text('Saved 16-bit linear TIFF ($outName)')),
         );
-      },
-      onCancelled: () {
-        axLog(LogDomain.export, 'TIFF16 export cancelled');
-      },
-      onError: (e) {
-        axLog(LogDomain.export, 'TIFF16 export failed: $e', level: LogLevel.error);
+      }
+    } catch (e, st) {
+      axLog(
+        LogDomain.export,
+        '16-bit linear TIFF export failed: $e',
+        level: LogLevel.error,
+        error: e.toString(),
+        stack: st.toString(),
+      );
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('TIFF16 export failed: $e')),
+          SnackBar(content: Text('TIFF export failed: $e')),
         );
-      },
-    );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _exporting = false;
+          _exportPhase = ExportPhase.loading;
+        });
+      }
+    }
   }
 
   Future<void> _exportPngToPhotos() async {

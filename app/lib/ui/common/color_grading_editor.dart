@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../edit/recipe_controller.dart';
+import 'pro_controls.dart';
 
 /// 3-Way Color Grading editor with premium interactive color wheels for
 /// Shadows, Midtones, and Highlights, plus per-zone luminance and global
@@ -220,22 +221,14 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
               ],
             ),
             const SizedBox(height: 2),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: compact ? 2 : 4,
-                thumbShape: RoundSliderThumbShape(enabledThumbRadius: compact ? 5 : 7),
-                overlayShape: RoundSliderOverlayShape(overlayRadius: compact ? 10 : 14),
-              ),
-              child: Slider(
-                value: value.clamp(min, max),
-                min: min,
-                max: max,
-                divisions: divisions,
-                onChanged: onChanged,
-                onChangeEnd: (_) => onChangeEnd(),
-                activeColor: scheme.primary,
-                inactiveColor: scheme.onSurfaceVariant.withValues(alpha: 0.2),
-              ),
+            ProScrubTrack(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              defaultValue: (min < 0 && max > 0) ? 0.0 : min,
+              height: compact ? 24 : 28,
+              onChanged: onChanged,
+              onChangeEnd: (_) => onChangeEnd(),
             ),
           ],
         ),
@@ -321,6 +314,20 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                   notifier.setGradeWheel(targetZone, hue: 0.0, sat: 0.0);
                   notifier.commit(label: 'Reset $zoneName');
                 },
+              ),
+            ),
+            const SizedBox(height: 4),
+            Center(
+              child: Text(
+                zSat > 0.005
+                    ? 'H ${zHue.round()}° · S ${(zSat * 100).round()}%'
+                    : 'Neutral · Double-tap wheel to reset',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: zSat > 0.005 ? scheme.primary : scheme.onSurfaceVariant,
+                  fontWeight: zSat > 0.005 ? FontWeight.w600 : FontWeight.w400,
+                ),
               ),
             ),
             const SizedBox(height: 2),

@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/design_tokens.dart';
 
 /// A row of pill-style sub-tabs with Apply/Cancel overflow buttons when
 /// there are uncommitted changes. Extracted from LightroomShell.
@@ -38,22 +40,11 @@ class SubTabs<T> extends StatelessWidget {
             }
             onSelect(value);
           },
-          child: Container(
+          child: AnimatedContainer(
+            duration: AppMotion.responsive(context, Durations.short2),
+            curve: Easing.standard,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: selected
-                  ? scheme.primary.withValues(alpha: 0.2)
-                  : scheme.surfaceContainerHigh.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected
-                    ? scheme.primary
-                    : isModified
-                    ? scheme.primary.withValues(alpha: 0.5)
-                    : scheme.outlineVariant.withValues(alpha: 0.4),
-                width: selected ? 1.2 : 1.0,
-              ),
-            ),
+            decoration: ProSurface.pill(scheme, selected: selected),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

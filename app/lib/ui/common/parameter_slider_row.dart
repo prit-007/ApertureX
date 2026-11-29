@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
+import 'pro_controls.dart';
+
 /// Standardized, responsive slider row shared by editor tools (Retouch, Masks, Optics, etc.).
 /// Guarantees a fixed 75dp aligned label column, double-tap to reset to neutral/default,
 /// tabular numerical readout, and zero overflow at 320dp viewport / 1.3 text scale.
@@ -75,43 +77,19 @@ class ParameterSliderRow extends StatelessWidget {
               ),
             ),
 
-            // 2. Pro slider track
+            // 2. Pro bespoke darkroom scrub track
             Expanded(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 2,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                    ),
-                    child: Slider(
-                      key: sliderKey,
-                      value: value.clamp(min, max),
-                      min: min,
-                      max: max,
-                      onChangeStart: onChangeStart,
-                      onChangeEnd: onChangeEnd,
-                      onChanged: (val) {
-                        onChanged(val);
-                      },
-                    ),
-                  ),
-                  if (min < 0 && max > 0)
-                    Positioned(
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 2,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(1),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              child: ProScrubTrack(
+                key: sliderKey,
+                value: value.clamp(min, max),
+                min: min,
+                max: max,
+                defaultValue: defaultValue,
+                height: height,
+                onChangeStart: onChangeStart,
+                onChangeEnd: onChangeEnd,
+                onReset: onReset,
+                onChanged: onChanged,
               ),
             ),
 

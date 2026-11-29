@@ -9,6 +9,7 @@ import '../../edit/recipe_controller.dart';
 import '../../edit/settings_clipboard.dart';
 import '../../ui/common/mask_controls.dart';
 import '../../viewport/compare_hold.dart';
+import '../../viewport/exposure_assist.dart';
 import '../../viewport/split_compare.dart';
 
 /// What a keyboard shortcut does — mapped 1:1 onto existing Riverpod notifiers
@@ -31,7 +32,10 @@ enum EditorShortcutAction {
   color7Yellow,
   color8Green,
   color9Blue,
+  pick,
   flag,
+  toggleClipping,
+  toggleZoom100,
   help,
 }
 
@@ -40,6 +44,19 @@ class EditorShortcutIntent extends Intent {
 
   final EditorShortcutAction action;
 }
+
+/// Toggles 100% pixel-peeping zoom mode via the `Z` hardware shortcut.
+class Zoom100Notifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+  void set(bool value) => state = value;
+}
+
+final zoom100Provider = NotifierProvider<Zoom100Notifier, bool>(
+  Zoom100Notifier.new,
+);
 
 /// Desktop-class keyboard shortcuts for the editor (#74): Magic Keyboard /
 /// Galaxy Tab pros never need to touch the screen for undo, copy/paste,
@@ -76,9 +93,12 @@ class EditorShortcuts extends ConsumerWidget {
     );
   }
 
+  /// Exposed for verification and shortcut HUD inspection.
+  static const Map<ShortcutActivator, EditorShortcutIntent> bindings = _shortcuts;
+
   /// Exact-modifier activators (SingleActivator requires a full match), so
   /// Ctrl+Z and Ctrl+Shift+Z never collide.
-  static const Map<ShortcutActivator, Intent> _shortcuts = {
+  static const Map<ShortcutActivator, EditorShortcutIntent> _shortcuts = {
     SingleActivator(LogicalKeyboardKey.backslash): EditorShortcutIntent(
       EditorShortcutAction.toggleCompare,
     ),
@@ -150,8 +170,17 @@ class EditorShortcuts extends ConsumerWidget {
     SingleActivator(LogicalKeyboardKey.digit9): EditorShortcutIntent(
       EditorShortcutAction.color9Blue,
     ),
+    SingleActivator(LogicalKeyboardKey.keyP): EditorShortcutIntent(
+      EditorShortcutAction.pick,
+    ),
     SingleActivator(LogicalKeyboardKey.keyX): EditorShortcutIntent(
       EditorShortcutAction.flag,
+    ),
+    SingleActivator(LogicalKeyboardKey.keyJ): EditorShortcutIntent(
+      EditorShortcutAction.toggleClipping,
+    ),
+    SingleActivator(LogicalKeyboardKey.keyZ): EditorShortcutIntent(
+      EditorShortcutAction.toggleZoom100,
     ),
     SingleActivator(
       LogicalKeyboardKey.slash,
@@ -237,12 +266,26 @@ class EditorShortcuts extends ConsumerWidget {
         _setColorLabel(ref, ColorLabel.green);
       case EditorShortcutAction.color9Blue:
         _setColorLabel(ref, ColorLabel.blue);
+      case EditorShortcutAction.pick:
+        final id = entryId;
+        if (id != null) {
+          ref.read(libraryCatalogProvider.notifier).setFlag(id, true);
+        }
       case EditorShortcutAction.flag:
         final id = entryId;
         if (id != null) {
           final entry = ref.read(libraryCatalogProvider)[id];
           ref.read(libraryCatalogProvider.notifier).setFlag(id, !(entry?.flag ?? false));
         }
+      case EditorShortcutAction.toggleClipping:
+        final current = ref.read(exposureAssistProvider).mode;
+        ref.read(exposureAssistProvider.notifier).setMode(
+              current == ExposureAssistMode.zebras
+                  ? ExposureAssistMode.off
+                  : ExposureAssistMode.zebras,
+            );
+      case EditorShortcutAction.toggleZoom100:
+        ref.read(zoom100Provider.notifier).toggle();
       case EditorShortcutAction.help:
         showDialog<void>(
           context: context,
@@ -289,7 +332,10 @@ class _ShortcutsSheet extends StatelessWidget {
     'Cmd/Ctrl+V — Paste settings',
     '0-5 — Star rating (0 to clear)',
     '6-9 — Color label (Red, Yellow, Green, Blue)',
+    'P — Pick / Keep',
     'X — Flag for reject',
+    'J — Clipping zebras',
+    'Z — Toggle 100% zoom',
     '? — This sheet',
   ];
 

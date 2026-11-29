@@ -9,6 +9,7 @@ import '../engine/engine.dart';
 import '../platform/photo_saver.dart';
 import '../src/rust/api/export.dart';
 import '../ui/common/app_sheet.dart';
+import '../ui/common/pro_controls.dart';
 import '../core/theme/design_tokens.dart';
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
@@ -118,14 +119,14 @@ class _HdrExposureRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Insets.md),
-            Slider(
+            ProScrubTrack(
               value: ev.clamp(-2.0, 2.0),
               min: -2.0,
               max: 2.0,
-              divisions: 40,
-              label: '${ev.toStringAsFixed(1)} EV',
+              defaultValue: 0.0,
+              accentColor: scheme.primary,
               onChanged: onEvChanged,
-              activeColor: scheme.primary,
+              onReset: () => onEvChanged(0.0),
             ),
           ],
         ),
@@ -337,14 +338,13 @@ class _HdrMergeSheetState extends ConsumerState<HdrMergeSheet> {
                 ],
               ),
               const SizedBox(height: 4),
-              Slider(
+              ProScrubTrack(
                 value: _quality.toDouble(),
                 min: 60,
                 max: 100,
-                divisions: 20,
-                label: '$_quality%',
+                defaultValue: 92,
+                accentColor: scheme.primary,
                 onChanged: (v) => setState(() => _quality = v.round()),
-                activeColor: scheme.primary,
               ),
               const SizedBox(height: Insets.md),
               Row(
@@ -370,14 +370,13 @@ class _HdrMergeSheetState extends ConsumerState<HdrMergeSheet> {
                 ],
               ),
               const SizedBox(height: 4),
-              Slider(
+              ProScrubTrack(
                 value: _gainQuality.toDouble(),
                 min: 60,
                 max: 100,
-                divisions: 20,
-                label: '$_gainQuality%',
+                defaultValue: 85,
+                accentColor: scheme.primary,
                 onChanged: (v) => setState(() => _gainQuality = v.round()),
-                activeColor: scheme.primary,
               ),
               const SizedBox(height: Insets.md),
               Row(
@@ -403,14 +402,13 @@ class _HdrMergeSheetState extends ConsumerState<HdrMergeSheet> {
                 ],
               ),
               const SizedBox(height: 4),
-              Slider(
+              ProScrubTrack(
                 value: _headroomEv,
                 min: 0.5,
                 max: 4.0,
-                divisions: 14,
-                label: '${_headroomEv.toStringAsFixed(1)} EV',
-                onChanged: (v) => setState(() => _headroomEv = v),
-                activeColor: scheme.primary,
+                defaultValue: 2.0,
+                accentColor: scheme.primary,
+                onChanged: (v) => setState(() => _headroomEv = (v * 10).round() / 10.0),
               ),
             ],
           ),

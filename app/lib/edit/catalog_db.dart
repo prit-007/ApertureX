@@ -43,7 +43,48 @@ class CatalogDb extends _$CatalogDb {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+          await _createIndexes();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await _createIndexes();
+          }
+        },
+      );
+
+  Future<void> _createIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_catalog_entries_source_asset '
+      'ON catalog_entries(source_asset_id);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_catalog_entries_kind_created '
+      'ON catalog_entries(kind, created DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_catalog_entries_rating_flag '
+      'ON catalog_entries(rating DESC, flag DESC);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_edit_previews_hash '
+      'ON edit_previews(recipe_hash);',
+    );
+  }
+
+  /// Removes stale preview rows whose catalog entry no longer exists.
+  Future<int> pruneOrphanedPreviews() {
+    return customUpdate(
+      'DELETE FROM edit_previews '
+      'WHERE entry_id NOT IN (SELECT entry_id FROM catalog_entries);',
+      updates: {editPreviews},
+    );
+  }
 
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
@@ -56,6 +97,9 @@ class CatalogDb extends _$CatalogDb {
           rawDb.execute('PRAGMA synchronous = NORMAL;');
           rawDb.execute('PRAGMA foreign_keys = ON;');
           rawDb.execute('PRAGMA busy_timeout = 5000;');
+          rawDb.execute('PRAGMA temp_store = MEMORY;');
+          rawDb.execute('PRAGMA cache_size = -16000;');
+          rawDb.execute('PRAGMA mmap_size = 67108864;');
         },
       );
     });

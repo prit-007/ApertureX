@@ -69,7 +69,7 @@ const steps = [
 ]
 
 const trust = [
-  { label: '100% Offline', desc: 'Guarded by CI test against any networking code.', color: 'var(--cyan)' },
+  { label: 'Offline Core', desc: 'Core editing runs offline; network is used only when you request updates, presets, or AI models.', color: 'var(--cyan)' },
   { label: '0 Analytics', desc: 'Zero trackers, no analytics SDKs, no device identifiers.', color: 'var(--coral-soft)' },
   { label: 'GPL-3.0 FOSS', desc: 'Free and open source forever. Auditable code.', color: 'var(--amber)' },
   { label: 'F-Droid Clean', desc: 'Zero Google Play Services or closed vendor blobs.', color: 'var(--emerald)' },

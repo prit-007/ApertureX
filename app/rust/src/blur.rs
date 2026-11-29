@@ -565,10 +565,9 @@ fn apply_lens_blur_inner(
     }
 
     let diag = ((w * w + full_h * full_h) as f32).sqrt();
-    // Power curve: low amounts stay subtle, 100% gives a creamy DSLR blur.
-    // Scaled proportionally to image diagonal (~5% of diagonal at 100% amount),
-    // ensuring preview and high-res export produce identical optical bokeh circles.
-    let max_radius = (params.amount.powf(2.0) * diag * 0.05).max(1.0);
+    // Telephoto aperture curve (1.65 exponent): smooth, responsive progression from
+    // subtle f/4 separation to creamy f/1.4 telephoto background blur (~5.5% diagonal).
+    let max_radius = (params.amount.powf(1.65) * diag * 0.055).max(1.0);
     let mut out = vec![0u8; w * h * 4];
 
     // Precalculate depth buffer (either from provided map or optical perspective gradient)
@@ -808,9 +807,27 @@ fn apply_lens_blur_inner(
                     let mut b_acc = 0.0f32;
                     let mut weight_acc = 0.0f32;
 
+                    // Subtle optical mechanical vignetting (telephoto cat's-eye corner bokeh)
+                    let norm_x = (px as f32 / w as f32) - 0.5;
+                    let norm_y = ((y_offset + y) as f32 / full_h.max(1) as f32) - 0.5;
+                    let radial_dist = (norm_x * norm_x + norm_y * norm_y).sqrt();
+                    let opt_vig = (radial_dist * 0.65).clamp(0.0, 0.45);
+
                     for sample in &kernel {
-                        let nx = (px as f32 + sample.dx * kernel_r).round() as isize;
-                        let ny = (y as f32 + sample.dy * kernel_r).round() as isize;
+                        // Apply mild cat's-eye clipping at outer corners for real-glass feel
+                        if opt_vig > 0.08 && effective_coc > 0.15 {
+                            let dot = sample.dx * norm_x + sample.dy * norm_y;
+                            let shifted = (sample.dx - opt_vig * norm_x).powi(2)
+                                + (sample.dy - opt_vig * norm_y).powi(2);
+                            if shifted > 1.05 && dot.abs() > 0.05 {
+                                continue;
+                            }
+                        }
+
+                        let fx = px as f32 + sample.dx * kernel_r;
+                        let fy = y as f32 + sample.dy * kernel_r;
+                        let nx = fx.round() as isize;
+                        let ny = fy.round() as isize;
                         if nx < 0 || nx >= w as isize || ny < 0 || ny >= h as isize {
                             continue;
                         }
@@ -887,14 +904,13 @@ fn apply_lens_blur_inner(
                                 )
                             };
 
-                        // Specular highlight boost: amplify bright out-of-focus spots in linear light
+                        // Specular highlight boost: smooth knee above 72% of p99_luma for creamy telephoto bokeh discs
                         if params.bokeh_boost > 0.0 {
                             let luma = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
-                            if luma > p99_luma {
-                                let boost = 1.0
-                                    + params.bokeh_boost
-                                        * 2.0
-                                        * ((luma - p99_luma) / (1.0 - p99_luma).max(0.01));
+                            let knee = (p99_luma * 0.72).max(0.22);
+                            if luma > knee {
+                                let t = ((luma - knee) / (1.0 - knee).max(0.01)).clamp(0.0, 2.0);
+                                let boost = 1.0 + params.bokeh_boost * 2.2 * t;
                                 sr *= boost;
                                 sg *= boost;
                                 sb *= boost;

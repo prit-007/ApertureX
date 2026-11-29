@@ -5,6 +5,7 @@ import 'package:aperturex/edit/parameter.dart';
 import 'package:aperturex/edit/recipe.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/settings/app_settings.dart';
+import 'package:aperturex/ui/common/pro_controls.dart';
 import 'package:aperturex/ui/common/settings_sheet.dart';
 
 void main() {
@@ -115,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switched to true
-    final switchWidget = tester.widget<SwitchListTile>(switchFinder);
+    final switchWidget = tester.widget<ProToggleRow>(switchFinder);
     expect(switchWidget.value, isTrue);
   });
 

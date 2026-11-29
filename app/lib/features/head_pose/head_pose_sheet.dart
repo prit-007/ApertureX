@@ -7,6 +7,7 @@ import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../engine/engine.dart';
+import '../../ui/common/pro_controls.dart';
 
 /// Sheet for interactive facial orientation and expression adjustment.
 class HeadPoseSheet extends ConsumerStatefulWidget {
@@ -171,10 +172,12 @@ class _HeadPoseSheetState extends ConsumerState<HeadPoseSheet> {
             ),
           ),
           Expanded(
-            child: Slider(
+            child: ProScrubTrack(
               value: value,
               min: min,
               max: max,
+              defaultValue: (min < 0 && max > 0) ? 0.0 : min,
+              height: 28,
               onChanged: onChanged,
             ),
           ),

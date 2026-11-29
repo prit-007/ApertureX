@@ -7,6 +7,7 @@ import '../../edit/adjustment_layer.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../l10n/app_strings.dart';
+import '../../core/theme/design_tokens.dart';
 import '../common/mask_controls.dart'
     show aiMaskInferringProvider, aiMaskStatusMessageProvider, maskRefinerProvider;
 import 'mask_color_grading_section.dart';
@@ -51,78 +52,57 @@ class MaskInlineCard extends ConsumerWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  FilterChip(
+                  _MaskPillChip(
                     key: const Key('mask-inline-invert'),
-                    label: Text(AppStrings.of(context).maskInvert, style: const TextStyle(fontSize: 11)),
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    label: AppStrings.of(context).maskInvert,
                     selected: layer.inverted,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    onSelected: (val) {
-                      notifier.updateLayerAt(i, layer.copyWith(inverted: val));
-                    },
+                    onTap: () => notifier.updateLayerAt(i, layer.copyWith(inverted: !layer.inverted)),
                   ),
                   if (layer.maskKind == MaskKind.brush) ...[
-                    ChoiceChip(
+                    _MaskPillChip(
                       key: const Key('mask-inline-brush-paint'),
-                      label: Text(AppStrings.of(context).maskPaint, style: const TextStyle(fontSize: 11)),
+                      label: AppStrings.of(context).maskPaint,
                       selected: !ref.watch(nodeEditorProvider.select((s) => s.eraserMode)) &&
                           !ref.watch(nodeEditorProvider.select((s) => s.refineBrushMode)),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      showCheckmark: false,
-                      onSelected: (val) {
-                        if (val) {
-                          ref.read(nodeEditorProvider.notifier).setEraserMode(false);
-                          ref.read(nodeEditorProvider.notifier).setRefineBrushMode(false);
-                        }
+                      onTap: () {
+                        ref.read(nodeEditorProvider.notifier).setEraserMode(false);
+                        ref.read(nodeEditorProvider.notifier).setRefineBrushMode(false);
                       },
                     ),
-                    ChoiceChip(
+                    _MaskPillChip(
                       key: const Key('mask-inline-brush-erase'),
-                      label: Text(AppStrings.of(context).maskErase, style: const TextStyle(fontSize: 11)),
+                      label: AppStrings.of(context).maskErase,
                       selected: ref.watch(nodeEditorProvider.select((s) => s.eraserMode)),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      showCheckmark: false,
-                      onSelected: (val) {
-                        if (val) ref.read(nodeEditorProvider.notifier).setEraserMode(true);
-                      },
+                      onTap: () => ref.read(nodeEditorProvider.notifier).setEraserMode(true),
                     ),
-                    FilterChip(
+                    _MaskPillChip(
                       key: const Key('mask-inline-auto-mask'),
-                      label: Text(AppStrings.of(context).maskAutoMask, style: const TextStyle(fontSize: 11)),
+                      label: AppStrings.of(context).maskAutoMask,
                       selected: layer.maskKind == MaskKind.autoBrush,
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      onSelected: (val) {
+                      onTap: () {
+                        final isAuto = layer.maskKind == MaskKind.autoBrush;
                         notifier.updateLayerAt(
                           i,
-                          layer.copyWith(maskKind: val ? MaskKind.autoBrush : MaskKind.brush),
+                          layer.copyWith(maskKind: isAuto ? MaskKind.brush : MaskKind.autoBrush),
                         );
                       },
                     ),
                   ] else ...[
-                    ActionChip(
+                    _MaskPillChip(
                       key: const Key('mask-subtract'),
-                      avatar: const Icon(Icons.remove_circle_outline, size: 14),
-                      label: Text(AppStrings.of(context).maskSubtract, style: const TextStyle(fontSize: 11)),
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      onPressed: () {
-                        notifier.updateLayerAt(i, layer.copyWith(inverted: true));
-                      },
+                      icon: Icons.remove_circle_outline,
+                      label: AppStrings.of(context).maskSubtract,
+                      selected: layer.inverted,
+                      onTap: () => notifier.updateLayerAt(i, layer.copyWith(inverted: true)),
                     ),
                   ],
-                  ChoiceChip(
+                  _MaskPillChip(
                     key: const Key('mask-inline-refine-brush'),
-                    label: Text(AppStrings.of(context).maskRefineBrush, style: const TextStyle(fontSize: 11)),
+                    label: AppStrings.of(context).maskRefineBrush,
                     selected: ref.watch(nodeEditorProvider.select((s) => s.refineBrushMode)),
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    showCheckmark: false,
-                    onSelected: (val) {
-                      if (val) {
+                    onTap: () {
+                      final cur = ref.read(nodeEditorProvider).refineBrushMode;
+                      if (!cur) {
                         ref.read(nodeEditorProvider.notifier).setRefineBrushMode(true);
                         ref.read(nodeEditorProvider.notifier).enable();
                       } else {
@@ -294,21 +274,11 @@ class MaskInlineCard extends ConsumerWidget {
                   child: Row(
                     children: [
                       for (var z = 0; z <= 10; z++) ...[
-                        ChoiceChip(
+                        _MaskPillChip(
                           key: Key('mask-zone-chip-$z'),
-                          label: Text(
-                            zoneRoman(z),
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
+                          label: zoneRoman(z),
                           selected: layer.lumaZone == z,
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          showCheckmark: false,
-                          onSelected: (selected) {
-                            if (selected) {
-                              notifier.updateLayerAt(i, layer.withZone(z));
-                            }
-                          },
+                          onTap: () => notifier.updateLayerAt(i, layer.withZone(z)),
                         ),
                         if (z < 10) const SizedBox(width: 4),
                       ],
@@ -600,6 +570,59 @@ class MaskInlineCard extends ConsumerWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MaskPillChip extends StatelessWidget {
+  const _MaskPillChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: ProSurface.pill(scheme, selected: selected),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 12,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );

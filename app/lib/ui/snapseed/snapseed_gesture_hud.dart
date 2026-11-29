@@ -200,7 +200,7 @@ class SnapseedScrubHud extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                 child: Container(
                   key: const Key('snapseed-scrub-hud'),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -323,7 +323,7 @@ class SnapseedParameterCarousel extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
             child: Container(
               key: const Key('snapseed-parameter-carousel'),
               width: 250,
