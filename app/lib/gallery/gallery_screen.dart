@@ -143,20 +143,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     if (!mounted) return;
     final navigator = Navigator.of(context);
     final res = await navigator.push<dynamic>(
-      PageRouteBuilder<dynamic>(
-        transitionDuration: const Duration(milliseconds: 400),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) => EditorScreen(asset: asset),
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.fastOutSlowIn,
-            ),
-            child: child,
-          );
-        },
-      ),
+      _buildEditorRoute(EditorScreen(asset: asset)),
     );
     // Fade chrome back in when returning from the editor.
     if (mounted) await _navFade.forward();
@@ -170,20 +157,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
   Future<void> _openEntry(GalleryAsset asset, String entryId) async {
     axLog(LogDomain.editor, 'Opened $entryId');
     final res = await Navigator.of(context).push<dynamic>(
-      PageRouteBuilder<dynamic>(
-        transitionDuration: const Duration(milliseconds: 400),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) => EditorScreen(asset: asset, entryId: entryId),
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.fastOutSlowIn,
-            ),
-            child: child,
-          );
-        },
-      ),
+      _buildEditorRoute(EditorScreen(asset: asset, entryId: entryId)),
     );
     if (res == 'show_edits' && mounted) {
       setState(() => _scope = GalleryScope.edits);
@@ -197,21 +171,29 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     axLog(LogDomain.editor, 'Opened saved edit ${preview.entryId}');
     if (!mounted) return;
     await Navigator.of(context).push<dynamic>(
-      PageRouteBuilder<dynamic>(
-        transitionDuration: const Duration(milliseconds: 400),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) =>
-            EditorScreen(imageBytes: bytes, entryId: preview.entryId),
-        transitionsBuilder: (_, animation, _, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.fastOutSlowIn,
-            ),
+      _buildEditorRoute(EditorScreen(imageBytes: bytes, entryId: preview.entryId)),
+    );
+  }
+
+  PageRouteBuilder<dynamic> _buildEditorRoute(Widget page) {
+    return PageRouteBuilder<dynamic>(
+      transitionDuration: const Duration(milliseconds: 380),
+      reverseTransitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Easing.emphasizedDecelerate,
+          reverseCurve: Easing.emphasizedAccelerate,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.965, end: 1.0).animate(curved),
             child: child,
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 

@@ -13,6 +13,7 @@ import '../../edit/recipe_controller.dart';
 import '../../settings/app_settings.dart';
 import '../../viewport/canvas_transform.dart';
 import '../../viewport/mask_peek.dart';
+import '../mask/rubylith_overlay.dart';
 import 'mask_controls.dart' show maskRefinerProvider;
 
 /// How an active pointer is interacting with a node.
@@ -218,18 +219,26 @@ class NodeOverlayState extends ConsumerState<NodeOverlay> {
             opacity: opacity,
             child: child,
           ),
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _NodesPainter(
-              layers: layers,
-              selectedIndex: selected,
-              transform: transform,
-              primary: scheme.primary,
-              liveBrushPoints: _liveBrushPoints,
-              pointerPos: _pointerPos,
-              isEraser: eraserMode,
-              isRefine: ref.watch(nodeEditorProvider.select((s) => s.refineBrushMode)),
-            ),
+          child: Builder(
+            builder: (context) {
+              final rubylith = ref.watch(rubylithOverlayProvider);
+              return CustomPaint(
+                size: Size.infinite,
+                painter: _NodesPainter(
+                  layers: layers,
+                  selectedIndex: selected,
+                  transform: transform,
+                  primary: scheme.primary,
+                  liveBrushPoints: _liveBrushPoints,
+                  pointerPos: _pointerPos,
+                  isEraser: eraserMode,
+                  isRefine: ref.watch(nodeEditorProvider.select((s) => s.refineBrushMode)),
+                  rubyColor: rubylith.color.color,
+                  rubyOpacity: rubylith.opacity,
+                  showRubylith: rubylith.showOverlay,
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -693,6 +702,9 @@ class _NodesPainter extends CustomPainter {
     this.pointerPos,
     this.isEraser = false,
     this.isRefine = false,
+    this.rubyColor = const Color(0xFFE53935),
+    this.rubyOpacity = 0.5,
+    this.showRubylith = true,
   });
 
   final List<AdjustmentLayer> layers;
@@ -703,12 +715,14 @@ class _NodesPainter extends CustomPainter {
   final Offset? pointerPos;
   final bool isEraser;
   final bool isRefine;
+  final Color rubyColor;
+  final double rubyOpacity;
+  final bool showRubylith;
 
   @override
   void paint(Canvas canvas, Size size) {
     final t = transform;
     if (t == null) return;
-    const rubyColor = Color(0xFFE53935);
 
     // Draw brush / eraser / refine cursor ring at pointerPos
     if (selectedIndex != null &&
@@ -778,18 +792,25 @@ class _NodesPainter extends CustomPainter {
           final c = t.toScreen(Offset(p[0], p[1]));
           final rect = Rect.fromCenter(center: c, width: rxScreen * 2, height: ryScreen * 2);
 
-          if (selected) {
-            canvas.drawOval(
-              rect,
-              Paint()..color = rubyColor.withValues(alpha: 0.18),
-            );
+          if (selected && showRubylith) {
+            final washAlpha = (rubyOpacity * 0.55).clamp(0.05, 0.45);
+            final radialShader = RadialGradient(
+              colors: l.inverted
+                  ? [Colors.transparent, rubyColor.withValues(alpha: washAlpha)]
+                  : [rubyColor.withValues(alpha: washAlpha), Colors.transparent],
+              stops: [
+                (1.0 - p[4].clamp(0.05, 0.95)).clamp(0.0, 0.9),
+                1.0,
+              ],
+            ).createShader(rect);
+            canvas.drawOval(rect, Paint()..shader = radialShader);
           }
           canvas.drawOval(
             rect,
             Paint()
               ..color = Colors.black.withValues(alpha: 0.55)
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 3.5,
+              ..strokeWidth = 3.0,
           );
           canvas.drawOval(
             rect,
@@ -799,6 +820,21 @@ class _NodesPainter extends CustomPainter {
               ..strokeWidth = 1.5,
           );
           if (selected) {
+            // Lightroom-style inner feather boundary ring
+            final innerFactor = (1.0 - p[4].clamp(0.05, 0.92)).clamp(0.08, 0.95);
+            final innerRect = Rect.fromCenter(
+              center: c,
+              width: rxScreen * 2 * innerFactor,
+              height: ryScreen * 2 * innerFactor,
+            );
+            canvas.drawOval(
+              innerRect,
+              Paint()
+                ..color = Colors.white.withValues(alpha: 0.55)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.0,
+            );
+            // Center pin + 4 quadrant handles
             canvas.drawCircle(c, 7, Paint()..color = primary);
             canvas.drawCircle(
               c,
@@ -808,16 +844,22 @@ class _NodesPainter extends CustomPainter {
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 1.5,
             );
-            final handle = Offset(c.dx + rxScreen, c.dy);
-            canvas.drawCircle(handle, 6, Paint()..color = primary);
-            canvas.drawCircle(
-              handle,
-              6,
-              Paint()
-                ..color = Colors.white
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.5,
-            );
+            for (final h in [
+              Offset(c.dx + rxScreen, c.dy),
+              Offset(c.dx - rxScreen, c.dy),
+              Offset(c.dx, c.dy - ryScreen),
+              Offset(c.dx, c.dy + ryScreen),
+            ]) {
+              canvas.drawCircle(h, 5.5, Paint()..color = primary);
+              canvas.drawCircle(
+                h,
+                5.5,
+                Paint()
+                  ..color = Colors.white
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 1.5,
+              );
+            }
           } else {
             canvas.drawCircle(c, 3.5, Paint()..color = Colors.white);
             canvas.drawCircle(
@@ -837,6 +879,25 @@ class _NodesPainter extends CustomPainter {
           final e = t.toScreen(Offset(p[2], p[3]));
           final mid = Offset((s.dx + e.dx) / 2, (s.dy + e.dy) / 2);
 
+          // Lightroom-style 3-line gradient guide & smooth rubylith wash
+          final angle = math.atan2(e.dy - s.dy, e.dx - s.dx);
+          final perpAngle = angle + math.pi / 2;
+          final guideLen = math.max(size.width, size.height);
+          if (selected && showRubylith) {
+            final washAlpha = (rubyOpacity * 0.55).clamp(0.05, 0.45);
+            final linearShader = LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                rubyColor.withValues(alpha: washAlpha),
+                Colors.transparent,
+              ],
+            ).createShader(Rect.fromPoints(s, e));
+            canvas.drawRect(
+              Offset.zero & size,
+              Paint()..shader = linearShader,
+            );
+          }
           // Vector line
           canvas.drawLine(
             s,
@@ -846,25 +907,27 @@ class _NodesPainter extends CustomPainter {
               ..strokeWidth = 2.0,
           );
 
-          // Midpoint crossbar
-          final angle = math.atan2(e.dy - s.dy, e.dx - s.dx);
-          final perpAngle = angle + math.pi / 2;
-          const barLen = 40.0;
-          final p1 = Offset(
-            mid.dx + math.cos(perpAngle) * barLen,
-            mid.dy + math.sin(perpAngle) * barLen,
-          );
-          final p2 = Offset(
-            mid.dx - math.cos(perpAngle) * barLen,
-            mid.dy - math.sin(perpAngle) * barLen,
-          );
-          canvas.drawLine(
-            p1,
-            p2,
-            Paint()
-              ..color = Colors.white.withValues(alpha: 0.8)
-              ..strokeWidth = 1.5,
-          );
+          // Start, Midpoint, and End perpendicular Lightroom guide lines
+          for (final anchor in [(s, 0.45), (mid, 0.80), (e, 0.45)]) {
+            final pt = anchor.$1;
+            final alpha = anchor.$2;
+            final len = pt == mid ? 48.0 : math.min(guideLen, 140.0);
+            final p1 = Offset(
+              pt.dx + math.cos(perpAngle) * len,
+              pt.dy + math.sin(perpAngle) * len,
+            );
+            final p2 = Offset(
+              pt.dx - math.cos(perpAngle) * len,
+              pt.dy - math.sin(perpAngle) * len,
+            );
+            canvas.drawLine(
+              p1,
+              p2,
+              Paint()
+                ..color = Colors.white.withValues(alpha: alpha)
+                ..strokeWidth = pt == mid ? 1.5 : 1.0,
+            );
+          }
 
           // Start & End handle pins
           canvas.drawCircle(s, selected ? 7 : 5, Paint()..color = primary);
@@ -999,10 +1062,22 @@ class _NodesPainter extends CustomPainter {
         case MaskKind.sky:
           if (l.maskParams.isNotEmpty) {
             final horizon = t.toScreen(Offset(0.5, l.maskParams[0])).dy;
-            canvas.drawRect(
-              Rect.fromLTRB(0, 0, size.width, horizon),
-              Paint()..color = rubyColor.withValues(alpha: selected ? 0.25 : 0.15),
-            );
+            if (showRubylith) {
+              final skyRect = Rect.fromLTRB(0, 0, size.width, horizon);
+              final washAlpha = (rubyOpacity * (selected ? 0.60 : 0.35)).clamp(0.05, 0.48);
+              canvas.drawRect(
+                skyRect,
+                Paint()
+                  ..shader = LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      rubyColor.withValues(alpha: washAlpha),
+                      rubyColor.withValues(alpha: washAlpha * 0.15),
+                    ],
+                  ).createShader(skyRect),
+              );
+            }
             canvas.drawLine(
               Offset(0, horizon),
               Offset(size.width, horizon),
@@ -1146,5 +1221,8 @@ class _NodesPainter extends CustomPainter {
       old.liveBrushPoints != liveBrushPoints ||
       old.pointerPos != pointerPos ||
       old.isEraser != isEraser ||
-      old.isRefine != isRefine;
+      old.isRefine != isRefine ||
+      old.rubyColor != rubyColor ||
+      old.rubyOpacity != rubyOpacity ||
+      old.showRubylith != showRubylith;
 }
