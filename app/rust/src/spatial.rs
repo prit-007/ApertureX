@@ -1314,6 +1314,161 @@ pub fn shader_lab_effect(
             }
             out
         }
+        5 | 6 => {
+            // 5: Black Pro-Mist soft highlight bloom
+            // 6: CineStill 800T warm red/orange halation halo
+            let strength = if p1 > 0.0 { p1.clamp(0.05, 1.5) } else { 0.65 };
+            let radius = ((p2.clamp(0.0, 1.0) * 6.0 + 4.0).round() as isize).max(3);
+            let thresh = 190.0 - p3.clamp(0.0, 1.0) * 60.0;
+            let mut glow = vec![0.0f32; w * h * 3];
+            for y in 0..h {
+                for x in 0..w {
+                    let i = (y * w + x) * 4;
+                    let r = rgba[i] as f32;
+                    let g = rgba[i + 1] as f32;
+                    let b = rgba[i + 2] as f32;
+                    let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    if l > thresh {
+                        let e = ((l - thresh) / (255.0 - thresh).max(1.0)).clamp(0.0, 1.0);
+                        let p = (y * w + x) * 3;
+                        glow[p] = r * e;
+                        glow[p + 1] = g * e;
+                        glow[p + 2] = b * e;
+                    }
+                }
+            }
+            let mut out = rgba.to_vec();
+            for y in 0..h {
+                for x in 0..w {
+                    let mut sr = 0.0f32;
+                    let mut sg = 0.0f32;
+                    let mut sb = 0.0f32;
+                    let mut wt = 0.0f32;
+                    let y0 = (y as isize - radius).max(0) as usize;
+                    let y1 = (y as isize + radius).min(h as isize - 1) as usize;
+                    let x0 = (x as isize - radius).max(0) as usize;
+                    let x1 = (x as isize + radius).min(w as isize - 1) as usize;
+                    for yy in y0..=y1 {
+                        for xx in x0..=x1 {
+                            let d2 = ((yy as isize - y as isize).pow(2)
+                                + (xx as isize - x as isize).pow(2))
+                                as f32;
+                            let wgt = (-d2 / (2.0 * (radius as f32 * 0.55).powi(2))).exp();
+                            let p = (yy * w + xx) * 3;
+                            sr += glow[p] * wgt;
+                            sg += glow[p + 1] * wgt;
+                            sb += glow[p + 2] * wgt;
+                            wt += wgt;
+                        }
+                    }
+                    if wt > 0.0 {
+                        let inv = strength / wt;
+                        let i = (y * w + x) * 4;
+                        if preset == 5 {
+                            out[i] = (out[i] as f32 + sr * inv * 1.1).clamp(0.0, 255.0) as u8;
+                            out[i + 1] =
+                                (out[i + 1] as f32 + sg * inv * 1.1).clamp(0.0, 255.0) as u8;
+                            out[i + 2] =
+                                (out[i + 2] as f32 + sb * inv * 1.1).clamp(0.0, 255.0) as u8;
+                        } else {
+                            // 800T warm crimson-orange halation
+                            out[i] = (out[i] as f32 + sr * inv * 1.8).clamp(0.0, 255.0) as u8;
+                            out[i + 1] =
+                                (out[i + 1] as f32 + sg * inv * 0.55).clamp(0.0, 255.0) as u8;
+                            out[i + 2] =
+                                (out[i + 2] as f32 + sb * inv * 0.12).clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                }
+            }
+            out
+        }
+        7 => {
+            // Anamorphic Streak Flare: horizontal cyan-blue optical streak from bright highlights
+            let strength = if p1 > 0.0 { p1.clamp(0.05, 1.5) } else { 0.7 };
+            let span = ((p2.clamp(0.0, 1.0) * 14.0 + 10.0).round() as isize).max(6);
+            let mut out = rgba.to_vec();
+            for y in 0..h {
+                for x in 0..w {
+                    let mut streak = 0.0f32;
+                    let x0 = (x as isize - span).max(0) as usize;
+                    let x1 = (x as isize + span).min(w as isize - 1) as usize;
+                    for xx in x0..=x1 {
+                        let idx = (y * w + xx) * 4;
+                        let l = 0.2126 * rgba[idx] as f32
+                            + 0.7152 * rgba[idx + 1] as f32
+                            + 0.0722 * rgba[idx + 2] as f32;
+                        if l > 210.0 {
+                            let dist = (xx as isize - x as isize).abs() as f32;
+                            let falloff = (1.0 - dist / (span as f32 + 1.0)).powi(2);
+                            streak += (l - 210.0) * falloff;
+                        }
+                    }
+                    if streak > 0.0 {
+                        let i = (y * w + x) * 4;
+                        let boost = streak * strength * 0.65;
+                        out[i] = (out[i] as f32 + boost * 0.35).clamp(0.0, 255.0) as u8;
+                        out[i + 1] = (out[i + 1] as f32 + boost * 0.75).clamp(0.0, 255.0) as u8;
+                        out[i + 2] = (out[i + 2] as f32 + boost * 1.25).clamp(0.0, 255.0) as u8;
+                    }
+                }
+            }
+            out
+        }
+        8 => {
+            // Orton Landscape Glow: dreamy soft-focus screen blend of blurred + contrast-boosted image
+            let strength = if p1 > 0.0 { p1.clamp(0.05, 1.0) } else { 0.55 };
+            let radius = ((p2.clamp(0.0, 1.0) * 4.0 + 2.0).round() as isize).max(2);
+            let mut out = rgba.to_vec();
+            for y in 0..h {
+                for x in 0..w {
+                    let mut sr = 0.0f32;
+                    let mut sg = 0.0f32;
+                    let mut sb = 0.0f32;
+                    let mut wt = 0.0f32;
+                    let y0 = (y as isize - radius).max(0) as usize;
+                    let y1 = (y as isize + radius).min(h as isize - 1) as usize;
+                    let x0 = (x as isize - radius).max(0) as usize;
+                    let x1 = (x as isize + radius).min(w as isize - 1) as usize;
+                    for yy in y0..=y1 {
+                        for xx in x0..=x1 {
+                            let d2 = ((yy as isize - y as isize).pow(2)
+                                + (xx as isize - x as isize).pow(2))
+                                as f32;
+                            let wgt = (-d2 / (2.0 * (radius as f32 * 0.6).powi(2))).exp();
+                            let p = (yy * w + xx) * 4;
+                            // Contrast-boosted glow layer
+                            let r = (rgba[p] as f32 / 255.0).powf(0.85) * 255.0;
+                            let g = (rgba[p + 1] as f32 / 255.0).powf(0.85) * 255.0;
+                            let b = (rgba[p + 2] as f32 / 255.0).powf(0.85) * 255.0;
+                            sr += r * wgt;
+                            sg += g * wgt;
+                            sb += b * wgt;
+                            wt += wgt;
+                        }
+                    }
+                    if wt > 0.0 {
+                        let i = (y * w + x) * 4;
+                        let gr = (sr / wt).clamp(0.0, 255.0) / 255.0;
+                        let gg = (sg / wt).clamp(0.0, 255.0) / 255.0;
+                        let gb = (sb / wt).clamp(0.0, 255.0) / 255.0;
+                        let br = rgba[i] as f32 / 255.0;
+                        let bg = rgba[i + 1] as f32 / 255.0;
+                        let bb = rgba[i + 2] as f32 / 255.0;
+                        let scr_r = 1.0 - (1.0 - br) * (1.0 - gr);
+                        let scr_g = 1.0 - (1.0 - bg) * (1.0 - gg);
+                        let scr_b = 1.0 - (1.0 - bb) * (1.0 - gb);
+                        out[i] = ((br * (1.0 - strength) + scr_r * strength) * 255.0)
+                            .clamp(0.0, 255.0) as u8;
+                        out[i + 1] = ((bg * (1.0 - strength) + scr_g * strength) * 255.0)
+                            .clamp(0.0, 255.0) as u8;
+                        out[i + 2] = ((bb * (1.0 - strength) + scr_b * strength) * 255.0)
+                            .clamp(0.0, 255.0) as u8;
+                    }
+                }
+            }
+            out
+        }
         _ => rgba.to_vec(),
     }
 }
@@ -2953,6 +3108,82 @@ mod tests {
     }
 
     #[test]
+    fn shader_lab_preset_promist_blooms_highlights() {
+        let (w, h) = (32, 32);
+        let mut img = vec![20u8; w * h * 4];
+        for i in (0..img.len()).step_by(4) {
+            img[i + 3] = 255;
+        }
+        // Bright specular dot at center
+        let c = (16 * w + 16) * 4;
+        img[c] = 255;
+        img[c + 1] = 255;
+        img[c + 2] = 255;
+
+        let p = SpatialParams {
+            shader_lab_preset: 5, // Black Pro-Mist
+            shader_param1: 0.8,
+            ..Default::default()
+        };
+        let out = apply_spatial(&img, w, h, p);
+        let neighbor = (16 * w + 18) * 4;
+        assert!(
+            out[neighbor] > img[neighbor],
+            "Pro-Mist must bloom highlight halo onto neighbors"
+        );
+    }
+
+    #[test]
+    fn shader_lab_preset_halation_adds_red_halo() {
+        let (w, h) = (32, 32);
+        let mut img = vec![20u8; w * h * 4];
+        for i in (0..img.len()).step_by(4) {
+            img[i + 3] = 255;
+        }
+        let c = (16 * w + 16) * 4;
+        img[c] = 255;
+        img[c + 1] = 255;
+        img[c + 2] = 255;
+
+        let p = SpatialParams {
+            shader_lab_preset: 6, // 800T Halation
+            shader_param1: 0.9,
+            ..Default::default()
+        };
+        let out = apply_spatial(&img, w, h, p);
+        let neighbor = (16 * w + 18) * 4;
+        assert!(
+            out[neighbor] > out[neighbor + 2],
+            "Halation halo must be warm red (R > B)"
+        );
+    }
+
+    #[test]
+    fn shader_lab_preset_anamorphic_adds_horizontal_streak() {
+        let (w, h) = (32, 32);
+        let mut img = vec![15u8; w * h * 4];
+        for i in (0..img.len()).step_by(4) {
+            img[i + 3] = 255;
+        }
+        let c = (16 * w + 16) * 4;
+        img[c] = 255;
+        img[c + 1] = 255;
+        img[c + 2] = 255;
+
+        let p = SpatialParams {
+            shader_lab_preset: 7, // Anamorphic Streak
+            shader_param1: 0.9,
+            ..Default::default()
+        };
+        let out = apply_spatial(&img, w, h, p);
+        let horiz = (16 * w + 24) * 4;
+        assert!(
+            out[horiz + 2] > img[horiz + 2],
+            "Anamorphic streak must extend horizontally"
+        );
+    }
+
+    #[test]
     fn output_sharpen_enhances_contrast_across_media_profiles() {
         let (w, h) = (32, 32);
         let mut img = vec![128u8; w * h * 4];
@@ -3061,6 +3292,19 @@ mod tests {
         assert_eq!(
             right_diff, 0,
             "out-of-focus right half must be protected by focus mask"
+        );
+    }
+
+    #[test]
+    fn shader_lab_preset_orton_glows_highlights() {
+        let mut src = vec![90u8; 16 * 16 * 4];
+        for i in 0..16 * 16 {
+            src[i * 4 + 3] = 255;
+        }
+        let out = shader_lab_effect(&src, 16, 16, 8, 0.6, 0.5, 0.0);
+        assert!(
+            out[0] > src[0],
+            "Orton glow should lift midtone luminance via screen blend"
         );
     }
 }

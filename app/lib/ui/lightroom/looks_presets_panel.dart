@@ -1,15 +1,19 @@
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:universal_io/io.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
+import '../../edit/color_match.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/tool_definition.dart';
+import '../../engine/engine.dart';
 import '../../features/presets/community_preset_model.dart';
 import '../../features/presets/community_presets_provider.dart';
 import '../../features/presets/preset_catalog.dart';
@@ -216,6 +220,13 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 },
               ),
               IconButton(
+                key: const Key('preset-steal-look-btn'),
+                icon: const Icon(Icons.colorize_outlined, size: 18),
+                tooltip: 'Steal Look from Photo',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _stealLookFromPhoto(context, ref),
+              ),
+              IconButton(
                 key: const Key('preset-scan-qr-btn'),
                 icon: const Icon(Icons.qr_code_scanner, size: 18),
                 tooltip: 'Scan QR Look',
@@ -384,6 +395,39 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 ),
         ),
       ],
+    );
+  }
+
+  Future<void> _stealLookFromPhoto(BuildContext context, WidgetRef ref) async {
+    final targetBytes = ref.read(activeImageBytesProvider);
+    if (targetBytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Open a photo first to match a reference look.')),
+      );
+      return;
+    }
+    final picked = await FilePicker.pickFile(type: FileType.image);
+    if (picked?.path == null) return;
+    final refBytes = await File(picked!.path!).readAsBytes();
+
+    final tgt = await AxEngine.decodeAnalysisProxy(targetBytes);
+    final refImg = await AxEngine.decodeAnalysisProxy(refBytes);
+    final match = await AxEngine.matchReferenceLook(
+      targetRgba: tgt.rgba,
+      targetW: tgt.width,
+      targetH: tgt.height,
+      referenceRgba: refImg.rgba,
+      refW: refImg.width,
+      refH: refImg.height,
+    );
+    if (!context.mounted) return;
+    final controller = ref.read(recipeControllerProvider.notifier);
+    final current = ref.read(recipeControllerProvider).recipe;
+    final matched = applyColorMatchMap(current, match);
+    controller.loadRecipe(matched, label: 'Color Match');
+    HapticFeedback.mediumImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Matched tonal & color look from reference photo')),
     );
   }
 }

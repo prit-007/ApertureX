@@ -735,6 +735,26 @@ pub fn apply_camera_calibration(
     rgba
 }
 
+/// Transfers the tonal and 3-way color grading look of `reference_rgba`
+/// onto `target_rgba`, returning editable recipe adjustments.
+pub fn match_reference_look(
+    target_rgba: Vec<u8>,
+    target_w: u32,
+    target_h: u32,
+    reference_rgba: Vec<u8>,
+    ref_w: u32,
+    ref_h: u32,
+) -> Result<HashMap<String, f32>, String> {
+    color::match_reference_look(
+        &target_rgba,
+        target_w as usize,
+        target_h as usize,
+        &reference_rgba,
+        ref_w as usize,
+        ref_h as usize,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -927,5 +947,37 @@ mod tests {
         assert_eq!((dst.width, dst.height), (2, 2));
         assert_eq!(dst.data.len(), 2 * 2 * 4);
         assert!((dst.data[0] - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn match_reference_look_identical_images_is_near_neutral() {
+        let img = [128u8, 128, 128, 255].repeat(16);
+        let res = match_reference_look(img.clone(), 4, 4, img, 4, 4).expect("match");
+        assert!(res["exposure"].abs() < 0.05);
+        assert!(res["contrast"].abs() < 0.05);
+        assert!(res["temperature"].abs() < 0.05);
+    }
+
+    #[test]
+    fn match_reference_look_warm_bright_reference_lifts_exposure_and_temp() {
+        let target = [60u8, 70, 95, 255].repeat(16);
+        let reference = [210u8, 180, 130, 255].repeat(16);
+        let res = match_reference_look(target, 4, 4, reference, 4, 4).expect("match");
+        assert!(
+            res["exposure"] > 0.2,
+            "expected positive exposure lift, got {}",
+            res["exposure"]
+        );
+        assert!(
+            res["temperature"] > 0.1,
+            "expected warm temp shift, got {}",
+            res["temperature"]
+        );
+    }
+
+    #[test]
+    fn match_reference_look_rejects_mismatched_buffers() {
+        let err = match_reference_look(vec![0; 12], 4, 4, vec![0; 64], 4, 4);
+        assert!(err.is_err());
     }
 }

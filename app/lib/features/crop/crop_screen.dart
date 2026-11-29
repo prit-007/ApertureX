@@ -19,8 +19,13 @@ import '../../core/log/log_providers.dart';
 enum CropGuideOverlay {
   thirds('Thirds'),
   golden('Golden φ'),
+  goldenTriangle('Golden Triangle'),
+  fibonacci('Fibonacci'),
   diagonal('Diagonal'),
-  grid('Fine Grid');
+  grid('Fine Grid'),
+  igPortrait('IG 4:5'),
+  reels('9:16 Reels'),
+  printSafe('Print 3:2');
 
   const CropGuideOverlay(this.label);
   final String label;
@@ -542,6 +547,36 @@ class _CropPainter extends CustomPainter {
             ..drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid)
             ..drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
         }
+      case CropGuideOverlay.goldenTriangle:
+        final w = rect.width;
+        final h = rect.height;
+        final denom = w * w + h * h;
+        if (denom > 0) {
+          final p1 = rect.bottomLeft;
+          final p2 = rect.topRight;
+          final t1 = (h * h) / denom;
+          final t2 = (w * w) / denom;
+          final foot1 = Offset(p1.dx + w * t1, p1.dy - h * t1);
+          final foot2 = Offset(p1.dx + w * t2, p1.dy - h * t2);
+          canvas
+            ..drawLine(p1, p2, grid)
+            ..drawLine(rect.topLeft, foot1, grid)
+            ..drawLine(rect.bottomRight, foot2, grid);
+        }
+      case CropGuideOverlay.fibonacci:
+        // Golden spiral approximation across nested golden rectangles.
+        const phi = 0.618034;
+        final w = rect.width;
+        final h = rect.height;
+        final r1 = w * phi;
+        final r2 = h * phi;
+        final path = Path()
+          ..moveTo(rect.left, rect.bottom)
+          ..quadraticBezierTo(rect.left, rect.top, rect.left + r1, rect.top)
+          ..quadraticBezierTo(rect.right, rect.top, rect.right, rect.top + r2)
+          ..quadraticBezierTo(
+              rect.right, rect.bottom, rect.left + r1 * phi, rect.bottom);
+        canvas.drawPath(path, grid);
       case CropGuideOverlay.diagonal:
         canvas
           ..drawLine(rect.topLeft, rect.bottomRight, grid)
@@ -554,6 +589,37 @@ class _CropPainter extends CustomPainter {
             ..drawLine(Offset(x, rect.top), Offset(x, rect.bottom), grid)
             ..drawLine(Offset(rect.left, y), Offset(rect.right, y), grid);
         }
+      case CropGuideOverlay.igPortrait:
+        // Centered 4:5 portrait safe-zone inside crop rect.
+        const targetRatio = 4 / 5;
+        final safeW = rect.width / rect.height > targetRatio
+            ? rect.height * targetRatio
+            : rect.width * 0.92;
+        final safeH = safeW / targetRatio;
+        final safeRect = Rect.fromCenter(
+          center: rect.center,
+          width: safeW.clamp(0.0, rect.width),
+          height: safeH.clamp(0.0, rect.height),
+        );
+        canvas.drawRect(safeRect, grid);
+      case CropGuideOverlay.reels:
+        // 9:16 Reels/Shorts UI safe-zone (top 14% header, bottom 24% caption, right 15% actions).
+        final safeRect = Rect.fromLTRB(
+          rect.left + rect.width * 0.05,
+          rect.top + rect.height * 0.14,
+          rect.right - rect.width * 0.15,
+          rect.bottom - rect.height * 0.24,
+        );
+        canvas.drawRect(safeRect, grid);
+      case CropGuideOverlay.printSafe:
+        // Print 3:2 5% trim/bleed safe-zone margin.
+        final safeRect = Rect.fromLTRB(
+          rect.left + rect.width * 0.05,
+          rect.top + rect.height * 0.05,
+          rect.right - rect.width * 0.05,
+          rect.bottom - rect.height * 0.05,
+        );
+        canvas.drawRect(safeRect, grid);
     }
   }
 

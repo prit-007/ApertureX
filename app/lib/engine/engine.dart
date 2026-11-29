@@ -561,6 +561,25 @@ class AxEngine {
   static Future<Map<String, double>?> autoTone(Uint8List bytes) =>
       rust_color.autoTone(jpeg: bytes);
 
+  /// Computes editable grading adjustments transferring [referenceRgba]'s
+  /// tonal and 3-way color palette onto [targetRgba].
+  static Future<Map<String, double>> matchReferenceLook({
+    required Uint8List targetRgba,
+    required int targetW,
+    required int targetH,
+    required Uint8List referenceRgba,
+    required int refW,
+    required int refH,
+  }) =>
+      rust_color.matchReferenceLook(
+        targetRgba: targetRgba,
+        targetW: targetW,
+        targetH: targetH,
+        referenceRgba: referenceRgba,
+        refW: refW,
+        refH: refH,
+      );
+
   // --- histogram (P2) -------------------------------------------------------
 
   /// Downsamples + grades + bins [rgba] into a 256-bin RGB/luma histogram.
@@ -571,6 +590,23 @@ class AxEngine {
     required GradeSpec spec,
     int sampleDim = 256,
   }) => rust_hist.histogramGraded(
+    rgba: rgba,
+    width: width,
+    height: height,
+    sampleDim: sampleDim,
+    params: _colorParams(spec),
+    curves: _curveParams(spec),
+    hsl: spec.hsl,
+  );
+
+  /// Computes Luma Waveform, RGB Parade, and Rec.709 Vectorscope grids.
+  static Future<rust_hist.BroadcastScopes> broadcastScopesGraded({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required GradeSpec spec,
+    int sampleDim = 128,
+  }) => rust_hist.broadcastScopesGraded(
     rgba: rgba,
     width: width,
     height: height,

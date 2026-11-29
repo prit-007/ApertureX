@@ -1156,6 +1156,155 @@ pub fn sample_lut(atlas: &[u8], size: u32, r: f32, g: f32, b: f32) -> [f32; 3] {
     ]
 }
 
+struct ImageColorStats {
+    mean_luma: f32,
+    std_luma: f32,
+    mean_sat: f32,
+    /// Mean (R-B) and (G - (R+B)/2) across [shadows, midtones, highlights]
+    zone_rb: [f32; 3],
+    zone_gm: [f32; 3],
+}
+
+fn analyze_rgba_stats(rgba: &[u8], width: usize, height: usize) -> ImageColorStats {
+    let total_px = width * height;
+    let step = (total_px / 16384).max(1);
+    let mut count = 0.0f32;
+    let mut sum_l = 0.0f32;
+    let mut sum_l2 = 0.0f32;
+    let mut sum_sat = 0.0f32;
+    let mut z_cnt = [0.0f32; 3];
+    let mut z_rb = [0.0f32; 3];
+    let mut z_gm = [0.0f32; 3];
+
+    for px_idx in (0..total_px).step_by(step) {
+        let i = px_idx * 4;
+        let r = srgb_to_linear(rgba[i] as f32 / 255.0);
+        let g = srgb_to_linear(rgba[i + 1] as f32 / 255.0);
+        let b = srgb_to_linear(rgba[i + 2] as f32 / 255.0);
+        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let max_c = r.max(g).max(b);
+        let min_c = r.min(g).min(b);
+        let sat = if max_c > 1e-4 {
+            (max_c - min_c) / max_c
+        } else {
+            0.0
+        };
+
+        sum_l += l;
+        sum_l2 += l * l;
+        sum_sat += sat;
+        count += 1.0;
+
+        let zone = if l < 0.22 {
+            0
+        } else if l < 0.60 {
+            1
+        } else {
+            2
+        };
+        z_cnt[zone] += 1.0;
+        z_rb[zone] += r - b;
+        z_gm[zone] += g - 0.5 * (r + b);
+    }
+
+    let n = count.max(1.0);
+    let mean_luma = sum_l / n;
+    let var_l = (sum_l2 / n - mean_luma * mean_luma).max(0.0);
+    for z in 0..3 {
+        if z_cnt[z] > 0.0 {
+            z_rb[z] /= z_cnt[z];
+            z_gm[z] /= z_cnt[z];
+        }
+    }
+
+    ImageColorStats {
+        mean_luma,
+        std_luma: var_l.sqrt(),
+        mean_sat: sum_sat / n,
+        zone_rb: z_rb,
+        zone_gm: z_gm,
+    }
+}
+
+fn rb_gm_to_hue_sat(rb: f32, gm: f32) -> (f32, f32) {
+    // Approximate hue angle (0..360) and saturation (0..1) from (R-B, G-M) opponent axes.
+    let mag = (rb * rb + gm * gm).sqrt();
+    if mag < 0.015 {
+        return (0.0, 0.0);
+    }
+    let hue_deg = gm.atan2(rb).to_degrees().rem_euclid(360.0);
+    let sat = (mag * 0.75).clamp(0.0, 0.65);
+    (hue_deg, sat)
+}
+
+/// Computes non-destructive grading parameters that transfer the tonal & color
+/// look of [reference_rgba] onto [target_rgba].
+pub fn match_reference_look(
+    target_rgba: &[u8],
+    target_w: usize,
+    target_h: usize,
+    reference_rgba: &[u8],
+    ref_w: usize,
+    ref_h: usize,
+) -> Result<std::collections::HashMap<String, f32>, String> {
+    if target_w == 0 || target_h == 0 || ref_w == 0 || ref_h == 0 {
+        return Err("target and reference dimensions must be non-zero".to_string());
+    }
+    if target_rgba.len() != target_w * target_h * 4 {
+        return Err(format!(
+            "target buffer length {} != expected {}",
+            target_rgba.len(),
+            target_w * target_h * 4
+        ));
+    }
+    if reference_rgba.len() != ref_w * ref_h * 4 {
+        return Err(format!(
+            "reference buffer length {} != expected {}",
+            reference_rgba.len(),
+            ref_w * ref_h * 4
+        ));
+    }
+
+    let tgt = analyze_rgba_stats(target_rgba, target_w, target_h);
+    let ref_s = analyze_rgba_stats(reference_rgba, ref_w, ref_h);
+
+    let exposure = ((ref_s.mean_luma + 0.03) / (tgt.mean_luma + 0.03))
+        .log2()
+        .clamp(-2.5, 2.5);
+    let contrast = ((ref_s.std_luma - tgt.std_luma) * 2.2).clamp(-0.85, 0.85);
+    let saturation = ((ref_s.mean_sat - tgt.mean_sat) * 1.4).clamp(-0.8, 0.8);
+
+    // Midtone opponent delta maps to overall WB temperature & tint.
+    let mid_rb_delta = ref_s.zone_rb[1] - tgt.zone_rb[1];
+    let mid_gm_delta = ref_s.zone_gm[1] - tgt.zone_gm[1];
+    let temperature = (mid_rb_delta * 1.4).clamp(-0.8, 0.8);
+    let tint = (-mid_gm_delta * 1.4).clamp(-0.8, 0.8);
+
+    let (sh_h, sh_s) = rb_gm_to_hue_sat(
+        ref_s.zone_rb[0] - tgt.zone_rb[0],
+        ref_s.zone_gm[0] - tgt.zone_gm[0],
+    );
+    let (mid_h, mid_s) = rb_gm_to_hue_sat(mid_rb_delta * 0.5, mid_gm_delta * 0.5);
+    let (hi_h, hi_s) = rb_gm_to_hue_sat(
+        ref_s.zone_rb[2] - tgt.zone_rb[2],
+        ref_s.zone_gm[2] - tgt.zone_gm[2],
+    );
+
+    let mut out = std::collections::HashMap::new();
+    out.insert("exposure".to_string(), exposure);
+    out.insert("contrast".to_string(), contrast);
+    out.insert("saturation".to_string(), saturation);
+    out.insert("temperature".to_string(), temperature);
+    out.insert("tint".to_string(), tint);
+    out.insert("gradeShadowHue".to_string(), sh_h);
+    out.insert("gradeShadowSat".to_string(), sh_s);
+    out.insert("gradeMidHue".to_string(), mid_h);
+    out.insert("gradeMidSat".to_string(), mid_s);
+    out.insert("gradeHighlightHue".to_string(), hi_h);
+    out.insert("gradeHighlightSat".to_string(), hi_s);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

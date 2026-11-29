@@ -143,6 +143,24 @@ Future<Uint8List> applyCameraCalibration({
   calib: calib,
 );
 
+/// Transfers the tonal and 3-way color grading look of `reference_rgba`
+/// onto `target_rgba`, returning editable recipe adjustments.
+Future<Map<String, double>> matchReferenceLook({
+  required List<int> targetRgba,
+  required int targetW,
+  required int targetH,
+  required List<int> referenceRgba,
+  required int refW,
+  required int refH,
+}) => RustLib.instance.api.crateApiColorMatchReferenceLook(
+  targetRgba: targetRgba,
+  targetW: targetW,
+  targetH: targetH,
+  referenceRgba: referenceRgba,
+  refW: refW,
+  refH: refH,
+);
+
 /// Camera calibration parameters across the bridge.
 class ApiCalibrationParams {
   final double shadowTint;

@@ -9,6 +9,7 @@ import '../../edit/recipe_controller.dart';
 import '../../edit/settings_clipboard.dart';
 import '../../ui/common/mask_controls.dart';
 import '../../viewport/compare_hold.dart';
+import '../../viewport/exposure_assist.dart';
 import '../../viewport/split_compare.dart';
 
 /// What a keyboard shortcut does — mapped 1:1 onto existing Riverpod notifiers
@@ -32,6 +33,7 @@ enum EditorShortcutAction {
   color8Green,
   color9Blue,
   flag,
+  toggleClipping,
   help,
 }
 
@@ -76,9 +78,12 @@ class EditorShortcuts extends ConsumerWidget {
     );
   }
 
+  /// Exposed for verification and shortcut HUD inspection.
+  static const Map<ShortcutActivator, EditorShortcutIntent> bindings = _shortcuts;
+
   /// Exact-modifier activators (SingleActivator requires a full match), so
   /// Ctrl+Z and Ctrl+Shift+Z never collide.
-  static const Map<ShortcutActivator, Intent> _shortcuts = {
+  static const Map<ShortcutActivator, EditorShortcutIntent> _shortcuts = {
     SingleActivator(LogicalKeyboardKey.backslash): EditorShortcutIntent(
       EditorShortcutAction.toggleCompare,
     ),
@@ -152,6 +157,9 @@ class EditorShortcuts extends ConsumerWidget {
     ),
     SingleActivator(LogicalKeyboardKey.keyX): EditorShortcutIntent(
       EditorShortcutAction.flag,
+    ),
+    SingleActivator(LogicalKeyboardKey.keyJ): EditorShortcutIntent(
+      EditorShortcutAction.toggleClipping,
     ),
     SingleActivator(
       LogicalKeyboardKey.slash,
@@ -243,6 +251,13 @@ class EditorShortcuts extends ConsumerWidget {
           final entry = ref.read(libraryCatalogProvider)[id];
           ref.read(libraryCatalogProvider.notifier).setFlag(id, !(entry?.flag ?? false));
         }
+      case EditorShortcutAction.toggleClipping:
+        final current = ref.read(exposureAssistProvider).mode;
+        ref.read(exposureAssistProvider.notifier).setMode(
+              current == ExposureAssistMode.zebras
+                  ? ExposureAssistMode.off
+                  : ExposureAssistMode.zebras,
+            );
       case EditorShortcutAction.help:
         showDialog<void>(
           context: context,
@@ -290,6 +305,7 @@ class _ShortcutsSheet extends StatelessWidget {
     '0-5 — Star rating (0 to clear)',
     '6-9 — Color label (Red, Yellow, Green, Blue)',
     'X — Flag for reject',
+    'J — Clipping zebras',
     '? — This sheet',
   ];
 

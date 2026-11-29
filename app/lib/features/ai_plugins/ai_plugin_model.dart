@@ -19,7 +19,10 @@ enum AiTask {
   denoise,
 
   /// Neural color, film, or artistic style transfer.
-  neuralFilter;
+  neuralFilter,
+
+  /// Neural object removal and Fourier-convolution inpainting.
+  inpainting;
 
   String get label {
     switch (this) {
@@ -37,6 +40,8 @@ enum AiTask {
         return 'AI Neural Denoise';
       case AiTask.neuralFilter:
         return 'Neural Style Filter';
+      case AiTask.inpainting:
+        return 'Neural Object Eraser';
     }
   }
 }
