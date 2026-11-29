@@ -6,6 +6,7 @@ import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
+import '../../core/theme/design_tokens.dart';
 import '../../l10n/app_strings.dart';
 import '../common/mask_controls.dart' show maskRefinerProvider;
 import 'mask_thumbnails.dart';
@@ -103,38 +104,26 @@ class MaskLayerTile extends StatelessWidget {
                             ),
                           ],
                           if (showJoinOp) ...[
-                            ChoiceChip(
+                            _joinPill(
                               key: Key('mask-join-add-$i'),
-                              label: Text(AppStrings.of(context).maskPlus, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              scheme: Theme.of(context).colorScheme,
+                              label: AppStrings.of(context).maskPlus,
                               selected: layer.joinOp == MaskJoinOp.add,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              showCheckmark: false,
-                              onSelected: (val) {
-                                if (val) notifier.updateLayerAt(i, layer.copyWith(joinOp: MaskJoinOp.add));
-                              },
+                              onTap: () => notifier.updateLayerAt(i, layer.copyWith(joinOp: MaskJoinOp.add)),
                             ),
-                            ChoiceChip(
+                            _joinPill(
                               key: Key('mask-join-subtract-$i'),
-                              label: Text(AppStrings.of(context).maskMinus, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              scheme: Theme.of(context).colorScheme,
+                              label: AppStrings.of(context).maskMinus,
                               selected: layer.joinOp == MaskJoinOp.subtract,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              showCheckmark: false,
-                              onSelected: (val) {
-                                if (val) notifier.updateLayerAt(i, layer.copyWith(joinOp: MaskJoinOp.subtract));
-                              },
+                              onTap: () => notifier.updateLayerAt(i, layer.copyWith(joinOp: MaskJoinOp.subtract)),
                             ),
-                            ChoiceChip(
+                            _joinPill(
                               key: Key('mask-join-intersect-$i'),
-                              label: Text(AppStrings.of(context).maskIntersectSymbol, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              scheme: Theme.of(context).colorScheme,
+                              label: AppStrings.of(context).maskIntersectSymbol,
                               selected: layer.joinOp == MaskJoinOp.intersect,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              showCheckmark: false,
-                              onSelected: (val) {
-                                if (val) notifier.updateLayerAt(i, layer.copyWith(joinOp: MaskJoinOp.intersect));
-                              },
+                              onTap: () => notifier.updateLayerAt(i, layer.copyWith(joinOp: MaskJoinOp.intersect)),
                             ),
                           ],
                         ],
@@ -236,6 +225,36 @@ class MaskLayerTile extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _joinPill({
+    required Key key,
+    required ColorScheme scheme,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: ProSurface.pill(scheme, selected: selected),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }

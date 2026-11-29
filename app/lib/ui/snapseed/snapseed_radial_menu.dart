@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../gesture/gesture_interpreter.dart';
+import 'snapseed_gesture_hud.dart' show gradeToolLabel;
 
 /// Index of the radial-menu item nearest [pointer], for a menu centred at
 /// [center] with [count] items at [radius]. Item 0 sits at the top (−90°),
@@ -24,8 +25,9 @@ int nearestRadialItem(Offset center, Offset pointer, int count, double radius) {
   return best;
 }
 
-/// A tap-to-pick radial menu of every gesture tool.
-class SnapseedRadialMenu extends StatelessWidget {
+/// A tap-to-pick radial menu of every gesture tool with spring entrance
+/// animation, orbital ring track, and center active-tool hub.
+class SnapseedRadialMenu extends StatefulWidget {
   const SnapseedRadialMenu({
     super.key,
     required this.active,
@@ -42,6 +44,36 @@ class SnapseedRadialMenu extends StatelessWidget {
   final ValueChanged<GradeTool> onPick;
 
   @override
+  State<SnapseedRadialMenu> createState() => _SnapseedRadialMenuState();
+}
+
+class _SnapseedRadialMenuState extends State<SnapseedRadialMenu>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _enter;
+  late final Animation<double> _ringScale;
+  late final Animation<double> _fade;
+
+  @override
+  void initState() {
+    super.initState();
+    _enter = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 190),
+    );
+    _ringScale = Tween<double>(begin: 0.84, end: 1.0).animate(
+      CurvedAnimation(parent: _enter, curve: Curves.easeOutBack),
+    );
+    _fade = CurvedAnimation(parent: _enter, curve: Curves.easeOutCubic);
+    _enter.forward();
+  }
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final shortest = MediaQuery.sizeOf(context).shortestSide;
@@ -54,61 +86,132 @@ class SnapseedRadialMenu extends StatelessWidget {
     const hitW = 88.0;
     const hitH = 100.0;
     final half = radius + hitW / 2;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              onDismiss();
-            },
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-              child: ColoredBox(color: scheme.surface.withValues(alpha: 0.5)),
-            ),
-          ),
-        ),
-        // Recenter the ring inside the safe area so side cutouts (issue #47)
-        // don't clip the outermost items; the dismiss backdrop stays full-bleed.
-        SafeArea(
-          child: Center(
-            child: SizedBox(
-              width: half * 2,
-              height: half * 2,
-              child: Stack(
-                children: [
-                  for (var i = 0; i < tools.length; i++)
-                    Positioned(
-                      left: half +
-                          math.cos(-math.pi / 2 + i * 2 * math.pi / tools.length) *
-                              radius -
-                          hitW / 2,
-                      top: half +
-                          math.sin(-math.pi / 2 + i * 2 * math.pi / tools.length) *
-                              radius -
-                          hitH / 2,
-                      child: Semantics(
-                        button: true,
-                        label: tools[i].name,
-                        child: RadialItemButton(
-                          key: Key('radial-${tools[i].name}'),
-                          tool: tools[i],
-                          icon: iconOf(tools[i]),
-                          selected: tools[i] == active,
-                          hitW: hitW,
-                          hitH: hitH,
-                          onTap: () {
-                            onPick(tools[i]);
-                          },
-                        ),
-                      ),
-                    ),
-                ],
+    return FadeTransition(
+      opacity: _fade,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () {
+                HapticFeedback.lightImpact();
+                widget.onDismiss();
+              },
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+                child: ColoredBox(color: scheme.surface.withValues(alpha: 0.56)),
               ),
             ),
           ),
-        ),
-      ],
+          // Recenter the ring inside the safe area so side cutouts (issue #47)
+          // don't clip the outermost items; the dismiss backdrop stays full-bleed.
+          SafeArea(
+            child: Center(
+              child: ScaleTransition(
+                scale: _ringScale,
+                child: SizedBox(
+                  width: half * 2,
+                  height: half * 2,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Subtle orbital ring connecting tool nodes
+                      IgnorePointer(
+                        child: Container(
+                          width: radius * 2,
+                          height: radius * 2,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: scheme.outlineVariant.withValues(alpha: 0.38),
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Center active-tool darkroom hub (tap to close)
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          widget.onDismiss();
+                        },
+                        child: Container(
+                          width: 78,
+                          height: 78,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: scheme.surfaceContainerHigh.withValues(alpha: 0.92),
+                            border: Border.all(
+                              color: scheme.primary.withValues(alpha: 0.45),
+                              width: 1.2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: scheme.primary.withValues(alpha: 0.16),
+                                blurRadius: 14,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                widget.iconOf(widget.active),
+                                size: 20,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                gradeToolLabel(widget.active),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      for (var i = 0; i < widget.tools.length; i++)
+                        Positioned(
+                          left: half +
+                              math.cos(-math.pi / 2 +
+                                      i * 2 * math.pi / widget.tools.length) *
+                                  radius -
+                              hitW / 2,
+                          top: half +
+                              math.sin(-math.pi / 2 +
+                                      i * 2 * math.pi / widget.tools.length) *
+                                  radius -
+                              hitH / 2,
+                          child: Semantics(
+                            button: true,
+                            label: widget.tools[i].name,
+                            child: RadialItemButton(
+                              key: Key('radial-${widget.tools[i].name}'),
+                              tool: widget.tools[i],
+                              icon: widget.iconOf(widget.tools[i]),
+                              selected: widget.tools[i] == widget.active,
+                              hitW: hitW,
+                              hitH: hitH,
+                              onTap: () {
+                                widget.onPick(widget.tools[i]);
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -188,11 +291,17 @@ class _RadialItemButtonState extends State<RadialItemButton> with SingleTickerPr
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: widget.selected ? scheme.primary : scheme.surfaceContainerHighest,
+                    border: Border.all(
+                      color: widget.selected
+                          ? scheme.primary
+                          : scheme.outlineVariant.withValues(alpha: 0.45),
+                      width: widget.selected ? 1.5 : 0.85,
+                    ),
                     boxShadow: widget.selected
                         ? [
                             BoxShadow(
                               color: scheme.primary.withValues(alpha: 0.45),
-                              blurRadius: 10,
+                              blurRadius: 12,
                               spreadRadius: 1,
                             ),
                           ]
@@ -205,10 +314,12 @@ class _RadialItemButtonState extends State<RadialItemButton> with SingleTickerPr
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  widget.tool.name,
+                  gradeToolLabel(widget.tool),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
                     color: widget.selected ? scheme.primary : scheme.onSurfaceVariant,
                   ),
                 ),

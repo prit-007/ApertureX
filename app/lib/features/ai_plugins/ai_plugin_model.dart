@@ -119,6 +119,7 @@ class AiPluginModel {
     this.sha256,
     this.fileSizeBytes = 0,
     this.version = '1.0.0',
+    this.license,
   });
 
   factory AiPluginModel.fromJson(Map<String, dynamic> json) {
@@ -163,6 +164,7 @@ class AiPluginModel {
       sha256: json['sha256'] as String?,
       fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt() ?? 0,
       version: json['version'] as String? ?? '1.0.0',
+      license: json['license'] as String?,
     );
   }
 
@@ -186,6 +188,7 @@ class AiPluginModel {
   final String? sha256;
   final int fileSizeBytes;
   final String version;
+  final String? license;
 
   AiPluginModel copyWith({
     String? id,
@@ -208,6 +211,7 @@ class AiPluginModel {
     String? sha256,
     int? fileSizeBytes,
     String? version,
+    String? license,
   }) {
     return AiPluginModel(
       id: id ?? this.id,
@@ -230,6 +234,7 @@ class AiPluginModel {
       sha256: sha256 ?? this.sha256,
       fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
       version: version ?? this.version,
+      license: license ?? this.license,
     );
   }
 
@@ -251,6 +256,7 @@ class AiPluginModel {
         'sha256': sha256,
         'fileSizeBytes': fileSizeBytes,
         'version': version,
+        if (license != null) 'license': license,
       };
 
   String get tensorShapeLabel => '$inputWidth×$inputHeight×$inputChannels';

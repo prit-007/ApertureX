@@ -353,7 +353,9 @@ class _CommunityPluginCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: ProSurface.pill(scheme),
                   child: Text(
-                    'NPU · Offline',
+                    plugin.sha256 != null
+                        ? 'FOSS · SHA-256'
+                        : (plugin.license ?? 'FOSS'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontSize: 10,
                       color: scheme.onSurfaceVariant,
@@ -688,9 +690,15 @@ class _TaskRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(aiPluginProvider);
     final active = notifier.getActivePluginForTask(task);
-    final candidates = state.installedPlugins.where(
-      (p) => p.task == task && p.isEnabled && p.isInstalled,
-    ).toList();
+    final allEnabled = state.installedPlugins
+        .where((p) => p.isEnabled && p.isInstalled)
+        .toList();
+    // Prioritize models built for this task first, while still allowing
+    // any installed model to be assigned to any task (Stremio plug-and-play).
+    final candidates = [
+      ...allEnabled.where((p) => p.task == task),
+      ...allEnabled.where((p) => p.task != task),
+    ];
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Insets.xs),
@@ -698,38 +706,29 @@ class _TaskRow extends ConsumerWidget {
         children: [
           SizedBox(
             width: 150,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  task.label,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  active?.name ?? 'None assigned',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              task.label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(width: Insets.md),
-          if (candidates.length > 1)
+          if (candidates.isNotEmpty)
             Expanded(
               child: DropdownButton<String>(
-                value: active?.id,
+                value: candidates.any((c) => c.id == active?.id)
+                    ? active?.id
+                    : candidates.first.id,
                 isExpanded: true,
                 items: [
                   for (final p in candidates)
                     DropdownMenuItem(
                       value: p.id,
                       child: Text(
-                        p.name,
+                        p.task == task
+                            ? p.name
+                            : '${p.name} · ${p.task.label}',
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -743,7 +742,7 @@ class _TaskRow extends ConsumerWidget {
             )
           else
             Text(
-              candidates.isEmpty ? 'No model installed' : 'Only option',
+              'No model installed',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 fontStyle: FontStyle.italic,

@@ -494,8 +494,7 @@ void main() {
     expect(find.byKey(const Key('mask-luma-eyedropper')), findsOneWidget);
 
     // Initial zone is Zone 2 (midpoint of 0.0 and 0.4 is 0.2)
-    final chip2 = tester.widget<ChoiceChip>(find.byKey(const Key('mask-zone-chip-2')));
-    expect(chip2.selected, isTrue);
+    expect(container.read(recipeControllerProvider).recipe.layers.first.lumaZone, 2);
 
     // Tap Zone V (Zone 5)
     await tester.tap(find.byKey(const Key('mask-zone-chip-5')));

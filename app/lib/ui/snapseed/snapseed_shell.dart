@@ -480,6 +480,32 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                widget.onCycleCategory();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: ProSurface.pill(scheme, selected: true),
+                                child: Text(
+                                  switch (widget.category) {
+                                    ToolCategory.light => 'LIGHT',
+                                    ToolCategory.color => 'COLOR',
+                                    ToolCategory.effects => 'FX',
+                                    ToolCategory.detail => 'DETAIL',
+                                  },
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.6,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
                             Icon(gradeToolIcon(widget.tool), size: 14, color: scheme.primary),
                             const SizedBox(width: 5),
                             Text(
@@ -502,17 +528,38 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                     ? '${val > 0 ? '+' : ''}${val.toStringAsFixed(2)}'
                                     : '${val > 0 ? '+' : ''}${val.round()}';
                                 if (isNeutral) return const SizedBox.shrink();
-                                return Padding(
-                                  padding: const EdgeInsets.only(left: 5),
-                                  child: Text(
-                                    formatted,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: scheme.primary,
-                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 5),
+                                      child: Text(
+                                        formatted,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: scheme.primary,
+                                          fontFeatures: const [FontFeature.tabularFigures()],
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(width: 4),
+                                    GestureDetector(
+                                      key: const Key('snapseed-reset-active-tool'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        HapticFeedback.lightImpact();
+                                        final n = ref.read(recipeControllerProvider.notifier);
+                                        n.update(param, spec.neutral);
+                                        n.commit(label: 'Reset ${gradeToolLabel(widget.tool)}');
+                                      },
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 13,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
                                 );
                               },
                             ),

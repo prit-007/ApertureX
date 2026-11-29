@@ -51,6 +51,12 @@ class MasterTabsBar extends ConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
+          onLongPress: isModified
+              ? () {
+                  HapticFeedback.mediumImpact();
+                  _resetTabSection(context, controller, ref.read(recipeControllerProvider).recipe, tab);
+                }
+              : null,
           child: AnimatedContainer(
             duration: AppMotion.responsive(context, Durations.short2),
             curve: Easing.standard,
@@ -163,6 +169,84 @@ void _scrollToTab(ScrollController controller, int idx, BuildContext context) {
     target,
     duration: AppMotion.responsive(context, AppMotion.shortDuration),
     curve: AppMotion.standardCurve,
+  );
+}
+
+void _resetTabSection(
+  BuildContext context,
+  RecipeController controller,
+  EditRecipe current,
+  MasterTab tab,
+) {
+  const n = EditRecipe.neutral;
+  final updated = switch (tab) {
+    MasterTab.lightColor => current.copyWith(
+        exposure: n.exposure,
+        contrast: n.contrast,
+        highlights: n.highlights,
+        shadows: n.shadows,
+        whites: n.whites,
+        blacks: n.blacks,
+        temperature: n.temperature,
+        tint: n.tint,
+        vibrance: n.vibrance,
+        saturation: n.saturation,
+        masterCurve: n.masterCurve,
+        redCurve: n.redCurve,
+        greenCurve: n.greenCurve,
+        blueCurve: n.blueCurve,
+        hsl: n.hsl,
+        gradeShadowHue: n.gradeShadowHue,
+        gradeShadowSat: n.gradeShadowSat,
+        gradeShadowLum: n.gradeShadowLum,
+        gradeMidHue: n.gradeMidHue,
+        gradeMidSat: n.gradeMidSat,
+        gradeMidLum: n.gradeMidLum,
+        gradeHighlightHue: n.gradeHighlightHue,
+        gradeHighlightSat: n.gradeHighlightSat,
+        gradeHighlightLum: n.gradeHighlightLum,
+        gradeBlending: n.gradeBlending,
+        gradeBalance: n.gradeBalance,
+      ),
+    MasterTab.effectsDetail => current.copyWith(
+        texture: n.texture,
+        clarity: n.clarity,
+        dehaze: n.dehaze,
+        vignette: n.vignette,
+        grain: n.grain,
+        sharpen: n.sharpen,
+        denoiseLuma: n.denoiseLuma,
+        denoiseChroma: n.denoiseChroma,
+        aiDenoise: n.aiDenoise,
+        blurEnabled: n.blurEnabled,
+        blurAmount: n.blurAmount,
+      ),
+    MasterTab.cropGeometry => current.copyWith(
+        crop: n.crop,
+        rotation: n.rotation,
+        flipH: n.flipH,
+        flipV: n.flipV,
+        straighten: n.straighten,
+        perspectiveX: n.perspectiveX,
+        perspectiveY: n.perspectiveY,
+        skewX: n.skewX,
+        skewY: n.skewY,
+      ),
+    MasterTab.masks => current.copyWith(layers: const []),
+    _ => null,
+  };
+  if (updated == null) return;
+  final label = masterTabLabel(tab, AppStrings.of(context));
+  controller.loadRecipe(updated, label: 'Reset $label');
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text('Reset $label'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: controller.undo,
+      ),
+      duration: const Duration(seconds: 2),
+    ),
   );
 }
 
