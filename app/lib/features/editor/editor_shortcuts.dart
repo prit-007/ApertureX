@@ -32,8 +32,10 @@ enum EditorShortcutAction {
   color7Yellow,
   color8Green,
   color9Blue,
+  pick,
   flag,
   toggleClipping,
+  toggleZoom100,
   help,
 }
 
@@ -42,6 +44,19 @@ class EditorShortcutIntent extends Intent {
 
   final EditorShortcutAction action;
 }
+
+/// Toggles 100% pixel-peeping zoom mode via the `Z` hardware shortcut.
+class Zoom100Notifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+  void set(bool value) => state = value;
+}
+
+final zoom100Provider = NotifierProvider<Zoom100Notifier, bool>(
+  Zoom100Notifier.new,
+);
 
 /// Desktop-class keyboard shortcuts for the editor (#74): Magic Keyboard /
 /// Galaxy Tab pros never need to touch the screen for undo, copy/paste,
@@ -155,11 +170,17 @@ class EditorShortcuts extends ConsumerWidget {
     SingleActivator(LogicalKeyboardKey.digit9): EditorShortcutIntent(
       EditorShortcutAction.color9Blue,
     ),
+    SingleActivator(LogicalKeyboardKey.keyP): EditorShortcutIntent(
+      EditorShortcutAction.pick,
+    ),
     SingleActivator(LogicalKeyboardKey.keyX): EditorShortcutIntent(
       EditorShortcutAction.flag,
     ),
     SingleActivator(LogicalKeyboardKey.keyJ): EditorShortcutIntent(
       EditorShortcutAction.toggleClipping,
+    ),
+    SingleActivator(LogicalKeyboardKey.keyZ): EditorShortcutIntent(
+      EditorShortcutAction.toggleZoom100,
     ),
     SingleActivator(
       LogicalKeyboardKey.slash,
@@ -245,6 +266,11 @@ class EditorShortcuts extends ConsumerWidget {
         _setColorLabel(ref, ColorLabel.green);
       case EditorShortcutAction.color9Blue:
         _setColorLabel(ref, ColorLabel.blue);
+      case EditorShortcutAction.pick:
+        final id = entryId;
+        if (id != null) {
+          ref.read(libraryCatalogProvider.notifier).setFlag(id, true);
+        }
       case EditorShortcutAction.flag:
         final id = entryId;
         if (id != null) {
@@ -258,6 +284,8 @@ class EditorShortcuts extends ConsumerWidget {
                   ? ExposureAssistMode.off
                   : ExposureAssistMode.zebras,
             );
+      case EditorShortcutAction.toggleZoom100:
+        ref.read(zoom100Provider.notifier).toggle();
       case EditorShortcutAction.help:
         showDialog<void>(
           context: context,
@@ -304,8 +332,10 @@ class _ShortcutsSheet extends StatelessWidget {
     'Cmd/Ctrl+V — Paste settings',
     '0-5 — Star rating (0 to clear)',
     '6-9 — Color label (Red, Yellow, Green, Blue)',
+    'P — Pick / Keep',
     'X — Flag for reject',
     'J — Clipping zebras',
+    'Z — Toggle 100% zoom',
     '? — This sheet',
   ];
 

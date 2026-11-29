@@ -19,6 +19,7 @@ import '../../features/presets/community_presets_provider.dart';
 import '../../features/presets/preset_catalog.dart';
 import '../common/app_sheet.dart';
 import '../common/looks_sheet.dart';
+import '../common/lut_export_sheet.dart';
 import '../common/preset_preview_thumbnail.dart';
 import '../common/pro_controls.dart';
 
@@ -427,7 +428,19 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
     controller.loadRecipe(matched, label: 'Color Match');
     HapticFeedback.mediumImpact();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Matched tonal & color look from reference photo')),
+      SnackBar(
+        content: const Text('Matched tonal & color look from reference photo'),
+        action: SnackBarAction(
+          label: 'Export .cube',
+          onPressed: () {
+            showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => const LutExportSheet(),
+            );
+          },
+        ),
+      ),
     );
   }
 }

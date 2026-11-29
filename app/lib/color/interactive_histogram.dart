@@ -36,6 +36,12 @@ class InteractiveHistogram extends ConsumerWidget {
           children: [
             GestureDetector(
               behavior: HitTestBehavior.opaque,
+              onVerticalDragEnd: (details) {
+                final v = details.primaryVelocity ?? 0;
+                if (v.abs() > 80) {
+                  ref.read(scopeModeProvider.notifier).cycle();
+                }
+              },
               onHorizontalDragUpdate: (details) {
                 final fraction = (details.localPosition.dx / width).clamp(0.0, 1.0);
                 final parameter = _parameterFor(fraction);
