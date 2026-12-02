@@ -34,8 +34,25 @@ class HaldClut {
   /// Image side length for this level (`level³`).
   int get imageSize => level * level * level;
 
+  /// Highest HALD level the app accepts.
+  ///
+  /// The cube is `size³` = `level⁶` entries and the shader atlas is
+  /// `size² × size` pixels wide:
+  ///
+  /// | level | cube entries | float cube | atlas width |
+  /// |-------|--------------|------------|-------------|
+  /// | 8     | 16.8 M       | 201 MB     | 65536 px    |
+  /// | 16    | 16.8 M       | 201 MB     | 65536 px    |
+  ///
+  /// At level 8 the cube is 64³ = 262 k entries (3 MB of floats) and the
+  /// atlas is 4096 × 64 px (1 MB) — inside both the app's memory budget and
+  /// the 16 k maximum texture width of every mobile GPU. A level-16 HALD
+  /// would need a 65536 px-wide texture and ~270 MB of peak memory, which
+  /// fails on real devices, so it is refused up front.
+  static const int maxLevel = 8;
+
   /// True when [bytes] decodes as a PNG whose square side is a perfect cube
-  /// `L³` for some integer level `L` in `[2, 16]`.
+  /// `L³` for some integer level `L` in `[2, maxLevel]`.
   static bool isHaldPng(Uint8List bytes) {
     if (bytes.isEmpty) return false;
     final img.Image? decoded;
@@ -53,7 +70,8 @@ class HaldClut {
   /// Parses a HALD CLUT PNG into its 3D LUT data.
   ///
   /// Throws [FormatException] when the image is not a valid HALD (not a PNG,
-  /// not square, or its side is not `L³` for `L` in `[2, 16]`).
+  /// not square, its side is not `L³` for `L` in `[2, maxLevel]`, or `L` is
+  /// above [maxLevel]).
   static HaldClut extract(Uint8List bytes) {
     final img.Image? decoded;
     try {
@@ -70,8 +88,15 @@ class HaldClut {
     }
     final level = _levelFor(decoded.width);
     if (level == null) {
+      final overCap = _levelForUncapped(decoded.width);
+      if (overCap != null) {
+        throw FormatException(
+          'HALD level $overCap is too large for mobile '
+          '(maximum level $maxLevel) — downsample the PNG or import a .cube',
+        );
+      }
       throw FormatException(
-        'image side ${decoded.width} is not a HALD level cube in [2, 16]',
+        'image side ${decoded.width} is not a HALD level cube in [2, $maxLevel]',
       );
     }
     final size = level * level;
@@ -114,9 +139,20 @@ class HaldClut {
     return rgba;
   }
 
-  /// Returns the HALD level `L` when `side == L³` for integer `L` in `[2,16]`.
+  /// Returns the HALD level `L` when `side == L³` for integer `L` in
+  /// `[2, maxLevel]`.
   static int? _levelFor(int side) {
-    for (var l = 2; l <= 16; l++) {
+    for (var l = 2; l <= maxLevel; l++) {
+      if (l * l * l == side) return l;
+    }
+    return null;
+  }
+
+  /// Returns the HALD level `L` when `side == L³`, ignoring [maxLevel].
+  ///
+  /// Used only to produce an actionable error for an over-cap HALD.
+  static int? _levelForUncapped(int side) {
+    for (var l = maxLevel + 1; l <= 16; l++) {
       if (l * l * l == side) return l;
     }
     return null;

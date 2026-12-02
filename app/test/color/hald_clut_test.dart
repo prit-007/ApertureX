@@ -100,6 +100,42 @@ void main() {
       expect(out[2], closeTo(v, 1.0 / 15 + 1e-6), reason: 'b $v');
     }
   });
+
+  group('HALD memory bounds', () {
+    test('the accepted level is capped for mobile', () {
+      expect(HaldClut.maxLevel, 8);
+    });
+
+    test('a HALD above the cap is not accepted', () {
+      // Level 9 is a 729×729 PNG whose cube would need 100 MB of floats and a
+      // 729²-wide shader atlas — larger than the GPU texture limit.
+      final bytes = _solidPng(729);
+      expect(HaldClut.isHaldPng(bytes), isFalse);
+    });
+
+    test('extracting an over-cap HALD fails with an actionable message', () {
+      final bytes = _solidPng(729);
+      expect(
+        () => HaldClut.extract(bytes),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('9'), contains('8')),
+          ),
+        ),
+      );
+    });
+
+    test('the accepted cube stays inside the memory budget', () {
+      // Worst case at the cap: 64³ × 3 floats = 3 MB, plus a 4096×64 atlas.
+      const size = HaldClut.maxLevel * HaldClut.maxLevel;
+      const cubeBytes = size * size * size * 3 * 4;
+      const atlasBytes = size * size * size * 4;
+      expect(cubeBytes, lessThan(8 * 1024 * 1024));
+      expect(atlasBytes, lessThan(8 * 1024 * 1024));
+    });
+  });
 }
 
 Uint8List _solidPng(int side) {
