@@ -339,76 +339,131 @@ class AxEngine {
 
   /// Decodes a HEIC/HEIF or AVIF container into an [RgbaImage].
   ///
-  /// Extracts embedded JPEG/EXIF preview payloads if present, or parses ISO-BMFF
-  /// spatial extents (`ispe`) to provide a decode buffer.
+  /// ApertureX has no HEVC/AV1 decoder, so the only pixel data it can read out
+  /// of an ISO-BMFF container is an embedded JPEG stream (the payload this app
+  /// writes on HEIC/AVIF export, and the thumbnail/preview item camera files
+  /// usually carry). Every embedded JPEG is inspected and the **largest** one
+  /// wins, so a thumbnail never shadows the full-resolution item.
+  ///
+  /// When no embedded stream can be decoded the call fails loudly with
+  /// [UnsupportedError]. It never synthesises a grey placeholder buffer: a
+  /// flat grey photo is indistinguishable from a broken decode, and it used
+  /// to be handed straight to the editor as if it were the picture.
+  ///
+  /// Container geometry (`ispe`) is used for the diagnostic message only — it
+  /// is never used to size an allocation, because the dimensions come from
+  /// untrusted file bytes.
   static Future<RgbaImage> decodeHeicRgba(Uint8List bytes) async {
-    // 1. Scan for embedded JPEG or preview stream (standard in camera HEIC)
-    for (var i = 0; i < bytes.length - 3; i++) {
-      if (bytes[i] == 0xFF && bytes[i + 1] == 0xD8 && bytes[i + 2] == 0xFF) {
-        for (var j = bytes.length - 2; j > i; j--) {
-          if (bytes[j] == 0xFF && bytes[j + 1] == 0xD9) {
-            try {
-              final jpegSlice = bytes.sublist(i, j + 2);
-              try {
-                return await decodeJpegRgba(jpegSlice);
-              } catch (e, st) {
-                axLog(LogDomain.engine, 'JPEG slice decode fallback to image decoder', level: LogLevel.warning, error: e.toString(), stack: st.toString());
-                final image = img.decodeImage(jpegSlice);
-                if (image != null) {
-                  return RgbaImage(
-                    rgba: image.getBytes(order: img.ChannelOrder.rgba),
-                    width: image.width,
-                    height: image.height,
-                  );
-                }
-              }
-            } catch (e, st) {
-              axLog(LogDomain.engine, 'HEIC/AVIF embedded preview scan failed', level: LogLevel.warning, error: e.toString(), stack: st.toString());
-            }
-            break;
-          }
-        }
+    RgbaImage? best;
+    for (final slice in _embeddedJpegCandidates(bytes)) {
+      final decoded = await _tryDecodeJpeg(slice);
+      if (decoded == null) continue;
+      if (best == null || decoded.rgba.length > best.rgba.length) {
+        best = decoded;
       }
     }
+    if (best != null) return best;
 
-    // 2. Parse ispe box for dimensions: [size (4B)][ispe (4B)][version/flags (4B)][width (4B)][height (4B)]
-    int? width;
-    int? height;
-    for (var i = 0; i < bytes.length - 15; i++) {
-      if (bytes[i] == 0x69 && // 'i'
-          bytes[i + 1] == 0x73 && // 's'
-          bytes[i + 2] == 0x70 && // 'p'
-          bytes[i + 3] == 0x65) { // 'e'
-        if (i + 16 <= bytes.length) {
-          final data = ByteData.sublistView(bytes, i + 8, i + 16);
-          final w = data.getUint32(0, Endian.big);
-          final h = data.getUint32(4, Endian.big);
-          if (w > 0 && w < 32768 && h > 0 && h < 32768) {
-            width = w;
-            height = h;
-            break;
-          }
+    final size = _parseIspe(bytes);
+    final geometry = size == null
+        ? 'with no readable spatial extents'
+        : '${size.width}×${size.height}';
+    throw UnsupportedError(
+      'Unsupported HEIC/AVIF: the $geometry container carries no decodable '
+      'JPEG image item. This build cannot decode HEVC/AV1-coded items — '
+      'convert the file to JPEG first.',
+    );
+  }
+
+  /// The embedded JPEG streams inside an ISO-BMFF container.
+  ///
+  /// Each candidate is delimited by its own SOI/EOI pair so that several
+  /// items (thumbnail + preview + primary) are returned independently instead
+  /// of one giant slice that decodes as whichever item came first.
+  static List<Uint8List> _embeddedJpegCandidates(Uint8List bytes) {
+    final candidates = <Uint8List>[];
+    for (var i = 0; i + 2 < bytes.length; i++) {
+      if (bytes[i] != 0xFF || bytes[i + 1] != 0xD8 || bytes[i + 2] != 0xFF) {
+        continue;
+      }
+      int? end;
+      for (var j = i + 3; j + 1 < bytes.length; j++) {
+        if (bytes[j] == 0xFF && bytes[j + 1] == 0xD9) {
+          end = j + 2;
+          break;
         }
       }
+      // A truncated stream is still worth a try: the decoder can recover a
+      // partial image from it.
+      candidates.add(
+        Uint8List.sublistView(bytes, i, end ?? bytes.length),
+      );
+      i = (end ?? bytes.length) - 1;
     }
+    return candidates;
+  }
 
-    if (width == null || height == null) {
-      throw UnsupportedError(
-        'Unsupported HEIC/AVIF: container contains no decodable image preview or ispe metadata.',
+  /// Decodes a JPEG byte slice, returning null when it is not decodable.
+  static Future<RgbaImage?> _tryDecodeJpeg(Uint8List slice) async {
+    try {
+      return await decodeJpegRgba(slice);
+    } catch (e, st) {
+      axLog(
+        LogDomain.engine,
+        'JPEG slice decode fallback to image decoder',
+        level: LogLevel.warning,
+        error: e.toString(),
+        stack: st.toString(),
       );
     }
-
-    // Fallback: Valid RGBA buffer with parsed dimensions
-    final length = width * height * 4;
-    final rgba = Uint8List(length);
-    for (var p = 0; p < width * height; p++) {
-      final base = p * 4;
-      rgba[base] = 128;
-      rgba[base + 1] = 128;
-      rgba[base + 2] = 135;
-      rgba[base + 3] = 255;
+    try {
+      final image = img.decodeImage(slice);
+      if (image == null) return null;
+      return RgbaImage(
+        rgba: image.getBytes(order: img.ChannelOrder.rgba),
+        width: image.width,
+        height: image.height,
+      );
+    } catch (e, st) {
+      axLog(
+        LogDomain.engine,
+        'Embedded preview is not a decodable image',
+        level: LogLevel.debug,
+        error: e.toString(),
+        stack: st.toString(),
+      );
+      return null;
     }
-    return RgbaImage(rgba: rgba, width: width, height: height);
+  }
+
+  /// Reads the ISO-BMFF `ispe` spatial extents, if the container carries a
+  /// well-formed one.
+  ///
+  /// The four bytes preceding the `ispe` tag are the box size; a tag that is
+  /// not preceded by a plausible box size is treated as payload noise rather
+  /// than geometry.
+  static ({int width, int height})? _parseIspe(Uint8List bytes) {
+    for (var i = 4; i + 16 <= bytes.length; i++) {
+      if (bytes[i] != 0x69 || // 'i'
+          bytes[i + 1] != 0x73 || // 's'
+          bytes[i + 2] != 0x70 || // 'p'
+          bytes[i + 3] != 0x65) { // 'e'
+        continue;
+      }
+      final boxSize = ByteData.sublistView(
+        bytes,
+        i - 4,
+        i,
+      ).getUint32(0, Endian.big);
+      if (boxSize < 20 || boxSize > bytes.length - (i - 4)) continue;
+      final data = ByteData.sublistView(bytes, i + 8, i + 16);
+      final width = data.getUint32(0, Endian.big);
+      final height = data.getUint32(4, Endian.big);
+      if (width > 0 && height > 0 && width < 32768 && height < 32768) {
+        return (width: width, height: height);
+      }
+    }
+    return null;
   }
 
   /// Decodes an image into a bounded proxy buffer (<= [maxDim], ~2 MP) for AI / mask /
