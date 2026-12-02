@@ -8,6 +8,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:aperturex/color/grade_spec.dart';
 import 'package:aperturex/color/lut_atlas.dart';
 import 'package:aperturex/color/lut_texture.dart';
+import 'package:aperturex/core/perf/perf_gate.dart';
 import 'package:aperturex/edit/recipe.dart';
 import 'package:aperturex/engine/engine.dart';
 import 'package:aperturex/viewport/viewport_transform.dart';
@@ -18,7 +19,7 @@ import 'package:aperturex/viewport/viewport_transform.dart';
 ///
 /// Run on a pinned device profile (issue #17's "pinned device"):
 ///   flutter test integration_test/perf_harness_test.dart -d device-id
-///   PERF_STRICT=1 ...   # enforce the 60 fps frame gate (default: report-only)
+///   PERF_STRICT=0 ...   # report-only (default: enforce the 60 fps gate)
 ///   PERF_IMAGE_MP=12 ...  # open size in megapixels (default 3)
 ///
 /// The scrub loop here mirrors `ImageCanvas._rebuildLut` (bakeLut3d +
@@ -71,8 +72,7 @@ void main() {
         'p95=${p95.toStringAsFixed(2)}ms '
         'budget=${(1000 / 60).toStringAsFixed(2)}ms (60 fps)');
 
-    if (Platform.environment['PERF_STRICT'] == '1' ||
-        Platform.environment['CI'] == 'true') {
+    if (perfGateIsStrict()) {
       expect(p95, lessThan(1000 / 60),
           reason: 'p95 raster over the 60 fps budget on the pinned profile');
     }

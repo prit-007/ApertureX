@@ -465,51 +465,69 @@ pub fn export_tiff16_linear(
 
 /// Fast-path extraction of the embedded JPEG preview from a RAW file container (ARW, CR2, NEF, DNG, RW2).
 /// Allows instant <50ms viewport open while full linear demosaicing runs in the background.
+///
+/// Camera RAW files usually embed **two** JPEG streams: a small thumbnail and a
+/// large full-resolution preview. Each stream is delimited by its own SOI/EOI
+/// pair, and the largest one wins — the thumbnail must never shadow the
+/// high-resolution preview.
+///
+/// The previous implementation scanned from the first SOI to the *last* EOI in
+/// the file, so the returned slice spanned the thumbnail **and** the preview.
+/// A JPEG decoder stops at the first EOI, so the "largest preview" it selected
+/// actually decoded as the thumbnail.
 pub fn extract_embedded_preview_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     if bytes.len() < 1024 {
         return None;
     }
 
-    let mut best_start = None;
-    let mut best_len = 0;
-    let mut i = 0;
-    let max_search = bytes.len().saturating_sub(4);
+    /// Smallest embedded stream considered a usable preview.
+    const MIN_PREVIEW_BYTES: usize = 16 * 1024;
+    /// Upper bound on how far we look for an EOI from an SOI.
+    const MAX_STREAM_BYTES: usize = 35 * 1024 * 1024;
 
-    while i < max_search {
+    let mut best: Option<(usize, usize)> = None;
+    let mut best_len = 0usize;
+    let mut i = 0usize;
+
+    while i + 2 < bytes.len() {
         // Look for JPEG SOI: 0xFF, 0xD8, 0xFF
-        if bytes[i] == 0xFF && bytes[i + 1] == 0xD8 && bytes[i + 2] == 0xFF {
-            let start = i;
-            let mut j = start + 2;
-            let end_search = (start + 35 * 1024 * 1024).min(bytes.len() - 1);
-            let mut last_eoi = None;
-            while j < end_search {
-                if bytes[j] == 0xFF && bytes[j + 1] == 0xD9 {
-                    last_eoi = Some(j + 2);
-                    j += 2;
-                } else {
-                    j += 1;
-                }
-            }
-
-            if let Some(end) = last_eoi {
-                let len = end - start;
-                // Prefer the largest preview (which is the high-res embedded preview, not tiny thumb)
-                if len > best_len && len >= 16 * 1024 {
-                    best_len = len;
-                    best_start = Some((start, end));
-                }
-                i = end;
-                continue;
-            }
+        if bytes[i] != 0xFF || bytes[i + 1] != 0xD8 || bytes[i + 2] != 0xFF {
+            i += 1;
+            continue;
         }
-        i += 1;
+
+        let start = i;
+        // The first EOI after SOI terminates this JPEG stream. A bare 0xFF 0xD9
+        // cannot occur inside entropy-coded data (it would be byte-stuffed as
+        // 0xFF 0x00), so this is the true end of the stream.
+        let limit = (start + MAX_STREAM_BYTES).min(bytes.len());
+        let mut end = None;
+        let mut j = start + 3;
+        while j + 1 < limit {
+            if bytes[j] == 0xFF && bytes[j + 1] == 0xD9 {
+                end = Some(j + 2);
+                break;
+            }
+            j += 1;
+        }
+
+        let Some(end) = end else {
+            // A truncated stream with no terminator: stop, there is no usable
+            // preview beyond this point.
+            break;
+        };
+
+        let len = end - start;
+        // Prefer the largest preview (the high-res embedded preview, not the thumbnail).
+        if len > best_len && len >= MIN_PREVIEW_BYTES {
+            best_len = len;
+            best = Some((start, end));
+        }
+        // Resume after this stream so the next embedded JPEG is examined too.
+        i = end;
     }
 
-    if let Some((start, end)) = best_start {
-        Some(bytes[start..end].to_vec())
-    } else {
-        None
-    }
+    best.map(|(start, end)| bytes[start..end].to_vec())
 }
 
 fn flat_to_mat3(flat: &[f32]) -> Option<Mat3> {

@@ -9,9 +9,35 @@ enum UpdateStatus {
   error,
 }
 
+/// Outcome of an update check.
+///
+/// The three states are deliberately distinct: a failed check must never be
+/// reported as "you are up to date", otherwise a user on a plane (or behind a
+/// firewall) is told there is no update when the check never actually ran.
+class UpdateCheckResult {
+  const UpdateCheckResult.upToDate()
+      : release = null,
+        error = null;
+
+  const UpdateCheckResult.available(AppReleaseInfo this.release) : error = null;
+
+  const UpdateCheckResult.failed(String this.error) : release = null;
+
+  /// The newer release, when one exists.
+  final AppReleaseInfo? release;
+
+  /// Why the check failed, when it did.
+  final String? error;
+
+  /// Whether a newer release is available.
+  bool get hasUpdate => release != null;
+
+  /// Whether the check itself failed (network, HTTP status, malformed body).
+  bool get failed => error != null;
+}
+
 /// Release metadata retrieved from GitHub Releases API.
 class AppReleaseInfo {
-
   const AppReleaseInfo({
     required this.tagName,
     required this.version,

@@ -193,9 +193,6 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       case 'heic':
         Navigator.of(context).pop(ExportAction.saveHeic);
         break;
-      case 'avif':
-        Navigator.of(context).pop(ExportAction.saveAvif);
-        break;
       case 'jpeg':
       default:
         Navigator.of(context).pop(ExportAction.saveToPhotos);
@@ -509,7 +506,6 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   segments: [
                     const ButtonSegment(value: 'jpeg', label: Text('JPEG')),
                     const ButtonSegment(value: 'heic', label: Text('HEIF (ISO-BMFF)')),
-                    const ButtonSegment(value: 'avif', label: Text('AVIF (ISO-BMFF)')),
                     const ButtonSegment(value: 'png', label: Text('PNG')),
                     const ButtonSegment(value: 'tiff16', label: Text('TIFF 16-bit')),
                     if (widget.isRaw)
@@ -521,7 +517,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     brandingNotifier.setFormat(set.first);
                   },
                 ),
-                if (_selectedFormat == 'heic' || _selectedFormat == 'avif') ...[
+                if (_selectedFormat == 'heic') ...[
                   Padding(
                     padding: const EdgeInsets.only(top: Insets.xs, bottom: 2),
                     child: Row(
@@ -548,8 +544,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 ],
                 const SizedBox(height: Insets.sm),
                 if (_selectedFormat == 'jpeg' ||
-                    _selectedFormat == 'heic' ||
-                    _selectedFormat == 'avif') ...[
+                    _selectedFormat == 'heic') ...[
                   Row(
                     children: [
                       Text(

@@ -17,7 +17,6 @@ enum ExportAction {
   saveDngWithXmp,
   saveTiff16,
   saveHeic,
-  saveAvif,
   share,
   sharePresetCard,
   backgroundExport,

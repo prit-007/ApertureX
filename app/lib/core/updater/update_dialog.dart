@@ -33,14 +33,27 @@ class UpdateDialog extends StatefulWidget {
       ),
     );
 
-    final release = await AppUpdater.checkForUpdate();
+    final result = await AppUpdater.checkForUpdate();
     if (!context.mounted) return;
 
+    messenger?.hideCurrentSnackBar();
+
+    if (result.failed) {
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not reach the update server. Check your connection and try again.',
+          ),
+          duration: Duration(seconds: 4),
+        ),
+      );
+      return;
+    }
+
+    final release = result.release;
     if (release != null) {
-      messenger?.hideCurrentSnackBar();
       await UpdateDialog.show(context, release);
     } else {
-      messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
         const SnackBar(
           content: Text('ApertureX is up to date (v${AppUpdater.currentVersion})'),

@@ -28,3 +28,5 @@ Built for a photographer's workflow:
 ApertureX processes 100% on-device. It has no ads, accounts, or telemetry;
 your photos, edits, and metadata stay on your device. Optional features like
 update checks and preset sync are strictly opt-in. Licensed GPL-3.0-or-later.
+
+Privacy policy: https://github.com/prit-007/ApertureX/blob/HEAD/PRIVACY.md

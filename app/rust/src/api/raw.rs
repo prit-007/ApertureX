@@ -254,4 +254,48 @@ mod tests {
         let extracted = raw_extract_embedded_preview(mock_raw).expect("Must extract JPEG");
         assert_eq!(extracted, jpeg);
     }
+
+    /// Builds a syntactically framed JPEG stream of `len` bytes.
+    fn framed_jpeg(len: usize) -> Vec<u8> {
+        let mut jpeg = vec![0u8; len];
+        jpeg[0] = 0xFF;
+        jpeg[1] = 0xD8;
+        jpeg[2] = 0xFF;
+        let last = jpeg.len() - 1;
+        jpeg[last - 1] = 0xFF;
+        jpeg[last] = 0xD9;
+        jpeg
+    }
+
+    #[test]
+    fn raw_extract_embedded_preview_prefers_the_largest_stream() {
+        // A RAW container embeds a small thumbnail *before* the large preview.
+        // Selecting the first stream would hand back the thumbnail.
+        let thumbnail = framed_jpeg(17_000);
+        let preview = framed_jpeg(64_000);
+
+        let mut container = vec![0xAA; 4096];
+        container.extend_from_slice(&thumbnail);
+        container.extend_from_slice(&preview);
+        container.extend_from_slice(&[0xBB; 1024]);
+
+        let extracted = raw_extract_embedded_preview(container).expect("Must extract JPEG");
+        assert_eq!(extracted, preview);
+    }
+
+    #[test]
+    fn raw_extract_embedded_preview_does_not_span_multiple_streams() {
+        // The extracted slice must be exactly one stream: SOI .. first EOI.
+        let thumbnail = framed_jpeg(17_000);
+        let preview = framed_jpeg(64_000);
+
+        let mut container = vec![0xAA; 4096];
+        container.extend_from_slice(&thumbnail);
+        container.extend_from_slice(&preview);
+
+        let extracted = raw_extract_embedded_preview(container).expect("Must extract JPEG");
+        assert_eq!(extracted.len(), preview.len());
+        assert!(extracted.starts_with(&[0xFF, 0xD8]));
+        assert!(extracted.ends_with(&[0xFF, 0xD9]));
+    }
 }

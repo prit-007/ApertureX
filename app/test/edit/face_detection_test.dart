@@ -1,20 +1,16 @@
-import 'dart:io';
 
 import 'package:aperturex/engine/engine.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../helpers/rust_engine.dart';
 
 void main() {
-  final rustDylib =
-      '${Directory.current.path}/rust/target/debug/librust_lib_aperturex.so';
-  final rustAvailable = File(rustDylib).existsSync();
-
-  var rustReady = false;
+      var rustReady = false;
 
   setUpAll(() async {
     try {
-      if (rustAvailable) {
-        await RustLib.init(externalLibrary: ExternalLibrary.open(rustDylib));
+      if (rustEngineAvailable) {
+        await initRustEngine();
         rustReady = true;
       }
     } catch (_) {}
@@ -29,7 +25,7 @@ void main() {
         height: 0,
       );
       expect(faces, isEmpty);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('detectFace returns null when no faces are detected in uniform grey proxy', () async {
       if (!rustReady) return;
@@ -40,6 +36,6 @@ void main() {
         height: 64,
       );
       expect(face, isNull);
-    });
+    }, skip: rustEngineSkipReason);
   });
 }

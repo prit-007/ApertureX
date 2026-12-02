@@ -19,7 +19,7 @@ import 'package:aperturex/gallery/gallery_screen.dart';
 import 'package:aperturex/gallery/gallery_source.dart';
 import 'package:aperturex/platform/photo_saver.dart';
 import 'package:aperturex/settings/export_settings.dart';
-import 'package:aperturex/src/rust/frb_generated.dart';
+import '../helpers/rust_engine.dart';
 
 /// A valid 1×1 PNG so `Image.memory` decodes in tests.
 final Uint8List _png = Uint8List.fromList(const [
@@ -407,23 +407,10 @@ void main() {
   });
 
   group('desktop batch destination (#104)', () {
-    // Real-pipeline tests need the host debug dylib; CI runs `flutter test`
-    // before `cargo build`, so the dylib may be absent (fresh runner, cold
-    // rust-cache) — those tests skip with a visible reason instead of
-    // failing, same spirit as c2pa_service_test's mock fallback.
-    final rustDylib =
-        '${Directory.current.path}/rust/target/debug/librust_lib_aperturex.so';
-    final rustAvailable = File(rustDylib).existsSync();
-
-    setUpAll(() async {
-      try {
-        if (rustAvailable) {
-          await RustLib.init(externalLibrary: ExternalLibrary.open(rustDylib));
-        }
-      } catch (_) {
-        // Rust not available in this environment; tests requiring it skip individually.
-      }
-    });
+    // Real-pipeline tests need the host debug dylib. CI builds it before
+    // `flutter test`, so these run for real there; locally they carry a
+    // visible skip reason instead of silently passing.
+    setUpAll(initRustEngine);
 
     /// A real 8×6 JPEG — the real pipeline decodes JPEG, not the PNG fixture.
     Uint8List realJpeg() {
@@ -555,9 +542,7 @@ void main() {
       expect(dest.listSync(), hasLength(2), reason: 'exactly the two exports');
       expect(progress.where((p) => p.started).length, 2);
       expect(progress.where((p) => !p.started).length, 2);
-    }, skip: rustAvailable
-        ? false
-        : 'rust/target/debug dylib not built in this environment');
+}, skip: rustEngineSkipReason);
 
     test('mobile batch routes real exports through the gallery sink', () async {
       final sink = _RecordingSink();
@@ -583,8 +568,6 @@ void main() {
           reason: 'gal name without extension (gal doc contract)');
       expect(sink.byteSaves.single.$1[0], 0xFF);
       expect(sink.byteSaves.single.$1[1], 0xD8);
-    }, skip: rustAvailable
-        ? false
-        : 'rust/target/debug dylib not built in this environment');
+}, skip: rustEngineSkipReason);
   });
 }

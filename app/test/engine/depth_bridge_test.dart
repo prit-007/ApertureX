@@ -1,32 +1,14 @@
-import 'dart:io';
 
 import 'package:aperturex/engine/engine.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../helpers/rust_engine.dart';
 
 void main() {
-  final rustDylib =
-      '${Directory.current.path}/rust/target/debug/librust_lib_aperturex.so';
-  final rustAvailable = File(rustDylib).existsSync();
-
-  setUpAll(() async {
-    try {
-      if (rustAvailable) {
-        await RustLib.init(
-          externalLibrary: ExternalLibrary.open(rustDylib),
-          forceSameCodegenVersion: false,
-        );
-      }
-    } catch (_) {
-      // Rust not available in this environment; tests requiring it skip individually.
-    }
-  });
+  setUpAll(initRustEngine);
 
   group('AxEngine depth bridge', () {
     test('generateDepthVisualizerRgba maps near/focus/far to amber/gray/teal', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final heatmap = await AxEngine.generateDepthVisualizerRgba(
         depth: [0.0, 0.5, 1.0],
         width: 3,
@@ -50,23 +32,17 @@ void main() {
       expect(heatmap[9], 180);
       expect(heatmap[10], 200);
       expect(heatmap[11], 255);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('setActiveMlModel returns false for nonexistent model path', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final ok = await AxEngine.setActiveMlModel(
         task: 'depth',
         path: '/nonexistent/depth_anything_v2_vits.onnx',
       );
       expect(ok, isFalse);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('estimateDepthMapWithModel falls back to synthetic depth plane for missing model', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(16 * 16 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 128;
@@ -84,6 +60,6 @@ void main() {
       for (final d in depth) {
         expect(d >= 0.0 && d <= 1.0, isTrue);
       }
-    });
+    }, skip: rustEngineSkipReason);
   });
 }

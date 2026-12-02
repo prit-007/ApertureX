@@ -169,4 +169,58 @@ void main() {
       expect(parsed.toAtlasRgba(), original.toAtlasRgba());
     });
   });
+
+  group('CubeLut memory bounds', () {
+    test('the usable cube size is capped at the engine LUT size', () {
+      expect(CubeLut.maxCubeSize, 65);
+    });
+
+    test('a source cube above the source cap is rejected before allocation',
+        () {
+      // A 256³ cube would need 50M entries — 600 MB as a float buffer. The
+      // parser must refuse it instead of trying to allocate it.
+      const header = 'LUT_3D_SIZE 256\n';
+      expect(
+        () => CubeLut.parse(header),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('256'),
+          ),
+        ),
+      );
+    });
+
+    test('an oversized source cube is resampled down to the cap', () {
+      // A 66³ identity LUT must come back as a 65³ identity LUT.
+      const src = 66;
+      final buf = StringBuffer('LUT_3D_SIZE $src\n');
+      for (var b = 0; b < src; b++) {
+        for (var g = 0; g < src; g++) {
+          for (var r = 0; r < src; r++) {
+            buf.writeln(
+              '${r / (src - 1)} ${g / (src - 1)} ${b / (src - 1)}',
+            );
+          }
+        }
+      }
+      final lut = CubeLut.parse(buf.toString());
+      expect(lut.size, CubeLut.maxCubeSize);
+      expect(lut.data.length, CubeLut.maxCubeSize * 3 * CubeLut.maxCubeSize * CubeLut.maxCubeSize);
+      // The white corner survives the resample.
+      final last = lut.size - 1;
+      final i = (last + last * lut.size + last * lut.size * lut.size) * 3;
+      expect(lut.data[i], closeTo(1.0, 1e-3));
+      expect(lut.data[i + 1], closeTo(1.0, 1e-3));
+      expect(lut.data[i + 2], closeTo(1.0, 1e-3));
+    });
+
+    test('a .3dl grid above the source cap is rejected', () {
+      expect(
+        () => CubeLut.parse3dl('Mesh 256 10\n'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
 }

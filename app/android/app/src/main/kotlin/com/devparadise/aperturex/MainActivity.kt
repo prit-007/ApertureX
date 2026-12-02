@@ -223,6 +223,50 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Background export queue: starts/updates/stops the foreground service
+        // that keeps the process alive while an export runs.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EXPORT_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "start" -> {
+                            startBackgroundExportService(call.argument("title"), call.argument("progress"))
+                            result.success(null)
+                        }
+                        "update" -> {
+                            startBackgroundExportService(call.argument("title"), call.argument("progress"))
+                            result.success(null)
+                        }
+                        "stop" -> {
+                            stopBackgroundExportService()
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (t: Throwable) {
+                    NativeLog.record("background export channel '${call.method}' failed", t)
+                    result.error("native_error", t.message, null)
+                }
+            }
+    }
+
+    private fun startBackgroundExportService(title: String?, progress: Double?) {
+        val intent = Intent(this, BackgroundExportService::class.java)
+        intent.putExtra(BackgroundExportService.EXTRA_TITLE, title ?: BackgroundExportService.DEFAULT_TITLE)
+        val percent = progress?.let { Math.round(it * 100.0).toInt() } ?: -1
+        intent.putExtra(BackgroundExportService.EXTRA_PROGRESS, percent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun stopBackgroundExportService() {
+        val intent = Intent(this, BackgroundExportService::class.java)
+        intent.action = BackgroundExportService.ACTION_STOP
+        startService(intent)
     }
 
     private fun createTexture(flutterEngine: FlutterEngine, widthArg: Int?, heightArg: Int?, result: MethodChannel.Result) {
@@ -343,6 +387,7 @@ class MainActivity : FlutterActivity() {
         private const val ROI_CHANNEL = "aperturex/roi_decode"
         private const val NATIVE_CHANNEL = "aperturex/native_log"
         private const val INTENT_CHANNEL = "aperturex/incoming_intent"
+        private const val EXPORT_CHANNEL = "aperturex/background_export"
         private const val REQUEST_STORAGE_PERMISSION = 1001
 
         init {

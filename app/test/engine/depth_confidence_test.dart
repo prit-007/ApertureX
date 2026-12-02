@@ -1,33 +1,15 @@
-import 'dart:io';
 
 import 'package:aperturex/engine/engine.dart';
 import 'package:aperturex/src/rust/api/color.dart' show FaceBox;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../helpers/rust_engine.dart';
 
 void main() {
-  final rustDylib =
-      '${Directory.current.path}/rust/target/debug/librust_lib_aperturex.so';
-  final rustAvailable = File(rustDylib).existsSync();
-
-  setUpAll(() async {
-    try {
-      if (rustAvailable) {
-        await RustLib.init(
-          externalLibrary: ExternalLibrary.open(rustDylib),
-          forceSameCodegenVersion: false,
-        );
-      }
-    } catch (_) {
-      // Rust not available in this environment; tests requiring it skip individually.
-    }
-  });
+  setUpAll(initRustEngine);
 
   group('AxEngine depth confidence', () {
     test('depthConfidence is in unit range', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(16 * 16 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 128;
@@ -41,12 +23,9 @@ void main() {
         height: 16,
       );
       expect(conf >= 0.0 && conf <= 1.0, isTrue);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('depthConfidence textureless is low', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(32 * 32 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 128;
@@ -61,12 +40,9 @@ void main() {
       );
       expect(conf < 0.5, isTrue,
           reason: 'textureless image should have low confidence: $conf');
-    });
+    }, skip: rustEngineSkipReason);
 
     test('depthConfidence textured is higher than textureless', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final textureless = Uint8List(32 * 32 * 4);
       for (var i = 0; i < textureless.length; i += 4) {
         textureless[i] = 128;
@@ -100,24 +76,18 @@ void main() {
       expect(confTextured > confTextureless, isTrue,
           reason:
               'textured ($confTextured) > textureless ($confTextureless)');
-    });
+    }, skip: rustEngineSkipReason);
   });
 
   group('AxEngine face detection availability', () {
     test('faceDetectionAvailable returns bool', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final available = await AxEngine.faceDetectionAvailable();
       expect([true, false], contains(available));
-    });
+    }, skip: rustEngineSkipReason);
   });
 
   group('AxEngine portrait blur', () {
     test('blurApplyPortrait output length matches input', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(32 * 32 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 128;
@@ -132,12 +102,9 @@ void main() {
         amount: 0.4,
       );
       expect(out.length, 32 * 32 * 4);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('blurApplyPortrait default amount is subtle', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(32 * 32 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 200;
@@ -152,12 +119,9 @@ void main() {
         amount: 0.4,
       );
       expect(out.length, 32 * 32 * 4);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('blurApplyPortrait with checkerboard (no faces) does not error', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(32 * 32 * 4);
       for (var y = 0; y < 32; y++) {
         for (var x = 0; x < 32; x++) {
@@ -176,7 +140,7 @@ void main() {
         amount: 0.4,
       );
       expect(out.length, 32 * 32 * 4);
-    });
+    }, skip: rustEngineSkipReason);
   });
 
   group('AxEngine face-aware auto-tone', () {
@@ -192,9 +156,6 @@ void main() {
     }
 
     test('autoToneWithFaces returns map with expected keys', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(16 * 16 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 46;
@@ -219,12 +180,9 @@ void main() {
       expect(m.containsKey('vibrance'), isTrue);
       expect(m.containsKey('whites'), isTrue);
       expect(m.containsKey('blacks'), isTrue);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('autoToneWithFaces with no faces matches autoTone', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final rgba = Uint8List(16 * 16 * 4);
       for (var i = 0; i < rgba.length; i += 4) {
         rgba[i] = 46;
@@ -236,17 +194,14 @@ void main() {
       final withFaces = await AxEngine.autoToneWithFaces(jpeg: jpeg, faces: const []);
       final withoutFaces = await AxEngine.autoTone(jpeg);
       expect(withFaces, withoutFaces);
-    });
+    }, skip: rustEngineSkipReason);
 
     test('autoToneWithFaces invalid JPEG returns null', () async {
-      if (!rustAvailable) {
-        return;
-      }
       final result = await AxEngine.autoToneWithFaces(
         jpeg: Uint8List(0),
         faces: const [],
       );
       expect(result, isNull);
-    });
+    }, skip: rustEngineSkipReason);
   });
 }

@@ -116,6 +116,10 @@ opt-in and user-initiated. The offline integrity is guarded: [`app/test/core/off
 enforces that external network dependencies are strictly accounted for and verified.
 The same transparency is shown in-app under **Settings → About & Privacy**.
 
+The full, standalone policy is [`PRIVACY.md`](PRIVACY.md) — it lists every
+permission the app requests, every network endpoint it can reach, and where
+each piece of local data is stored.
+
 ---
 
 ## Why this exists
