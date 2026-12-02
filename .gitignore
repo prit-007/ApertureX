@@ -29,5 +29,8 @@ __pycache__/
 # OS
 .DS_Store
 
+# Playwright MCP artifacts
+.playwright-mcp/
+
 # Vite/Vue frontend dependencies
 site/node_modules/
