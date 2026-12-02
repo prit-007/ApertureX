@@ -236,48 +236,53 @@ pub fn get_transformed_depth_map_for_export(
     ))
 }
 
+/// Opens a decoded frame as a resident proxy, downscaling to [max_dim].
+fn open_decoded(rgba: Vec<u8>, width: usize, height: usize, max_dim: u32) -> u64 {
+    if max_dim > 0 && width.max(height) > max_dim as usize {
+        let (downscaled, nw, nh) =
+            crate::geometry::downscale(&rgba, width, height, max_dim as usize);
+        open(downscaled, nw as u32, nh as u32)
+    } else {
+        open(rgba, width as u32, height as u32)
+    }
+}
+
 /// Decodes a JPEG (or camera RAW format) into a resident proxy.
 pub fn open_jpeg(jpeg_bytes: Vec<u8>, max_dim: u32) -> Result<u64, String> {
     if let Ok(decoded) = crate::decode::decode_rgba(&jpeg_bytes) {
-        let (rgba, w, h) = if max_dim > 0 && decoded.width.max(decoded.height) > max_dim as usize {
-            let (downscaled, nw, nh) = crate::geometry::downscale(
-                &decoded.rgba,
-                decoded.width,
-                decoded.height,
-                max_dim as usize,
-            );
-            (downscaled, nw as u32, nh as u32)
-        } else {
-            (decoded.rgba, decoded.width as u32, decoded.height as u32)
-        };
-        let handle = open(rgba, w, h);
+        let handle = open_decoded(decoded.rgba, decoded.width, decoded.height, max_dim);
         if let Some((depth_u8, dw, dh)) = crate::exif::extract_embedded_depth(&jpeg_bytes) {
             let _ = set_embedded_depth(handle, depth_u8, dw as u32, dh as u32);
         }
         return Ok(handle);
     }
 
-    // Fallback 1: check for high-res embedded JPEG in RAW files (CR2, NEF, ARW, DNG)
+    // Fallback 1: a standalone embedded JPEG preview in a RAW container
+    // (CR2, NEF, ARW).
+    //
+    // The embedded bytes are decoded directly instead of re-entering this
+    // function. Re-entering it is unbounded: a container whose embedded
+    // streams are *not* standalone JPEGs (a tiled DNG, for instance) yields
+    // bytes that still fail to decode, which would be extracted again and
+    // again until the stack overflowed.
     if let Some(embedded) = crate::raw::extract_embedded_preview_jpeg(&jpeg_bytes) {
-        if let Ok(handle) = open_jpeg(embedded, max_dim) {
+        if let Ok(decoded) = crate::decode::decode_rgba(&embedded) {
+            let handle = open_decoded(decoded.rgba, decoded.width, decoded.height, max_dim);
+            if let Some((depth_u8, dw, dh)) = crate::exif::extract_embedded_depth(&embedded) {
+                let _ = set_embedded_depth(handle, depth_u8, dw as u32, dh as u32);
+            }
             return Ok(handle);
         }
     }
 
     // Fallback 2: decode as camera RAW (DNG, CR2, NEF, ARW, etc.)
     if let Ok(decoded) = crate::api::raw::decode_raw_rgba(jpeg_bytes) {
-        let (rgba, w, h) = if max_dim > 0 && decoded.width.max(decoded.height) > max_dim {
-            let (downscaled, nw, nh) = crate::geometry::downscale(
-                &decoded.rgba,
-                decoded.width as usize,
-                decoded.height as usize,
-                max_dim as usize,
-            );
-            (downscaled, nw as u32, nh as u32)
-        } else {
-            (decoded.rgba, decoded.width, decoded.height)
-        };
-        return Ok(open(rgba, w, h));
+        return Ok(open_decoded(
+            decoded.rgba,
+            decoded.width as usize,
+            decoded.height as usize,
+            max_dim,
+        ));
     }
 
     Err("Failed to decode image as JPEG or RAW".to_string())

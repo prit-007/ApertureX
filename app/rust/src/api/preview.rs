@@ -818,4 +818,26 @@ mod tests {
             preview_close(handle);
         }
     }
+
+    #[test]
+    fn test_preview_open_jpeg_does_not_recurse_on_an_undecodable_container() {
+        // A container whose embedded streams are framed like a JPEG but are
+        // not decodable must return an error. Re-entering the decode path
+        // would extract the same bytes forever and overflow the stack.
+        let mut container = vec![0xAA; 4096];
+        let mut stream = vec![0u8; 17_000];
+        stream[0] = 0xFF;
+        stream[1] = 0xD8;
+        stream[2] = 0xFF;
+        let last = stream.len() - 1;
+        stream[last - 1] = 0xFF;
+        stream[last] = 0xD9;
+        container.extend_from_slice(&stream);
+
+        let result = preview_open_jpeg(container, 1024);
+        assert!(
+            result.is_err(),
+            "an undecodable container must fail instead of recursing"
+        );
+    }
 }
