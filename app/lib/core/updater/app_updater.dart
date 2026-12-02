@@ -5,9 +5,14 @@ import '../log/activity_log.dart';
 import '../log/log_providers.dart';
 import 'app_update_model.dart';
 
+/// Fetches the raw JSON body of the GitHub "latest release" endpoint.
+///
+/// Injected so the update check can be exercised without a live network.
+typedef ReleaseJsonFetcher = Future<String> Function();
+
 /// Client for checking GitHub Releases and downloading OTA updates for ApertureX.
 class AppUpdater {
-  static const String currentVersion = '0.3.9+9';
+  static const String currentVersion = '0.4.0+10';
   static const String githubRepo = 'prit-007/ApertureX';
 
   /// Dynamically extracts the app version from [PackageInfo] with fallback.
@@ -61,42 +66,66 @@ class AppUpdater {
   }
 
   /// Checks GitHub Releases API for the latest published release.
-  /// Returns [AppReleaseInfo] if a newer version is available, or null if up to date.
-  static Future<AppReleaseInfo?> checkForUpdate({
+  ///
+  /// Returns [UpdateCheckResult.available] when a newer release exists,
+  /// [UpdateCheckResult.upToDate] when the installed build is current, and
+  /// [UpdateCheckResult.failed] when the check could not be completed. The
+  /// failed state is never collapsed into "up to date" — a network error must
+  /// not tell the user they are on the latest build.
+  static Future<UpdateCheckResult> checkForUpdate({
+    ReleaseJsonFetcher? fetcher,
     HttpClient? client,
     String? repoOverride,
+    String? currentVersionOverride,
   }) async {
-    final curVer = await getAppVersion();
+    final curVer = currentVersionOverride ?? await getAppVersion();
     final repo = repoOverride ?? githubRepo;
-    final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
 
-    final httpClient = client ?? HttpClient();
     try {
-      final request = await httpClient.getUrl(uri);
-      request.headers.set('User-Agent', 'ApertureX-App');
-      request.headers.set('Accept', 'application/vnd.github.v3+json');
-
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        return null;
-      }
-
-      final body = await response.transform(utf8.decoder).join();
+      final body = await (fetcher ?? _githubReleaseFetcher(repo, client))();
       final json = jsonDecode(body) as Map<String, dynamic>;
       final release = AppReleaseInfo.fromJson(json);
 
       if (isNewerVersion(release.version, curVer)) {
-        return release;
+        return UpdateCheckResult.available(release);
       }
-      return null;
+      return const UpdateCheckResult.upToDate();
     } catch (e, st) {
-      axLog(LogDomain.app, 'GitHub release check fallback: $e', level: LogLevel.debug, error: e.toString(), stack: st.toString());
-      return null;
-    } finally {
-      if (client == null) {
-        httpClient.close();
-      }
+      axLog(
+        LogDomain.app,
+        'GitHub release check failed: $e',
+        level: LogLevel.warning,
+        error: e.toString(),
+        stack: st.toString(),
+      );
+      return UpdateCheckResult.failed(e.toString());
     }
+  }
+
+  /// The default fetcher: GET the GitHub Releases "latest" endpoint.
+  static ReleaseJsonFetcher _githubReleaseFetcher(String repo, HttpClient? client) {
+    return () async {
+      final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
+      final httpClient = client ?? HttpClient();
+      try {
+        final request = await httpClient.getUrl(uri);
+        request.headers.set('User-Agent', 'ApertureX-App');
+        request.headers.set('Accept', 'application/vnd.github.v3+json');
+
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException(
+            'GitHub release check returned HTTP ${response.statusCode}',
+            uri: uri,
+          );
+        }
+        return response.transform(utf8.decoder).join();
+      } finally {
+        if (client == null) {
+          httpClient.close();
+        }
+      }
+    };
   }
 
   /// Streams the APK download to [destinationPath], reporting byte progress.
