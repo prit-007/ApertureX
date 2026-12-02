@@ -1785,6 +1785,29 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         ? Size(_baseW.toDouble(), _baseH.toDouble())
         : Size(proxySource.width.toDouble(), proxySource.height.toDouble());
 
+    // Register the 1:1 zoom listener during build (not inside LayoutBuilder,
+    // which runs during layout and violates Riverpod's debugDoingBuild gate).
+    ref.listen<bool>(zoom100Provider, (prev, next) {
+      if (!mounted) return;
+      final targetScale = next ? 2.5 : 1.0;
+      final anchor = Offset(_lastBounds.width / 2, _lastBounds.height / 2);
+      final scene = _toScene(anchor);
+      final nextOffset = _clampOffset(
+        anchor - scene * targetScale,
+        targetScale,
+        _lastFitted,
+        _lastBounds,
+      );
+      setState(() {
+        _scale = targetScale;
+        _offset = nextOffset;
+      });
+      _publishTransform(
+        CanvasTransform(fitted: _lastFitted, offset: nextOffset, scale: targetScale),
+        immediate: true,
+      );
+    });
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final bounds = constraints.biggest;
@@ -1792,6 +1815,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         final boundsChanged = _lastBounds != bounds && _lastBounds != Size.zero;
         _lastFitted = fitted;
         _lastBounds = bounds;
+        final blurEnabled = ref.watch(
+          recipeControllerProvider.select((s) => s.recipe.blurEnabled),
+        );
+        final lensBlur = ref.watch(lensBlurControllerProvider);
         if (!_viewInitialized) {
           _viewInitialized = true;
           _needsReset = false;
@@ -1837,109 +1864,83 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
             child: RepaintBoundary(
               child: AnimatedBuilder(
                 animation: Listenable.merge([_compare, _maskPeek, _zebraTicker]),
-              builder: (context, _) {
-                // High-zoom tiles (#16): the cached, baked level-0
-                // tiles, drawn over the proxy through the shader.
-                // World rect → fitted rect, same mapping as the
-                // proxy (image px → contain-fit content px).
-                final tiles = _tilesActive && _fullH > 0
-                    ? _visibleTileImages(fitted)
-                    : const <CanvasTile>[];
-                final (zLo, zHi) = zoneMask.isTargeting
-                    ? zoneMask.lumaBounds
-                    : (-1.0, -1.0);
-                final effectiveMaskBlend = zoneMask.isTargeting
-                    ? 1.0
-                    : _maskPeek.value;
-                return PreviewSurface(
-                  // Issue #54 / Flaw 22: actually display the texture Rust is
-                  // writing into; assist modes (zebras, wiper, split compare, soft proof)
-                  // composite as overlays without dropping zero-copy texture.
-                  textureId: effectiveUseTexture ? _textureId : null,
-                  zebraActive: exposureAssist.isActive,
-                  zebraMode: exposureAssist.mode,
-                  zebraTime: _zebraTicker.value * 1.0,
-                  zebraHigh: exposureAssist.zebraHigh,
-                  zebraLow: exposureAssist.zebraLow,
-                  wiperActive: wiper.isActive,
-                  wiperPosition: wiper.position,
-                  wiperOrientation: wiper.orientation,
-                  splitCompareActive: splitCompare.isEnabled,
-                  splitCompareOrientation: splitCompare.orientation,
-                  softProofActive: softProof.enabled,
-                  softProof: softProof,
-                  zoneTargeting: zoneMask.isTargeting,
-                  compareSource: compareSource,
-                  fallback: (_) {
-                    if (lut == null) {
-                      return SizedBox.fromSize(
+                builder: (context, _) {
+                  // High-zoom tiles (#16): the cached, baked level-0
+                  // tiles, drawn over the proxy through the shader.
+                  // World rect → fitted rect, same mapping as the
+                  // proxy (image px → contain-fit content px).
+                  final tiles = _tilesActive && _fullH > 0
+                      ? _visibleTileImages(fitted)
+                      : const <CanvasTile>[];
+                  final (zLo, zHi) = zoneMask.isTargeting
+                      ? zoneMask.lumaBounds
+                      : (-1.0, -1.0);
+                  final effectiveMaskBlend = zoneMask.isTargeting
+                      ? 1.0
+                      : _maskPeek.value;
+                  return PreviewSurface(
+                    // Issue #54 / Flaw 22: actually display the texture Rust is
+                    // writing into; assist modes (zebras, wiper, split compare, soft proof)
+                    // composite as overlays without dropping zero-copy texture.
+                    textureId: effectiveUseTexture ? _textureId : null,
+                    zebraActive: exposureAssist.isActive,
+                    zebraMode: exposureAssist.mode,
+                    zebraTime: _zebraTicker.value * 1.0,
+                    zebraHigh: exposureAssist.zebraHigh,
+                    zebraLow: exposureAssist.zebraLow,
+                    wiperActive: wiper.isActive,
+                    wiperPosition: wiper.position,
+                    wiperOrientation: wiper.orientation,
+                    splitCompareActive: splitCompare.isEnabled,
+                    splitCompareOrientation: splitCompare.orientation,
+                    softProofActive: softProof.enabled,
+                    softProof: softProof,
+                    zoneTargeting: zoneMask.isTargeting,
+                    compareSource: compareSource,
+                    fallback: (_) {
+                      if (lut == null) {
+                        return SizedBox.fromSize(
+                          size: fitted,
+                          child: RawImage(image: proxySource, fit: BoxFit.fill),
+                        );
+                      }
+                      return CustomPaint(
                         size: fitted,
-                        child: RawImage(image: proxySource, fit: BoxFit.fill),
+                        painter: CanvasPainter(
+                          shader: fragShader,
+                          source: proxySource,
+                          compareSource: compareSource,
+                          // Only ever built when `!zeroCopy`, where the
+                          // placeholder gate proved the LUT exists.
+                          lut: lut,
+                          lutSize: _activeLutSize.toDouble(),
+                          dst: Offset.zero & fitted,
+                          blend: _compare.value,
+                          maskBlend: effectiveMaskBlend,
+                          zoneLo: zLo,
+                          zoneHi: zHi,
+                          wiperActive: wiper.isActive,
+                          wiperPosition: wiper.position,
+                          wiperOrientation: wiper.orientation,
+                          splitCompareActive: splitCompare.isEnabled,
+                          splitCompareOrientation: splitCompare.orientation,
+                          zebraMode: exposureAssist.mode,
+                          time: _zebraTicker.value * 1.0,
+                          zebraHigh: exposureAssist.zebraHigh,
+                          zebraLow: exposureAssist.zebraLow,
+                          softProof: softProof,
+                          tiles: tiles,
+                        ),
                       );
-                    }
-                    return CustomPaint(
-                      size: fitted,
-                      painter: CanvasPainter(
-                        shader: fragShader,
-                        source: proxySource,
-                        compareSource: compareSource,
-                        // Only ever built when `!zeroCopy`, where the
-                        // placeholder gate proved the LUT exists.
-                        lut: lut,
-                        lutSize: _activeLutSize.toDouble(),
-                        dst: Offset.zero & fitted,
-                        blend: _compare.value,
-                        maskBlend: effectiveMaskBlend,
-                        zoneLo: zLo,
-                        zoneHi: zHi,
-                        wiperActive: wiper.isActive,
-                        wiperPosition: wiper.position,
-                        wiperOrientation: wiper.orientation,
-                        splitCompareActive: splitCompare.isEnabled,
-                        splitCompareOrientation: splitCompare.orientation,
-                        zebraMode: exposureAssist.mode,
-                        time: _zebraTicker.value * 1.0,
-                        zebraHigh: exposureAssist.zebraHigh,
-                        zebraLow: exposureAssist.zebraLow,
-                        softProof: softProof,
-                        tiles: tiles,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+                    },
+                  );
+                },
+              ),
             ),
           );
           if (widget.heroTag == null) return sized;
           return Hero(tag: widget.heroTag!, child: sized);
         }
-
-        final blurEnabled = ref.watch(
-          recipeControllerProvider.select((s) => s.recipe.blurEnabled),
-        );
-        final lensBlur = ref.watch(lensBlurControllerProvider);
-
-        ref.listen<bool>(zoom100Provider, (prev, next) {
-          if (!mounted) return;
-          final targetScale = next ? 2.5 : 1.0;
-          final anchor = Offset(bounds.width / 2, bounds.height / 2);
-          final scene = _toScene(anchor);
-          final nextOffset = _clampOffset(
-            anchor - scene * targetScale,
-            targetScale,
-            fitted,
-            bounds,
-          );
-          setState(() {
-            _scale = targetScale;
-            _offset = nextOffset;
-          });
-          _publishTransform(
-            CanvasTransform(fitted: fitted, offset: nextOffset, scale: targetScale),
-            immediate: true,
-          );
-        });
 
         return Stack(
           children: [
