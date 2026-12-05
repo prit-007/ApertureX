@@ -52,6 +52,10 @@ pub struct GradeParams {
     pub grade_blending: f32,
     /// Balance (midpoint bias): -1..1, default 0.0.
     pub grade_balance: f32,
+    /// Global color grading wheel: hue (0..1), sat (0..1), lum (-1..1).
+    pub grade_global_hue: f32,
+    pub grade_global_sat: f32,
+    pub grade_global_lum: f32,
 }
 
 impl Default for GradeParams {
@@ -78,6 +82,9 @@ impl Default for GradeParams {
             grade_highlight_lum: 0.0,
             grade_blending: 0.5,
             grade_balance: 0.0,
+            grade_global_hue: 0.0,
+            grade_global_sat: 0.0,
+            grade_global_lum: 0.0,
         }
     }
 }
@@ -286,6 +293,12 @@ fn color_grade(c: [f32; 3], p: GradeParams) -> [f32; 3] {
             p.grade_highlight_lum,
             highlight_w,
         ),
+        (
+            p.grade_global_hue,
+            p.grade_global_sat,
+            p.grade_global_lum,
+            1.0,
+        ),
     ] {
         let factor = sat * weight * 0.5;
         if factor > 0.0 {
@@ -314,8 +327,93 @@ pub const HSL_BANDS: [f32; 8] = [
     180.0 / 360.0, // aqua
     240.0 / 360.0, // blue
     270.0 / 360.0, // purple
-    300.0 / 360.0, // magenta
+    315.0 / 360.0, // magenta
 ];
+
+/// Returns the 8 HSL mixer band centre hues in radians (OkLCh-aligned).
+pub fn band_hues() -> [f32; 8] {
+    [
+        0.0f32.to_radians(),
+        30.0f32.to_radians(),
+        60.0f32.to_radians(),
+        120.0f32.to_radians(),
+        180.0f32.to_radians(),
+        225.0f32.to_radians(),
+        270.0f32.to_radians(),
+        315.0f32.to_radians(),
+    ]
+}
+
+/// Raised-cosine partition-of-unity weights across the 8 hue bands for angle `h` (radians).
+pub fn band_weights(h: f32) -> [f32; 8] {
+    let hues = band_hues();
+    let tau = std::f32::consts::TAU;
+    let h = h.rem_euclid(tau);
+    let mut weights = [0.0f32; 8];
+    for i in 0..8 {
+        let j = (i + 1) % 8;
+        let a = hues[i];
+        let b = if j == 0 { tau } else { hues[j] };
+        let in_span = if j == 0 {
+            h >= a || h < hues[0]
+        } else {
+            h >= a && h < b
+        };
+        if in_span {
+            let span = b - a;
+            let pos = (h - a).rem_euclid(tau);
+            let t = (pos / span).clamp(0.0, 1.0);
+            let w_b = 0.5 * (1.0 - (std::f32::consts::PI * t).cos());
+            weights[i] = 1.0 - w_b;
+            weights[j] = w_b;
+            break;
+        }
+    }
+    weights
+}
+
+/// Public entry point for 4-way color grading (shadows, midtones, highlights, global).
+pub fn grade_pixel_with_global(c: [f32; 3], p: &GradeParams) -> [f32; 3] {
+    color_grade(c, *p)
+}
+
+/// Skin-tone-protected vibrance on linear/display RGB `[0,1]`.
+pub fn vibrance_rgb(c: [f32; 3], amount: f32) -> [f32; 3] {
+    if amount.abs() < 1e-6 {
+        return c;
+    }
+    let max_c = c[0].max(c[1]).max(c[2]);
+    let min_c = c[0].min(c[1]).min(c[2]);
+    let sat = (max_c - min_c).clamp(0.0, 1.0);
+    let luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    // Protect warm/skin hues (where R > G >= B)
+    let skin_protect = if c[0] > c[1] && c[1] >= c[2] {
+        let warm = ((c[0] - c[2]) * 1.5).clamp(0.0, 1.0);
+        1.0 - 0.65 * warm
+    } else {
+        1.0
+    };
+    let boost = 1.0 + amount * (1.0 - sat) * skin_protect;
+    [
+        (luma + (c[0] - luma) * boost).clamp(0.0, 1.0),
+        (luma + (c[1] - luma) * boost).clamp(0.0, 1.0),
+        (luma + (c[2] - luma) * boost).clamp(0.0, 1.0),
+    ]
+}
+
+/// Point Color sample targeting an OkLCh region with half-widths `(wh, wc, wl)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointColorSample {
+    pub target_l: f32,
+    pub target_c: f32,
+    pub target_h: f32,
+    pub dh: f32,
+    pub sat: f32,
+    pub dl: f32,
+    pub wh: f32,
+    pub wc: f32,
+    pub wl: f32,
+}
 
 /// Neutral (all-zero) HSL mix.
 pub const ZERO_HSL: [f32; 24] = [0.0; 24];
@@ -2456,3 +2554,11 @@ mod neon_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "color/band_weights_test.rs"]
+mod band_weights_test;
+
+#[cfg(test)]
+#[path = "color/grade_test.rs"]
+mod grade_test;

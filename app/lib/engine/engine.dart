@@ -1356,6 +1356,50 @@ class AxEngine {
     }
   }
 
+  /// Renders only the visible window of `(frameWidth, frameHeight)` without caching.
+  static Future<RgbaImage> previewRenderWindow(
+    int handle, {
+    required PreviewBaseSpec spec,
+    required List<AdjustmentLayer> layers,
+    List<MaskGroup> maskGroups = const [],
+    List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
+    required int frameWidth,
+    required int frameHeight,
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+  }) => rust_preview.previewRenderWindow(
+    handle: BigInt.from(handle),
+    spec: spec,
+    layers: _mapLayers(layers, maskGroups),
+    retouchPatches: _mapRetouchPatches(retouchPatches),
+    frameW: frameWidth,
+    frameH: frameHeight,
+    x: x,
+    y: y,
+    w: width,
+    h: height,
+  );
+
+  /// Returns the cached base if present, else a fast downscaled preview fitting [maxEdge].
+  static Future<RgbaImage> previewQuickView(int handle, {int maxEdge = 1024}) =>
+      rust_preview.previewQuickView(handle: BigInt.from(handle), maxEdge: maxEdge);
+
+  /// Fire-and-forget background render and cache of [handle].
+  static Future<void> previewPrefetch(
+    int handle, {
+    required PreviewBaseSpec spec,
+    required List<AdjustmentLayer> layers,
+    List<MaskGroup> maskGroups = const [],
+    List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
+  }) => rust_preview.previewPrefetch(
+    handle: BigInt.from(handle),
+    spec: spec,
+    layers: _mapLayers(layers, maskGroups),
+    retouchPatches: _mapRetouchPatches(retouchPatches),
+  );
+
   /// Halo rows of context ([spatial margin]) the high-zoom ROI overlay (#55)
   /// must decode above and below its output band so [bakeRoiBand] sees true
   /// neighbours. Geometry never affects the halo.

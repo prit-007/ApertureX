@@ -633,3 +633,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "optics/defringe_test.rs"]
+mod defringe_test;

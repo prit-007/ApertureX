@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'color.dart';
+import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
@@ -110,6 +111,29 @@ Future<Float32List> refineMask({
   brushRadius: brushRadius,
   filterRadius: filterRadius,
   eps: eps,
+);
+
+/// Remaps normalized mask coordinates from the post-geometry displayed frame
+/// back to pre-warp photo space so masks stay anchored to content across
+/// rotate/flip/crop edits (mirroring LightCraft `mask_space::attach`).
+Future<String> maskAttach({
+  required String maskJson,
+  required String geometryJson,
+}) => RustLib.instance.api.crateApiMaskMaskAttach(
+  maskJson: maskJson,
+  geometryJson: geometryJson,
+);
+
+/// Renders a white-on-black alpha thumbnail for `layer` over the resident
+/// preview source `handle`, fitting `max_edge`.
+Future<RgbaImage> previewMask({
+  required BigInt handle,
+  required MaskLayer layer,
+  required int maxEdge,
+}) => RustLib.instance.api.crateApiMaskPreviewMask(
+  handle: handle,
+  layer: layer,
+  maxEdge: maxEdge,
 );
 
 /// Detected face from YuNet face detection.

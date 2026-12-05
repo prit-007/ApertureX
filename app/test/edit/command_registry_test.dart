@@ -1,0 +1,50 @@
+import 'dart:convert';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:aperturex/edit/parameter.dart';
+import 'package:aperturex/edit/recipe_controller.dart';
+
+void main() {
+  test('recipeControllerUpdateRoutesThroughEngineExecute', () {
+    final recorded = <(String, Map<String, dynamic>)>[];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final controller = container.read(recipeControllerProvider.notifier);
+    controller.commandSink = (cmd, paramsJson) {
+      recorded.add((cmd, jsonDecode(paramsJson) as Map<String, dynamic>));
+    };
+
+    controller.update(Parameter.exposure, 1.25);
+
+    expect(recorded, isNotEmpty);
+    expect(recorded.last.$1, 'develop.set');
+    expect(recorded.last.$2['control'], 'exposure');
+    expect(recorded.last.$2['value'], 1.25);
+  });
+
+  test('recipeControllerUndoRedoRespectsEditFloor', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final controller = container.read(recipeControllerProvider.notifier);
+
+    // Pre-open history step 1
+    controller.update(Parameter.exposure, 0.5);
+    controller.commit(label: 'Pre-open');
+
+    // Photo opened in editor -> sets edit floor at current index (1)
+    controller.setHistoryFloor();
+
+    // Editor edits
+    controller.update(Parameter.contrast, 0.3);
+    controller.commit(label: 'Contrast');
+    expect(container.read(recipeControllerProvider).index, 2);
+
+    // Undo goes back to floor (1), and a second undo stops at floor (1)
+    controller.undo();
+    expect(container.read(recipeControllerProvider).index, 1);
+    controller.undo();
+    expect(container.read(recipeControllerProvider).index, 1);
+  });
+}

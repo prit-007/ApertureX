@@ -134,6 +134,85 @@ pub const JOIN_ADD: u32 = 0;
 pub const JOIN_SUBTRACT: u32 = 1;
 pub const JOIN_INTERSECT: u32 = 2;
 
+/// Semantic segmentation matte kinds matching LightCraft `MatteKind::code()`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatteKind {
+    Sky = 0,
+    Person = 1,
+    Skin = 2,
+    Hair = 3,
+    Teeth = 4,
+    Glasses = 5,
+}
+
+impl MatteKind {
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Sky),
+            1 => Some(Self::Person),
+            2 => Some(Self::Skin),
+            3 => Some(Self::Hair),
+            4 => Some(Self::Teeth),
+            5 => Some(Self::Glasses),
+            _ => None,
+        }
+    }
+}
+
+/// Mask algebra Add: `max(a, c)` element-wise.
+pub fn join_add(a: &[f32], c: &[f32]) -> Vec<f32> {
+    a.iter()
+        .zip(c.iter())
+        .map(|(&va, &vc)| va.max(vc).clamp(0.0, 1.0))
+        .collect()
+}
+
+/// Mask algebra Subtract: `a * (1 - c)` element-wise.
+pub fn join_subtract(a: &[f32], c: &[f32]) -> Vec<f32> {
+    a.iter()
+        .zip(c.iter())
+        .map(|(&va, &vc)| (va * (1.0 - vc)).clamp(0.0, 1.0))
+        .collect()
+}
+
+/// Mask algebra Intersect: `a * c` element-wise.
+pub fn join_intersect(a: &[f32], c: &[f32]) -> Vec<f32> {
+    a.iter()
+        .zip(c.iter())
+        .map(|(&va, &vc)| (va * vc).clamp(0.0, 1.0))
+        .collect()
+}
+
+/// Whole-mask edge refinement using a guided filter with radius up to ~4% of long edge.
+pub fn refine_edges(rgba: &[u8], w: usize, h: usize, mask_alphas: &[f32], amount: f32) -> Vec<f32> {
+    let n = w * h;
+    if amount <= 0.0 || w == 0 || h == 0 || mask_alphas.len() != n {
+        return mask_alphas.to_vec();
+    }
+    let radius = ((w.max(h) as f32 * 0.04 * amount.clamp(0.0, 1.0)).round() as usize).clamp(1, 32);
+    let mut luma_guide = Vec::with_capacity(n);
+    for i in 0..n {
+        let (r, g, b) = if (i + 1) * 4 <= rgba.len() {
+            (
+                rgba[i * 4] as f32 / 255.0,
+                rgba[i * 4 + 1] as f32 / 255.0,
+                rgba[i * 4 + 2] as f32 / 255.0,
+            )
+        } else {
+            (0.5, 0.5, 0.5)
+        };
+        luma_guide.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    }
+    crate::spatial::guided_filter_channel(&luma_guide, mask_alphas, w, h, radius, 0.02)
+        .into_iter()
+        .map(|v| v.clamp(0.0, 1.0))
+        .collect()
+}
+
 /// A stack entry: where ([`MaskSpec`]) and what ([`GradeParams`]) to adjust.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalAdjustment {
@@ -1310,13 +1389,13 @@ fn apply_local_rows(
                         } else {
                             match member.join_op {
                                 JOIN_SUBTRACT => {
-                                    group_cov = (group_cov - c).max(0.0);
+                                    group_cov = (group_cov * (1.0 - c)).clamp(0.0, 1.0);
                                 }
                                 JOIN_INTERSECT => {
-                                    group_cov *= c;
+                                    group_cov = (group_cov * c).clamp(0.0, 1.0);
                                 }
                                 _ => {
-                                    group_cov = (group_cov + c).min(1.0);
+                                    group_cov = group_cov.max(c).clamp(0.0, 1.0);
                                 }
                             }
                         }
@@ -2629,3 +2708,11 @@ mod tests {
         assert!(alphas[4] < 0.1, "deep background out of range");
     }
 }
+
+#[cfg(test)]
+#[path = "mask/mask_algebra_test.rs"]
+mod mask_algebra_test;
+
+#[cfg(test)]
+#[path = "mask/refine_edges_test.rs"]
+mod refine_edges_test;

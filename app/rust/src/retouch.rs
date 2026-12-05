@@ -13,6 +13,8 @@ pub enum RetouchMode {
     SkinSmooth,
     EyeBrighten,
     TeethWhiten,
+    Remove,
+    Fill,
 }
 
 /// A single retouch patch (normalized coordinates `0..1`).
@@ -137,7 +139,12 @@ pub fn apply_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
 
             let (val_r, val_g, val_b) = match patch.mode {
                 RetouchMode::Clone => (s_r, s_g, s_b),
-                RetouchMode::Heal => (
+                RetouchMode::Heal | RetouchMode::Remove => (
+                    (s_r + color_offset[0]).clamp(0.0, 255.0),
+                    (s_g + color_offset[1]).clamp(0.0, 255.0),
+                    (s_b + color_offset[2]).clamp(0.0, 255.0),
+                ),
+                RetouchMode::Fill => (
                     (s_r + color_offset[0]).clamp(0.0, 255.0),
                     (s_g + color_offset[1]).clamp(0.0, 255.0),
                     (s_b + color_offset[2]).clamp(0.0, 255.0),
@@ -191,9 +198,182 @@ pub fn apply_retouch(rgba: &[u8], w: usize, h: usize, patches: &[RetouchPatch]) 
 
     let mut out = rgba.to_vec();
     for patch in patches {
-        apply_patch(&mut out, w, h, patch);
+        if patch.mode == RetouchMode::Fill {
+            apply_fill_patch(&mut out, w, h, patch);
+        } else if patch.mode == RetouchMode::Remove
+            && ((patch.source_x - patch.target_x).abs() < 1e-4
+                && (patch.source_y - patch.target_y).abs() < 1e-4)
+        {
+            let (sx, sy) = pick_source(
+                &out,
+                w,
+                h,
+                patch.target_x,
+                patch.target_y,
+                patch.radius,
+                &[],
+            );
+            let mut resolved = *patch;
+            resolved.source_x = sx;
+            resolved.source_y = sy;
+            apply_patch(&mut out, w, h, &resolved);
+        } else {
+            apply_patch(&mut out, w, h, patch);
+        }
     }
     out
+}
+
+fn apply_fill_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
+    if w == 0 || h == 0 || patch.radius <= 0.0 || patch.opacity <= 0.0 {
+        return;
+    }
+    let min_dim = w.min(h) as f32;
+    let r_px = (patch.radius * min_dim).max(1.0);
+    let tx = patch.target_x * (w - 1) as f32;
+    let ty = patch.target_y * (h - 1) as f32;
+    let mut mask = vec![0u8; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 - tx).powi(2) + (y as f32 - ty).powi(2)).sqrt();
+            if d <= r_px {
+                mask[y * w + x] = 255;
+            }
+        }
+    }
+    let completed = crate::inpaint::complete(rgba, &mask, w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 - tx).powi(2) + (y as f32 - ty).powi(2)).sqrt();
+            let w_val = feather_weight(d, r_px, patch.feather, patch.opacity);
+            if w_val <= 0.0 {
+                continue;
+            }
+            let idx = (y * w + x) * 4;
+            for c in 0..3 {
+                let orig = rgba[idx + c] as f32;
+                let fill = completed[idx + c] as f32;
+                rgba[idx + c] = (fill * w_val + orig * (1.0 - w_val))
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+/// Scores candidate source locations on 24 spokes × 3 rings around `(target_x, target_y)`
+/// by annulus RGB mean/variance similarity, returning `(nx, ny, score)` sorted best-first.
+pub fn ranked_sources(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    target_x: f32,
+    target_y: f32,
+    radius: f32,
+) -> Vec<(f32, f32, f32)> {
+    if w < 2 || h < 2 || rgba.len() != w * h * 4 {
+        return Vec::new();
+    }
+    let min_dim = w.min(h) as f32;
+    let r_px = (radius * min_dim).max(2.0);
+    let tx = target_x * (w - 1) as f32;
+    let ty = target_y * (h - 1) as f32;
+
+    let ring_stats = |cx: f32, cy: f32, ring_r: f32| -> [f32; 4] {
+        let mut sum = [0.0f32; 3];
+        let mut luma_sq = 0.0f32;
+        let spokes = 16usize;
+        for i in 0..spokes {
+            let a = (i as f32 / spokes as f32) * std::f32::consts::TAU;
+            let sx = cx + a.cos() * ring_r;
+            let sy = cy + a.sin() * ring_r;
+            let r = sample_channel_bilinear(rgba, w, h, sx, sy, 0);
+            let g = sample_channel_bilinear(rgba, w, h, sx, sy, 1);
+            let b = sample_channel_bilinear(rgba, w, h, sx, sy, 2);
+            sum[0] += r;
+            sum[1] += g;
+            sum[2] += b;
+            let l = 0.299 * r + 0.587 * g + 0.114 * b;
+            luma_sq += l * l;
+        }
+        let inv = 1.0 / spokes as f32;
+        let mean_l = (0.299 * sum[0] + 0.587 * sum[1] + 0.114 * sum[2]) * inv;
+        let var = (luma_sq * inv - mean_l * mean_l).max(0.0);
+        [sum[0] * inv, sum[1] * inv, sum[2] * inv, var.sqrt()]
+    };
+
+    let target_stats = ring_stats(tx, ty, r_px * 1.15);
+    let mut candidates = Vec::new();
+    for ring_mult in [1.8f32, 3.0, 4.5] {
+        let dist = r_px * ring_mult;
+        for spoke in 0..24 {
+            let a = (spoke as f32 / 24.0) * std::f32::consts::TAU;
+            let cx = tx + a.cos() * dist;
+            let cy = ty + a.sin() * dist;
+            if cx < r_px || cx > (w - 1) as f32 - r_px || cy < r_px || cy > (h - 1) as f32 - r_px {
+                continue;
+            }
+            let st = ring_stats(cx, cy, r_px * 0.85);
+            let score = (st[0] - target_stats[0]).abs()
+                + (st[1] - target_stats[1]).abs()
+                + (st[2] - target_stats[2]).abs()
+                + (st[3] - target_stats[3]).abs() * 0.5;
+            candidates.push((cx / (w - 1) as f32, cy / (h - 1) as f32, score));
+        }
+    }
+    candidates.sort_by(|a, b| a.2.total_cmp(&b.2));
+    candidates
+}
+
+/// Picks the best auto-source candidate not within `radius` of any `avoid` point.
+pub fn pick_source(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    target_x: f32,
+    target_y: f32,
+    radius: f32,
+    avoid: &[(f32, f32)],
+) -> (f32, f32) {
+    let ranked = ranked_sources(rgba, w, h, target_x, target_y, radius);
+    let r_sq = radius * radius;
+    for (cx, cy, _) in &ranked {
+        let too_close = avoid
+            .iter()
+            .any(|&(ax, ay)| (cx - ax).powi(2) + (cy - ay).powi(2) < r_sq);
+        if !too_close {
+            return (*cx, *cy);
+        }
+    }
+    ranked
+        .first()
+        .map(|&(cx, cy, _)| (cx, cy))
+        .unwrap_or(((target_x + radius * 2.0).clamp(0.0, 1.0), target_y))
+}
+
+/// Grows a band `[y0, y1]` to include source read rows required by `patch` for tiled export.
+pub fn window_for_reads(
+    w: usize,
+    h: usize,
+    patch: &RetouchPatch,
+    y0: usize,
+    y1: usize,
+) -> (usize, usize) {
+    if w == 0 || h == 0 || patch.radius <= 0.0 {
+        return (y0, y1);
+    }
+    let min_dim = w.min(h) as f32;
+    let r_px = (patch.radius * min_dim).ceil() as usize + 2;
+    let sy = (patch.source_y * (h - 1) as f32).round() as usize;
+    let ty = (patch.target_y * (h - 1) as f32).round() as usize;
+    let t0 = ty.saturating_sub(r_px);
+    let t1 = (ty + r_px).min(h - 1);
+    if t1 < y0 || t0 > y1 {
+        return (y0, y1);
+    }
+    let s0 = sy.saturating_sub(r_px);
+    let s1 = (sy + r_px).min(h - 1);
+    (y0.min(s0), y1.max(s1))
 }
 
 #[cfg(test)]
@@ -373,3 +553,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "retouch/retouch_mode_test.rs"]
+mod retouch_mode_test;

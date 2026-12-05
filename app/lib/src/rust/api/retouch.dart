@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_engine_patches`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// Applies a list of retouch patches onto the RGBA pixel buffer.
 Future<Uint8List> retouchApply({
@@ -20,6 +20,27 @@ Future<Uint8List> retouchApply({
   width: width,
   height: height,
   patches: patches,
+);
+
+/// Finds the best clean source point around `(target_x, target_y)`, avoiding `avoid` points.
+Future<AutoSourcePoint?> retouchAutoSource({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required double targetX,
+  required double targetY,
+  required double radius,
+  required double avoidX,
+  required double avoidY,
+}) => RustLib.instance.api.crateApiRetouchRetouchAutoSource(
+  rgba: rgba,
+  width: width,
+  height: height,
+  targetX: targetX,
+  targetY: targetY,
+  radius: radius,
+  avoidX: avoidX,
+  avoidY: avoidY,
 );
 
 /// Flutter-facing retouch patch parameter descriptor.
@@ -72,4 +93,22 @@ class ApiRetouchPatch {
           opacity == other.opacity &&
           isClone == other.isClone &&
           modeIndex == other.modeIndex;
+}
+
+class AutoSourcePoint {
+  final double x;
+  final double y;
+
+  const AutoSourcePoint({required this.x, required this.y});
+
+  @override
+  int get hashCode => x.hashCode ^ y.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AutoSourcePoint &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y;
 }

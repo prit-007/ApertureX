@@ -301,6 +301,54 @@ pub struct ExportSpec {
     pub lut_size: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExportDimensions {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ExportPresetInfo {
+    pub id: String,
+    pub name: String,
+    pub options_json: String,
+}
+
+/// Validates a JSON string of `ExportOptions` (rejects unknown keys / invalid ranges).
+pub fn export_options_validate(options_json: String) -> Result<(), String> {
+    let val: serde_json::Value =
+        serde_json::from_str(&options_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    crate::export_options::ExportOptions::from_params(&val).map(|_| ())
+}
+
+/// Computes output dimensions for `(src_w, src_h)` given `ExportOptions` JSON without encoding.
+pub fn export_size(
+    src_w: u32,
+    src_h: u32,
+    options_json: String,
+) -> Result<ExportDimensions, String> {
+    let val: serde_json::Value =
+        serde_json::from_str(&options_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    let opts = crate::export_options::ExportOptions::from_params(&val)?;
+    let (w, h) = opts.resize.apply(src_w as f64, src_h as f64);
+    Ok(ExportDimensions {
+        width: w,
+        height: h,
+    })
+}
+
+/// Returns built-in export presets.
+pub fn export_builtin_presets() -> Vec<ExportPresetInfo> {
+    crate::export_options::ExportOptions::builtin_presets()
+        .into_iter()
+        .map(|p| ExportPresetInfo {
+            id: p.id,
+            name: p.name,
+            options_json: serde_json::to_string(&p.options).unwrap_or_else(|_| "{}".to_string()),
+        })
+        .collect()
+}
+
 impl ExportSpec {
     /// Maps the flat blur fields onto the engine's [`crate::blur::LensBlurParams`].
     pub fn blur_params(&self) -> crate::blur::LensBlurParams {

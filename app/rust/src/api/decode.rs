@@ -49,6 +49,25 @@ pub fn decode_jpeg_rgba(jpeg: Vec<u8>) -> Result<RgbaImage, String> {
     })
 }
 
+/// Result of [`decode_jpeg_level`]: decoded RGBA image and selected tier (`0`=Thumb, `1`=Preview, `2`=Full).
+pub struct DecodedLevelImage {
+    pub image: RgbaImage,
+    pub level: u8,
+}
+
+/// Decodes a JPEG at the tier appropriate for `target_long`.
+pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevelImage, String> {
+    let (img, lvl) = decode::decode_level(&jpeg, target_long)?;
+    Ok(DecodedLevelImage {
+        image: RgbaImage {
+            width: img.width as u32,
+            height: img.height as u32,
+            rgba: img.rgba,
+        },
+        level: lvl as u8,
+    })
+}
+
 /// Decodes a JPEG and returns the RGBA pixels inside the given region of
 /// interest (ROI).
 ///
