@@ -111,10 +111,10 @@ class SettingsScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(Insets.md, Insets.sm, Insets.md, Insets.xs),
                 child: SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                    ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                  segments:  [
+                    ButtonSegment(value: ThemeMode.system, label: Text(AppStrings.of(context).systemTheme)),
+                    ButtonSegment(value: ThemeMode.light, label: Text(AppStrings.of(context).lightTheme)),
+                    ButtonSegment(value: ThemeMode.dark, label: Text(AppStrings.of(context).darkTheme)),
                   ],
                   selected: {themeMode},
                   onSelectionChanged: (s) =>
@@ -144,16 +144,16 @@ class SettingsScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Insets.md, vertical: Insets.sm),
                 child: SegmentedButton<AppShellKind>(
-                  segments: const [
+                  segments:  [
                     ButtonSegment(
                       value: AppShellKind.lightroom,
-                      icon: Icon(Icons.tune),
-                      label: Text('Precision Panels'),
+                      icon: const Icon(Icons.tune),
+                      label: Text(AppStrings.of(context).settingsPrecisionPanels),
                     ),
                     ButtonSegment(
                       value: AppShellKind.snapseed,
-                      icon: Icon(Icons.gesture),
-                      label: Text('Snapseed Gestures'),
+                      icon: const Icon(Icons.gesture),
+                      label: Text(AppStrings.of(context).settingsSnapseedGestures),
                     ),
                   ],
                   selected: {shell},
@@ -193,11 +193,11 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
-              const ListTile(
+               ListTile(
                 dense: true,
-                leading: Icon(Icons.cleaning_services_outlined),
-                title: Text('Inverted Stylus Eraser'),
-                subtitle: Text('Flip active pen to eraser mode for mask removal'),
+                leading: const Icon(Icons.cleaning_services_outlined),
+                title: Text(AppStrings.of(context).settingsInvertedStylusEraser),
+                subtitle: Text(AppStrings.of(context).settingsInvertedStylusEraserDesc),
               ),
             ],
           ),
@@ -213,15 +213,15 @@ class SettingsScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Tile LRU Cache Limit',
+                      AppStrings.of(context).settingsTileCacheLimit,
                       style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: Insets.xs),
                     SegmentedButton<int>(
-                      segments: const [
-                        ButtonSegment(value: 256, label: Text('256 MB')),
-                        ButtonSegment(value: 512, label: Text('512 MB (Default)')),
-                        ButtonSegment(value: 1024, label: Text('1024 MB')),
+                      segments:  [
+                        const ButtonSegment(value: 256, label: Text('256 MB')),
+                        ButtonSegment(value: 512, label: Text(AppStrings.of(context).settingsTileLimitDefault)),
+                        const ButtonSegment(value: 1024, label: Text('1024 MB')),
                       ],
                       selected: {tileLimit},
                       onSelectionChanged: (s) =>
@@ -275,7 +275,7 @@ class SettingsScreen extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        Text('Quality: ${export.quality}%'),
+                        Text(AppStrings.of(context).exportQualityLabel(export.quality)),
                         const Spacer(),
                       ],
                     ),
@@ -289,16 +289,16 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: Insets.xs),
                     Text(
-                      'Maximum Dimension',
+                      AppStrings.of(context).settingsMaximumDimension,
                       style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: Insets.xs),
                     SegmentedButton<int>(
-                      segments: const [
-                        ButtonSegment(value: 0, label: Text('Original')),
-                        ButtonSegment(value: 2048, label: Text('2048 px')),
-                        ButtonSegment(value: 1080, label: Text('1080 px')),
-                        ButtonSegment(value: 720, label: Text('720 px')),
+                      segments:  [
+                        ButtonSegment(value: 0, label: Text(AppStrings.of(context).settingsOriginal)),
+                        const ButtonSegment(value: 2048, label: Text('2048 px')),
+                        const ButtonSegment(value: 1080, label: Text('1080 px')),
+                        const ButtonSegment(value: 720, label: Text('720 px')),
                       ],
                       selected: {export.maxDim},
                       onSelectionChanged: (s) =>
@@ -346,7 +346,7 @@ class SettingsScreen extends ConsumerWidget {
                             Icon(Icons.security, size: 20, color: theme.colorScheme.primary),
                             const SizedBox(width: Insets.sm),
                             Text(
-                              'F-Droid Privacy Guarantee',
+                              AppStrings.of(context).settingsFdroidPrivacy,
                               style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                             ),
                           ],
@@ -365,8 +365,8 @@ class SettingsScreen extends ConsumerWidget {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.hub_outlined),
-                title: const Text('AI Models & Plugins (Neural Forge)'),
-                subtitle: const Text('Install custom AI models via GitHub links, HuggingFace, or files'),
+                title: Text(AppStrings.of(context).settingsAiModelsPlugins),
+                subtitle: Text(AppStrings.of(context).settingsAiModelsPluginsDesc),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -379,7 +379,7 @@ class SettingsScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          '$installedAiCount Active',
+                          AppStrings.of(context).settingsAiActiveCount(installedAiCount),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -410,8 +410,8 @@ class SettingsScreen extends ConsumerWidget {
                 listenable: activityLog,
                 builder: (context, _) => ListTile(
                   leading: const Icon(Icons.receipt_long),
-                  title: Text('Activity Log (${activityLog.length} events)'),
-                  subtitle: const Text('On-device diagnostic feed of editor and engine events'),
+                  title: Text(AppStrings.of(context).settingsActivityLogCount(activityLog.length)),
+                  subtitle: Text(AppStrings.of(context).settingsDiagnosticsDesc),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     Navigator.of(context).push(
@@ -430,8 +430,8 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               ListTile(
                 leading: const Icon(Icons.school_outlined),
-                title: const Text('ApertureX Academy'),
-                subtitle: const Text('Interactive tool guides, pro tips, and photography masterclasses'),
+                title: Text(AppStrings.of(context).settingsAcademy),
+                subtitle: Text(AppStrings.of(context).settingsAcademyDesc),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -442,16 +442,16 @@ class SettingsScreen extends ConsumerWidget {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.tour_outlined),
-                title: const Text('App Onboarding Tour'),
-                subtitle: const Text('Relaunch the interactive first-run tour and studio setup'),
+                title: Text(AppStrings.of(context).settingsOnboardingTour),
+                subtitle: Text(AppStrings.of(context).settingsOnboardingTourDesc),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => OnboardingScreen.show(context),
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.gesture),
-                title: const Text('Editor Gestures & Shortcuts'),
-                subtitle: const Text('Interactive touch gestures, stylus workflow, and keyboard shortcuts'),
+                title: Text(AppStrings.of(context).settingsGesturesShortcuts),
+                subtitle: Text(AppStrings.of(context).settingsGesturesShortcutsDesc),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => EditorGuideSheet.show(context),
               ),
@@ -465,15 +465,15 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               ListTile(
                 leading: const Icon(Icons.system_update_outlined),
-                title: const Text('Check for Updates'),
-                subtitle: const Text('Check GitHub Releases for the latest version & changelog'),
+                title: Text(AppStrings.of(context).settingsCheckForUpdates),
+                subtitle: Text(AppStrings.of(context).settingsCheckForUpdatesDesc),
                 trailing: const Icon(Icons.cloud_download_outlined),
                 onTap: () => UpdateDialog.checkAndShow(context),
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.info_outline),
-                title: const Text('About ApertureX & Developers'),
+                title: Text(AppStrings.of(context).settingsAboutDevelopers),
                 subtitle: Text("Developer's Paradise · Prit Vasani · Version $appVersion"),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
@@ -483,8 +483,8 @@ class SettingsScreen extends ConsumerWidget {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.article_outlined),
-                title: const Text('Open-Source Licenses'),
-                subtitle: const Text('GPL-3.0, MIT, Apache-2.0, BSD-3, and engine dependencies'),
+                title: Text(AppStrings.of(context).settingsOpenSourceLicenses),
+                subtitle: Text(AppStrings.of(context).settingsOpenSourceLicensesDesc),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showLicensePage(
                   context: context,
@@ -494,10 +494,10 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
-              const ListTile(
-                leading: Icon(Icons.balance_outlined),
-                title: Text('LGPL Compliance Notice (#67)'),
-                subtitle: Text('Dynamically links LibRaw and Lensfun under LGPL v2.1/v3.'),
+               ListTile(
+                leading: const Icon(Icons.balance_outlined),
+                title: Text(AppStrings.of(context).settingsLgplNotice),
+                subtitle: Text(AppStrings.of(context).settingsLgplNoticeDesc),
               ),
             ],
           ),
