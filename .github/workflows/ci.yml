@@ -38,10 +38,14 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Read the pinned Rust version
+        id: rust-version
+        run: echo "version=$(tr -d '[:space:]' < tool/ci/rust-toolchain-version)" >> "$GITHUB_OUTPUT"
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.0"
+          toolchain: ${{ steps.rust-version.outputs.version }}
           components: rustfmt, clippy
 
       - name: Cache Rust build
@@ -186,11 +190,22 @@ jobs:
       # /root/.cargo/bin/rustup — exit 127. The action owns
       # CARGO_HOME/PATH end-to-end, and `targets:` preinstalls the
       # Android triples so cargokit's rustup checks stay offline.
-      - name: Set up Rust (Android targets preinstalled)
+      #
+      # The toolchain is read from tool/ci/rust-toolchain-version — the same
+      # file the F-Droid recipe uses — so the CI APK and the F-Droid APK are
+      # built by the same rustc. `dtolnay/rust-toolchain` only sets
+      # RUSTUP_TOOLCHAIN, which cargokit ignores: it runs
+      # `rustup run <toolchain> cargo build`, and the default toolchain is the
+      # drifting `stable` channel.
+      - name: Read the pinned Rust version
+        id: rust-version
+        run: echo "version=$(tr -d '[:space:]' < tool/ci/rust-toolchain-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Rust (pinned toolchain, Android targets preinstalled)
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.0"
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          toolchain: ${{ steps.rust-version.outputs.version }}
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
       - name: Prebuild (pinned pub get)
         run: tool/ci/android_prebuild.sh
@@ -201,6 +216,9 @@ jobs:
           APERTUREX_KEYSTORE_PASSWORD: ${{ secrets.APERTUREX_KEYSTORE_PASSWORD }}
           APERTUREX_KEY_PASSWORD: ${{ secrets.APERTUREX_KEY_PASSWORD }}
           APERTUREX_KEY_ALIAS: ${{ secrets.APERTUREX_KEY_ALIAS }}
+          # Cargokit picks the toolchain from this variable; without it the
+          # engine is built with the drifting `stable` channel.
+          CARGOKIT_TOOLCHAIN: ${{ steps.rust-version.outputs.version }}
         run: tool/ci/android_build.sh
 
       - name: Verify native libraries in every APK

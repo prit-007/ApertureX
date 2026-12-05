@@ -147,7 +147,27 @@ class RustBuilder {
   CargoBuildOptions? get _buildOptions =>
       environment.crateOptions.cargo[environment.configuration];
 
-  String get _toolchain => _buildOptions?.toolchain.name ?? 'stable';
+  /// The Rust toolchain the engine is built with.
+  ///
+  /// `stable` drifts, so the Android APKs would not be reproducible: two
+  /// builds a month apart would embed different rustc output. The
+  /// `CARGOKIT_TOOLCHAIN` environment variable pins an exact version (for
+  /// example `1.99.0`), which the release builds set. It is an extension to
+  /// upstream cargokit, whose own option only accepts the three channels.
+  ///
+  /// The crate options default to `stable` even when the project never asked
+  /// for it, so an explicit `toolchain: nightly` in cargokit.yaml still wins
+  /// — only the implicit default is overridden.
+  String get _toolchain {
+    final fromOptions = _buildOptions?.toolchain.name;
+    final fromEnvironment = Platform.environment['CARGOKIT_TOOLCHAIN'];
+    if (fromEnvironment != null &&
+        fromEnvironment.isNotEmpty &&
+        (fromOptions == null || fromOptions == Toolchain.stable.name)) {
+      return fromEnvironment;
+    }
+    return fromOptions ?? Toolchain.stable.name;
+  }
   String get _effectiveToolchain => _resolvedToolchain ?? _toolchain;
 
   /// Returns the path of directory containing build artifacts.

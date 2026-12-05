@@ -250,5 +250,110 @@ class StoreScreenshotTest(unittest.TestCase):
         )
 
 
+class RustToolchainTest(unittest.TestCase):
+    """The engine must be built with a pinned rustc, not the drifting `stable`.
+
+    Cargokit runs `rustup run <toolchain> cargo build` and defaults to the
+    `stable` channel, so two release builds a month apart would embed
+    different compiler output — the F-Droid APK would no longer match the
+    published one byte for byte.
+    """
+
+    PINNED_VERSION_FILE = REPO_ROOT / "tool" / "ci" / "rust-toolchain-version"
+    SETUP_SCRIPT = REPO_ROOT / "tool" / "ci" / "fdroid_rust_setup.sh"
+    FDROID_METADATA = REPO_ROOT / "docs" / "fdroid-metadata.yml"
+
+    def setUp(self) -> None:
+        self.version = self.PINNED_VERSION_FILE.read_text(encoding="utf-8").strip()
+
+    def test_pinned_version_file_exists(self) -> None:
+        self.assertTrue(
+            self.PINNED_VERSION_FILE.is_file(),
+            f"missing {self.PINNED_VERSION_FILE}",
+        )
+        self.assertRegex(self.version, r"^\d+\.\d+\.\d+$")
+
+    def test_cargokit_honours_the_environment_variable(self) -> None:
+        builder = (
+            REPO_ROOT
+            / "app"
+            / "rust_builder"
+            / "cargokit"
+            / "build_tool"
+            / "lib"
+            / "src"
+            / "builder.dart"
+        )
+        text = builder.read_text(encoding="utf-8")
+        self.assertIn(
+            "CARGOKIT_TOOLCHAIN",
+            text,
+            "cargokit must read CARGOKIT_TOOLCHAIN, otherwise the pinned "
+            "toolchain is ignored and `stable` is used",
+        )
+
+    def test_ci_passes_the_pinned_toolchain_to_cargokit(self) -> None:
+        text = CI_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn(
+            "CARGOKIT_TOOLCHAIN:",
+            text,
+            "the release build must set CARGOKIT_TOOLCHAIN",
+        )
+        self.assertIn(
+            "rust-toolchain-version",
+            text,
+            "CI must read the pinned version from tool/ci/rust-toolchain-version "
+            "instead of hard-coding it",
+        )
+
+    def test_fdroid_recipe_installs_and_pins_the_toolchain(self) -> None:
+        text = self.FDROID_METADATA.read_text(encoding="utf-8")
+        self.assertIn(
+            "tool/ci/fdroid_rust_setup.sh",
+            text,
+            "the F-Droid build must install the pinned toolchain",
+        )
+        self.assertIn(
+            "CARGOKIT_TOOLCHAIN",
+            text,
+            "the F-Droid build must pass the pinned toolchain to cargokit",
+        )
+
+    def test_setup_script_exists_and_is_executable(self) -> None:
+        self.assertTrue(self.SETUP_SCRIPT.is_file(), f"missing {self.SETUP_SCRIPT}")
+        self.assertTrue(
+            os.access(self.SETUP_SCRIPT, os.X_OK),
+            f"{self.SETUP_SCRIPT} must be executable",
+        )
+
+
+class FdroidMetadataFormatTest(unittest.TestCase):
+    """`fdroid lint` rejects metadata with trailing whitespace."""
+
+    def test_metadata_has_no_trailing_whitespace(self) -> None:
+        path = REPO_ROOT / "docs" / "fdroid-metadata.yml"
+        offenders = [
+            index
+            for index, line in enumerate(
+                path.read_text(encoding="utf-8").split("\n"), start=1
+            )
+            if line != line.rstrip()
+        ]
+        self.assertEqual(
+            offenders,
+            [],
+            f"{path.name} has trailing whitespace on lines {offenders} — "
+            "`fdroid lint --force-yamllint` rejects those",
+        )
+
+    def test_lint_script_exists_and_is_executable(self) -> None:
+        script = REPO_ROOT / "tool" / "ci" / "lint_fdroid_metadata.sh"
+        self.assertTrue(script.is_file(), f"missing {script}")
+        self.assertTrue(
+            os.access(script, os.X_OK),
+            f"{script} must be executable",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
