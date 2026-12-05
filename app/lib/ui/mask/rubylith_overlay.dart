@@ -160,6 +160,7 @@ class RubylithOverlayBar extends ConsumerWidget {
                 ),
                 Expanded(
                   child: ProScrubTrack(
+                    semanticLabel: 'Opacity',
                     key: const Key('mask-rubylith-opacity'),
                     value: rubylith.opacity,
                     min: 0.0,

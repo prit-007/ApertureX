@@ -200,6 +200,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
             children: [
               IconButton(
                 key: const Key('prev-page-btn'),
+                tooltip: 'Previous page',
                 icon: const Icon(Icons.chevron_left),
                 onPressed: _currentPageIndex > 0
                     ? () => setState(() => _currentPageIndex--)
@@ -211,6 +212,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
               ),
               IconButton(
                 key: const Key('next-page-btn'),
+                tooltip: 'Next page',
                 icon: const Icon(Icons.chevron_right),
                 onPressed: _currentPageIndex < totalPages - 1
                     ? () => setState(() => _currentPageIndex++)

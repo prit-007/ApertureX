@@ -477,6 +477,7 @@ class _ExportOptionsSheetContentState
                       const SizedBox(width: Insets.sm),
                       Expanded(
                         child: ProScrubTrack(
+                          semanticLabel: 'Quality',
                           value: exportSettings.quality.toDouble(),
                           min: 60,
                           max: 100,
@@ -566,6 +567,7 @@ class _ExportOptionsSheetContentState
                         ),
                         Expanded(
                           child: ProScrubTrack(
+                            semanticLabel: 'Peak Headroom',
                             value: exportSettings.hdrHeadroom,
                             min: 1.0,
                             max: 4.0,
@@ -808,6 +810,7 @@ class _ExportOptionsSheetContentState
                           const SizedBox(width: Insets.sm),
                           Expanded(
                             child: ProScrubTrack(
+                              semanticLabel: 'Signature Opacity',
                               value: branding.signatureOpacity,
                               min: 0.1,
                               max: 1.0,

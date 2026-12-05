@@ -146,6 +146,7 @@ class _ExpandCanvasSheetState extends ConsumerState<ExpandCanvasSheet> {
                 Expanded(
                   flex: 2,
                   child: ProScrubTrack(
+                    semanticLabel: 'Margin Size',
                     value: _paddingPercent,
                     min: 5.0,
                     max: 50.0,

@@ -151,6 +151,7 @@ class _LooksSheetState extends ConsumerState<LooksSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: ProScrubTrack(
+                    semanticLabel: 'Preset Strength',
                     key: const Key('looks-sheet-preset-strength-slider'),
                     value: _presetAmount,
                     min: 0.0,
@@ -265,6 +266,7 @@ class _LooksSheetState extends ConsumerState<LooksSheet> {
                 prefixIcon: const Icon(Icons.search, size: 18),
                 suffixIcon: _catalogSearchController.text.isNotEmpty
                     ? IconButton(
+                        tooltip: 'Clear search',
                         icon: const Icon(Icons.clear, size: 16),
                         onPressed: () {
                           _catalogSearchController.clear();
@@ -420,6 +422,7 @@ class _LooksSheetState extends ConsumerState<LooksSheet> {
               prefixIcon: const Icon(Icons.search, size: 20),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
+                      tooltip: 'Clear search',
                       icon: const Icon(Icons.clear, size: 16),
                       onPressed: () {
                         _searchController.clear();

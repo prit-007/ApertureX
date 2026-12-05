@@ -135,6 +135,7 @@ class CameraCalibrationEditor extends StatelessWidget {
         SizedBox(width: 80, child: Text(label, style: const TextStyle(fontSize: 12))),
         Expanded(
           child: ProScrubTrack(
+            semanticLabel: 'Saturation',
             value: value.clamp(-100.0, 100.0),
             min: -100.0,
             max: 100.0,

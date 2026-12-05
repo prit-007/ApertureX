@@ -950,6 +950,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: ProScrubTrack(
+                                        semanticLabel: 'Preset Strength',
                                         key: const Key('snapseed-preset-strength-slider'),
                                         value: _activePresetAmount,
                                         min: 0.0,
@@ -966,6 +967,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                       ),
                                     ),
                                     IconButton(
+                                      tooltip: 'Close preset',
                                       icon: const Icon(Icons.close, size: 14),
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () => setState(() => _activePresetTool = null),
@@ -1070,6 +1072,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
+                                tooltip: 'Close straighten',
                                 iconSize: 18,
                                 icon: const Icon(Icons.close),
                                 onPressed: () =>

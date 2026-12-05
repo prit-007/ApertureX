@@ -162,6 +162,7 @@ class _PointColorEditorState extends State<PointColorEditor> {
               const Spacer(),
               IconButton(
                 key: const Key('delete-point-color-btn'),
+                tooltip: 'Delete color point',
                 icon: const Icon(Icons.delete_outline, size: 20),
                 onPressed: () {
                   final updated = List<PointColorDef>.from(points)..removeAt(_selectedIndex);
@@ -248,6 +249,7 @@ class _PointColorEditorState extends State<PointColorEditor> {
         SizedBox(width: 90, child: Text(label, style: const TextStyle(fontSize: 12))),
         Expanded(
           child: ProScrubTrack(
+            semanticLabel: 'Falloff',
             value: value.clamp(min, max),
             min: min,
             max: max,

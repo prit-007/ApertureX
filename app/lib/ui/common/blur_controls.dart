@@ -494,6 +494,17 @@ class FocusRingPainter extends CustomPainter {
       oldDelegate.focalPoint != focalPoint || oldDelegate.focalRange != focalRange;
 }
 
+/// Narrows or widens the focal depth band without moving the focal plane.
+void _adjustRange(
+  RecipeController notifier,
+  double focalRange,
+  double delta,
+) {
+  final next = (focalRange + delta).clamp(0.05, 0.75);
+  notifier.update(Parameter.blurFocalRange, next);
+  notifier.commit(label: 'Focus Ring');
+}
+
 /// Interactive focus ring widget: dragging the outer ring perimeter changes focal range.
 class FocusRingWidget extends ConsumerWidget {
   const FocusRingWidget({super.key, this.size = 200.0});
@@ -511,6 +522,16 @@ class FocusRingWidget extends ConsumerWidget {
     return Semantics(
       label: 'Focus Ring Controller',
       slider: true,
+      value: 'Focal range ${focalRange.toStringAsFixed(2)}',
+      // The ring is a 2D control: the drag sets the focal plane (angle) and
+      // the focal depth (radius). Screen-reader users cannot drag, so the
+      // standard increase/decrease actions widen and narrow the depth.
+      onIncrease: () => _adjustRange(notifier, focalRange, 0.05),
+      onDecrease: () => _adjustRange(notifier, focalRange, -0.05),
+      increasedValue:
+          'Focal range ${(focalRange + 0.05).clamp(0.05, 0.75).toStringAsFixed(2)}',
+      decreasedValue:
+          'Focal range ${(focalRange - 0.05).clamp(0.05, 0.75).toStringAsFixed(2)}',
       child: GestureDetector(
         onPanUpdate: (details) {
           final offset = details.localPosition - center;

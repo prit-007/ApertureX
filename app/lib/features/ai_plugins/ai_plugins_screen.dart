@@ -177,6 +177,7 @@ class _InstalledTab extends StatelessWidget {
                           ProSwitch(
                             value: plugin.isEnabled,
                             onChanged: (val) => notifier.togglePlugin(plugin.id, val),
+                            semanticLabel: 'Enable ${plugin.name}',
                           ),
                         ],
                       ),

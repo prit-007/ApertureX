@@ -11,11 +11,16 @@ class ProSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.semanticLabel,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool enabled;
+
+  /// Accessible name of the switch. The visible label lives outside the
+  /// widget, so screen readers need it passed in.
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +39,7 @@ class ProSwitch extends StatelessWidget {
       child: Semantics(
         toggled: value,
         enabled: active,
+        label: semanticLabel,
         child: Opacity(
           opacity: active ? 1.0 : 0.4,
           child: AnimatedContainer(
@@ -169,7 +175,12 @@ class ProToggleRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                ProSwitch(value: value, onChanged: onChanged, enabled: enabled),
+                ProSwitch(
+                  value: value,
+                  onChanged: onChanged,
+                  enabled: enabled,
+                  semanticLabel: title,
+                ),
               ],
             ),
           ),
@@ -285,6 +296,7 @@ class ProScrubTrack extends StatefulWidget {
     this.trackGradient,
     this.accentColor,
     this.height = 30,
+    this.semanticLabel,
   });
 
   final double value;
@@ -298,6 +310,10 @@ class ProScrubTrack extends StatefulWidget {
   final Gradient? trackGradient;
   final Color? accentColor;
   final double height;
+
+  /// Accessible name of the track. The visible label lives outside the
+  /// widget, so screen readers need it passed in.
+  final String? semanticLabel;
 
   @override
   State<ProScrubTrack> createState() => _ProScrubTrackState();
@@ -314,6 +330,17 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
   double _fraction(double v) =>
       ((v - widget.min) / _span).clamp(0.0, 1.0);
 
+  /// Step used by the accessibility increase/decrease actions. It matches the
+  /// tap-to-nudge step so the gesture and the screen reader agree.
+  double get _step => _span * 0.04;
+
+  void _nudge(double direction) {
+    final next = (widget.value + direction * _step).clamp(widget.min, widget.max);
+    HapticFeedback.selectionClick();
+    widget.onChanged(next);
+    widget.onChangeEnd?.call(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -322,7 +349,19 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.clamp(1.0, double.infinity);
-        return GestureDetector(
+        return Semantics(
+          slider: true,
+          label: widget.semanticLabel,
+          value: _formatValue(clamped),
+          onIncrease: () => _nudge(1),
+          onDecrease: () => _nudge(-1),
+          increasedValue: _formatValue(
+            (clamped + _step).clamp(widget.min, widget.max),
+          ),
+          decreasedValue: _formatValue(
+            (clamped - _step).clamp(widget.min, widget.max),
+          ),
+          child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTap: () {
             HapticFeedback.selectionClick();
@@ -386,11 +425,15 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
               ),
             ),
           ),
+          ),
         );
       },
     );
   }
 }
+
+/// Formats a scrub value the way the visible readout does.
+String _formatValue(double v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(2)}';
 
 class _ProScrubPainter extends CustomPainter {
   const _ProScrubPainter({

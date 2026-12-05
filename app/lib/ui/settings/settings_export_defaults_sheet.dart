@@ -52,6 +52,7 @@ class SettingsExportDefaultsSheet extends ConsumerWidget {
               SizedBox(width: 72, child: Text(strings.quality, style: const TextStyle(fontSize: 12.0))),
               Expanded(
                 child: ProScrubTrack(
+                  semanticLabel: 'Quality',
                   value: settings.quality.toDouble(),
                   min: 60,
                   max: 100,

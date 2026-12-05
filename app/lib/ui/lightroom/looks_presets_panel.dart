@@ -250,6 +250,7 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                   prefixIcon: const Icon(Icons.search, size: 16),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Clear search',
                           icon: const Icon(Icons.clear, size: 14),
                           onPressed: () => setState(() => _searchQuery = ''),
                         )
@@ -329,6 +330,7 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: ProScrubTrack(
+                      semanticLabel: 'Strength',
                       key: const Key('preset-strength-slider'),
                       value: _activePresetAmount,
                       min: 0.0,

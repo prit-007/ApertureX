@@ -373,6 +373,7 @@ class _LayerSlider extends StatelessWidget {
         ),
         Expanded(
           child: ProScrubTrack(
+            semanticLabel: label,
             key: sliderKey,
             value: value,
             min: min,

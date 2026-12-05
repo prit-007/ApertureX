@@ -164,6 +164,7 @@ class BrushToolbar extends ConsumerWidget {
             SizedBox(
               width: 90,
               child: ProScrubTrack(
+                semanticLabel: 'Brush Size',
                 key: const Key('brush-toolbar-size-slider'),
                 value: layer.brushRadius.clamp(0.01, 0.4),
                 min: 0.01,

@@ -120,6 +120,7 @@ class _HdrExposureRow extends StatelessWidget {
             ),
             const SizedBox(height: Insets.md),
             ProScrubTrack(
+              semanticLabel: 'Exposure',
               value: ev.clamp(-2.0, 2.0),
               min: -2.0,
               max: 2.0,
@@ -339,6 +340,7 @@ class _HdrMergeSheetState extends ConsumerState<HdrMergeSheet> {
               ),
               const SizedBox(height: 4),
               ProScrubTrack(
+                semanticLabel: 'Quality',
                 value: _quality.toDouble(),
                 min: 60,
                 max: 100,
@@ -371,6 +373,7 @@ class _HdrMergeSheetState extends ConsumerState<HdrMergeSheet> {
               ),
               const SizedBox(height: 4),
               ProScrubTrack(
+                semanticLabel: 'Gain Map Quality',
                 value: _gainQuality.toDouble(),
                 min: 60,
                 max: 100,
@@ -403,6 +406,7 @@ class _HdrMergeSheetState extends ConsumerState<HdrMergeSheet> {
               ),
               const SizedBox(height: 4),
               ProScrubTrack(
+                semanticLabel: 'Headroom',
                 value: _headroomEv,
                 min: 0.5,
                 max: 4.0,

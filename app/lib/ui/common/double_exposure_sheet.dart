@@ -114,6 +114,7 @@ class DoubleExposureSheet extends StatelessWidget {
               const SizedBox(width: 80, child: Text('Opacity')),
               Expanded(
                 child: ProScrubTrack(
+                  semanticLabel: 'Opacity',
                   value: current.opacity.clamp(0.0, 1.0),
                   min: 0.0,
                   max: 1.0,
@@ -136,6 +137,7 @@ class DoubleExposureSheet extends StatelessWidget {
               const SizedBox(width: 80, child: Text('Scale')),
               Expanded(
                 child: ProScrubTrack(
+                  semanticLabel: 'Scale',
                   value: current.scale.clamp(0.5, 3.0),
                   min: 0.5,
                   max: 3.0,

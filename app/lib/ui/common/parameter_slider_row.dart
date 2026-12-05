@@ -86,6 +86,7 @@ class ParameterSliderRow extends StatelessWidget {
                 max: max,
                 defaultValue: defaultValue,
                 height: height,
+                semanticLabel: label,
                 onChangeStart: onChangeStart,
                 onChangeEnd: onChangeEnd,
                 onReset: onReset,

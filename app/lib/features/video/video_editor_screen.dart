@@ -737,6 +737,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen>
                           ),
                         ),
                         IconButton(
+                          tooltip: 'Delete text overlay',
                           icon: const Icon(Icons.delete_outline, size: 20),
                           onPressed: () => notifier.removeTextOverlay(overlay.id),
                         ),
@@ -923,6 +924,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen>
         ),
         const SizedBox(height: 4),
         ProScrubTrack(
+          semanticLabel: label,
           value: value.clamp(min, max),
           min: min,
           max: max,

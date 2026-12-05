@@ -9,9 +9,24 @@ import 'package:aperturex/src/rust/api/mask.dart' as rust_mask;
 import 'package:aperturex/ui/common/blur_controls.dart';
 import 'package:aperturex/ui/common/parameter_control.dart';
 import 'package:aperturex/ui/common/pro_controls.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// The focus ring merges its semantics into the gesture node, so the slider
+/// is located by flag rather than by element ancestry.
+/// The custom-painted tracks merge their semantics into the gesture node, so
+/// the slider is located by flag rather than by element ancestry.
+SemanticsFinder _sliderFinder() => find.semantics.byPredicate(
+      (node) => node.getSemanticsData().flagsCollection.isSlider,
+      describeMatch: (plurality) => 'a semantics node with the slider flag',
+    );
+
+SemanticsNode? _sliderNode(WidgetTester tester) {
+  final matches = _sliderFinder().evaluate();
+  return matches.isEmpty ? null : matches.single;
+}
 
 void main() {
   late ProviderContainer container;
@@ -270,6 +285,63 @@ void main() {
     final range = container.read(recipeControllerProvider).recipe.blurFocalRange;
     expect(range, greaterThan(0.0));
   });
+  testWidgets('FocusRingWidget exposes increase and decrease actions', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: FocusRingWidget(size: 200.0),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final node = _sliderNode(tester);
+    expect(node, isNotNull);
+    expect(node!.getSemanticsData().hasAction(SemanticsAction.increase), isTrue);
+    expect(node.getSemanticsData().hasAction(SemanticsAction.decrease), isTrue);
+
+    handle.dispose();
+  });
+
+  testWidgets('FocusRingWidget increase action widens the focal range', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: FocusRingWidget(size: 200.0),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final before =
+        container.read(recipeControllerProvider).recipe.blurFocalRange;
+    tester.semantics.performAction(
+      _sliderFinder(),
+      SemanticsAction.increase,
+    );
+    await tester.pumpAndSettle();
+
+    final after =
+        container.read(recipeControllerProvider).recipe.blurFocalRange;
+    expect(after, greaterThan(before));
+
+    handle.dispose();
+  });
+
   testWidgets('FocusRingWidget pan gesture modulates both blurFocalPoint and blurFocalRange', (
     tester,
   ) async {

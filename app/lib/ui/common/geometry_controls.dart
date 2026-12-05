@@ -544,6 +544,7 @@ class GeometryControls extends ConsumerWidget {
           ),
           Expanded(
             child: ProScrubTrack(
+              semanticLabel: 'Straighten',
               value: value.clamp(-1.0, 1.0),
               min: -1.0,
               max: 1.0,

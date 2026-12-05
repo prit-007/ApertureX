@@ -280,6 +280,7 @@ class SettingsScreen extends ConsumerWidget {
                       ],
                     ),
                     ProScrubTrack(
+                      semanticLabel: 'Quality',
                       value: export.quality.toDouble(),
                       min: 60,
                       max: 100,

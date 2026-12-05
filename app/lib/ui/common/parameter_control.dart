@@ -614,6 +614,25 @@ class _TrackState extends ConsumerState<_Track> {
               slider: true,
               label: '${spec.label} value',
               value: _format(widget.value, decimals: widget.precise ? 3 : 2),
+              // Screen-reader users cannot scrub a custom-painted track, so the
+              // standard increase/decrease actions are the only way they can
+              // edit a parameter. The step matches the tap-to-nudge gesture.
+              onIncrease: () => _nudge(1),
+              onDecrease: () => _nudge(-1),
+              increasedValue: _format(
+                (widget.value + widget.math.span * 0.05).clamp(
+                  spec.min,
+                  spec.max,
+                ),
+                decimals: widget.precise ? 3 : 2,
+              ),
+              decreasedValue: _format(
+                (widget.value - widget.math.span * 0.05).clamp(
+                  spec.min,
+                  spec.max,
+                ),
+                decimals: widget.precise ? 3 : 2,
+              ),
               child: SizedBox(
                 height: 36,
                 child: RepaintBoundary(

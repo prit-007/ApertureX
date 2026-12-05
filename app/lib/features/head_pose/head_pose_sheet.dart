@@ -173,6 +173,7 @@ class _HeadPoseSheetState extends ConsumerState<HeadPoseSheet> {
           ),
           Expanded(
             child: ProScrubTrack(
+              semanticLabel: label,
               value: value,
               min: min,
               max: max,

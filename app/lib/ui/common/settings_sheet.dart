@@ -212,6 +212,7 @@ class SettingsSheet extends ConsumerWidget {
                       ],
                     ),
                     ProScrubTrack(
+                      semanticLabel: 'Highlight Clipping Zebras',
                       value: exposureAssist.zebraHigh,
                       min: 0.80,
                       max: 1.00,
@@ -238,6 +239,7 @@ class SettingsSheet extends ConsumerWidget {
                       ],
                     ),
                     ProScrubTrack(
+                      semanticLabel: 'Shadow Crush Zebras',
                       value: exposureAssist.zebraLow,
                       min: 0.00,
                       max: 0.10,
@@ -719,6 +721,7 @@ class _ExportSection extends ConsumerWidget {
             const SizedBox(width: 72, child: Text('Quality', style: TextStyle(fontSize: 12))),
             Expanded(
               child: ProScrubTrack(
+                semanticLabel: 'Quality',
                 value: settings.quality.toDouble(),
                 min: 60,
                 max: 100,

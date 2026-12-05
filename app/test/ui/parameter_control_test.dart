@@ -1,5 +1,6 @@
 import 'dart:ui' show Color, ImageByteFormat, PictureRecorder;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,20 @@ Widget _harness(ProviderContainer container, Parameter parameter) =>
         home: Scaffold(body: ParameterControl(parameter: parameter)),
       ),
     );
+
+/// The custom-painted track merges its semantics into the gesture node, so
+/// the slider is located by flag rather than by element ancestry.
+/// The custom-painted tracks merge their semantics into the gesture node, so
+/// the slider is located by flag rather than by element ancestry.
+SemanticsFinder _sliderFinder() => find.semantics.byPredicate(
+      (node) => node.getSemanticsData().flagsCollection.isSlider,
+      describeMatch: (plurality) => 'a semantics node with the slider flag',
+    );
+
+SemanticsNode? _sliderNode(WidgetTester tester) {
+  final matches = _sliderFinder().evaluate();
+  return matches.isEmpty ? null : matches.single;
+}
 
 void main() {
   late ProviderContainer container;
@@ -348,6 +363,55 @@ void main() {
         tester.widget<GestureDetector>(label).onDoubleTap,
         isNotNull,
       );
+    });
+
+    testWidgets('the track exposes slider increase and decrease actions', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_harness(container, Parameter.contrast));
+
+      final node = _sliderNode(tester);
+      expect(node, isNotNull);
+      expect(node!.getSemanticsData().hasAction(SemanticsAction.increase), isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.decrease), isTrue);
+      expect(node.getSemanticsData().flagsCollection.isSlider, isTrue);
+      expect(node.getSemanticsData().label, 'Contrast value');
+
+      handle.dispose();
+    });
+
+    testWidgets('the increase action nudges the value up', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_harness(container, Parameter.contrast));
+
+      tester.semantics.performAction(
+        _sliderFinder(),
+        SemanticsAction.increase,
+      );
+      await tester.pumpAndSettle();
+
+      expect(container.read(recipeControllerProvider).recipe.contrast, greaterThan(0));
+
+      handle.dispose();
+    });
+
+    testWidgets('the decrease action nudges the value down', (tester) async {
+      final handle = tester.ensureSemantics();
+      container
+          .read(recipeControllerProvider.notifier)
+          .update(Parameter.contrast, 0.5);
+      await tester.pumpWidget(_harness(container, Parameter.contrast));
+
+      tester.semantics.performAction(
+        _sliderFinder(),
+        SemanticsAction.decrease,
+      );
+      await tester.pumpAndSettle();
+
+      expect(container.read(recipeControllerProvider).recipe.contrast, lessThan(0.5));
+
+      handle.dispose();
     });
   });
 }

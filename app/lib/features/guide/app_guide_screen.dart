@@ -162,6 +162,7 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
               prefixIcon: const Icon(Icons.search, size: 20),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
+                      tooltip: 'Clear search',
                       icon: const Icon(Icons.clear, size: 18),
                       onPressed: () {
                         _searchController.clear();
@@ -566,6 +567,7 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                         ),
                         const SizedBox(height: Insets.xs),
                         ProScrubTrack(
+                          semanticLabel: 'Live Preview',
                           value: _demoValue.clamp(guide.demoMin!, guide.demoMax!),
                           min: guide.demoMin!,
                           max: guide.demoMax!,

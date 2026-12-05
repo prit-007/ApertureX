@@ -239,6 +239,7 @@ class _BatchPresetSheetState extends State<BatchPresetSheet> {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Close',
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -256,6 +257,7 @@ class _BatchPresetSheetState extends State<BatchPresetSheet> {
                   ),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Clear search',
                           icon: const Icon(Icons.clear, size: 18),
                           onPressed: () {
                             _searchController.clear();
@@ -312,6 +314,7 @@ class _BatchPresetSheetState extends State<BatchPresetSheet> {
                   const SizedBox(width: Insets.sm),
                   Expanded(
                     child: ProScrubTrack(
+                      semanticLabel: 'Strength',
                       value: _strength,
                       min: 0.0,
                       max: 2.0,

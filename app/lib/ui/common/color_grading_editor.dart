@@ -222,6 +222,7 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
             ),
             const SizedBox(height: 2),
             ProScrubTrack(
+              semanticLabel: label,
               value: value.clamp(min, max),
               min: min,
               max: max,

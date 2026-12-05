@@ -119,6 +119,7 @@ class _HslMixerState extends ConsumerState<HslMixer> {
             ),
             const SizedBox(height: 2),
             ProScrubTrack(
+              semanticLabel: 'HSL ${_bandNames[_band]} Hue',
               value: value.clamp(-1.0, 1.0),
               min: -1.0,
               max: 1.0,
@@ -346,6 +347,7 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                       ),
                       Expanded(
                         child: ProScrubTrack(
+                          semanticLabel: 'HSL ${_bandNames[b]} ${offset == 0 ? 'Hue' : offset == 1 ? 'Saturation' : 'Luminance'}',
                           value: value.clamp(-1.0, 1.0),
                           min: -1.0,
                           max: 1.0,
