@@ -307,6 +307,8 @@ class RetouchControls extends ConsumerWidget {
                     RetouchMode.skinSmooth => (Icons.face_retouching_natural, AppStrings.of(context).retouchSkinSmooth),
                     RetouchMode.eyeBrighten => (Icons.remove_red_eye, AppStrings.of(context).retouchEyeBrighten),
                     RetouchMode.teethWhiten => (Icons.sentiment_very_satisfied, AppStrings.of(context).retouchTeethWhiten),
+                    RetouchMode.remove => (Icons.auto_fix_off_outlined, AppStrings.of(context).retouchRemove),
+                    RetouchMode.fill => (Icons.colorize_outlined, AppStrings.of(context).retouchFill),
                   };
                   return Padding(
                     padding: const EdgeInsets.only(right: 6),
@@ -360,6 +362,8 @@ class RetouchControls extends ConsumerWidget {
                                 RetouchMode.skinSmooth => AppStrings.of(context).retouchSkinSmooth,
                                 RetouchMode.eyeBrighten => AppStrings.of(context).retouchEyeBrighten,
                                 RetouchMode.teethWhiten => AppStrings.of(context).retouchTeethWhiten,
+                                RetouchMode.remove => AppStrings.of(context).retouchRemove,
+                                RetouchMode.fill => AppStrings.of(context).retouchFill,
                               }})'
                             : AppStrings.of(context).retouchSpotSettings,
                         style: theme.textTheme.titleSmall?.copyWith(

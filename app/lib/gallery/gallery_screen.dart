@@ -282,7 +282,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Smart Collections',
+                    AppStrings.of(context).gallerySmartCollections,
                     style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -293,7 +293,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         setState(() => _activeSmartCollection = null);
                         Navigator.of(sheetContext).pop();
                       },
-                      child: const Text('Clear'),
+                      child: Text(AppStrings.of(context).clear),
                     ),
                 ],
               ),
@@ -325,15 +325,15 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     final state = ref.read(galleryControllerProvider);
     if (state.assets.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No photos loaded in gallery')),
+         SnackBar(content: Text(AppStrings.of(context).galleryNoPhotosLoaded)),
       );
       return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Scanning for duplicates using perceptual hashing…'),
-        duration: Duration(seconds: 1),
+       SnackBar(
+        content: Text(AppStrings.of(context).galleryScanningDuplicates),
+        duration: const Duration(seconds: 1),
       ),
     );
 
@@ -362,7 +362,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     if (duplicates.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Scanned ${hashes.length} photos: No duplicates found!'),
+          content: Text(AppStrings.of(context).galleryScanComplete(hashes.length)),
         ),
       );
       return;
@@ -387,14 +387,14 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Duplicate Groups ($totalDupes duplicates)',
+                    AppStrings.of(context).galleryDuplicateGroups(totalDupes),
                     style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.select_all, size: 16),
-                    label: const Text('Select Duplicates'),
+                    label: Text(AppStrings.of(context).gallerySelectDuplicates),
                     onPressed: () {
                       final controller = ref.read(galleryControllerProvider.notifier);
                       for (final g in duplicates) {
@@ -406,7 +406,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                       }
                       Navigator.of(sheetContext).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Selected $totalDupes duplicates for review/action')),
+                        SnackBar(content: Text(AppStrings.of(context).galleryDuplicatesSelected(totalDupes))),
                       );
                     },
                   ),
@@ -427,7 +427,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Cluster #${idx + 1} (${group.totalCount} shots)',
+                              AppStrings.of(context).galleryClusterLabel(idx + 1, group.totalCount),
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                             const SizedBox(height: 6),
@@ -436,14 +436,14 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                               children: [
                                 Chip(
                                   avatar: const Icon(Icons.star, size: 12),
-                                  label: Text('Primary: ${group.primaryAssetId.split('/').last}'),
+                                  label: Text(AppStrings.of(context).galleryPrimaryAsset(group.primaryAssetId.split('/').last)),
                                   visualDensity: VisualDensity.compact,
                                 ),
                                 for (final dupId in group.duplicateAssetIds)
                                   Chip(
                                     avatar: const Icon(Icons.copy, size: 12),
                                     label: Text(
-                                      '${dupId.split('/').last} (diff: ${group.distances[dupId]})',
+                                      AppStrings.of(context).galleryDuplicateEntry(dupId.split('/').last, group.distances[dupId]),
                                     ),
                                     visualDensity: VisualDensity.compact,
                                   ),
@@ -467,15 +467,15 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     final state = ref.read(galleryControllerProvider);
     if (state.assets.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No photos loaded in gallery')),
+         SnackBar(content: Text(AppStrings.of(context).galleryNoPhotosLoaded)),
       );
       return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Scanning photos for blur & eye quality…'),
-        duration: Duration(seconds: 1),
+       SnackBar(
+        content: Text(AppStrings.of(context).galleryScanningQuality),
+        duration: const Duration(seconds: 1),
       ),
     );
 
@@ -506,7 +506,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
 
     if (cullResults.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Scan complete: All scanned photos look sharp!')),
+         SnackBar(content: Text(AppStrings.of(context).galleryScanCompleteSharp)),
       );
       return;
     }
@@ -528,14 +528,14 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Quality Culling (${cullResults.length} flagged)',
+                    AppStrings.of(context).galleryQualityCulling(cullResults.length),
                     style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.label, size: 16),
-                    label: const Text('Tag in Catalog'),
+                    label: Text(AppStrings.of(context).galleryTagInCatalog),
                     onPressed: () {
                       final catalogNotifier = ref.read(libraryCatalogProvider.notifier);
                       for (final entry in cullResults.entries) {
@@ -546,7 +546,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                       }
                       Navigator.of(sheetContext).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Tagged ${cullResults.length} photos in catalog')),
+                        SnackBar(content: Text(AppStrings.of(context).galleryTaggedCount(cullResults.length))),
                       );
                     },
                   ),
@@ -573,7 +573,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                             : 'Blurry (sharpness: ${score.sharpnessScore.toStringAsFixed(1)})',
                       ),
                       trailing: TextButton(
-                        child: const Text('Select'),
+                        child: Text(AppStrings.of(context).select),
                         onPressed: () {
                           ref.read(galleryControllerProvider.notifier).toggle(assetId);
                           Navigator.of(sheetContext).pop();
@@ -597,7 +597,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Auto-import folder watcher stopped')),
+           SnackBar(content: Text(AppStrings.of(context).galleryAutoImportStopped)),
         );
       }
       return;
@@ -617,7 +617,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Auto-imported new photo: ${file.path.split('/').last}'),
+              content: Text(AppStrings.of(context).galleryAutoImported(file.path.split('/').last)),
               duration: const Duration(seconds: 2),
             ),
           );
@@ -630,7 +630,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Watching folder for auto-import: $targetPath')),
+        SnackBar(content: Text(AppStrings.of(context).galleryWatchingFolder(targetPath))),
       );
     }
   }
@@ -650,7 +650,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Set Color Label (${state.selectedCount} selected)',
+                AppStrings.of(context).gallerySetColorLabel(state.selectedCount),
                 style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -683,7 +683,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                   ActionChip(
                     key: const Key('color-label-chip-none'),
                     avatar: const Icon(Icons.close, size: 14),
-                    label: const Text('None'),
+                    label: Text(AppStrings.of(context).none),
                     onPressed: () {
                       for (final id in state.selected) {
                         catalogNotifier.setColorLabel(originalEntryId(id), null);
@@ -765,9 +765,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     final action = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(position.dx, position.dy, 0, 0),
-      items: const [
-        PopupMenuItem(value: 'rename', child: Text('Rename')),
-        PopupMenuItem(value: 'delete', child: Text('Delete')),
+      items:  [
+        PopupMenuItem(value: 'rename', child: Text(AppStrings.of(context).rename)),
+        PopupMenuItem(value: 'delete', child: Text(AppStrings.of(context).delete)),
       ],
     );
     if (!mounted || action == null) return;
@@ -951,14 +951,14 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                   PopupMenuButton<String>(
                     tooltip: 'Pro Studios',
                     icon: const Icon(Icons.more_vert),
-                    itemBuilder: (context) => const [
+                    itemBuilder: (context) =>  [
                       PopupMenuItem(
                         value: 'tether',
                         child: Row(
                           children: [
-                            Icon(Icons.camera_alt_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Studio Tethered Shooting'),
+                            const Icon(Icons.camera_alt_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryStudioTetheredShooting),
                           ],
                         ),
                       ),
@@ -966,9 +966,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         value: 'video',
                         child: Row(
                           children: [
-                            Icon(Icons.movie_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Video Color Studio'),
+                            const Icon(Icons.movie_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryVideoColorStudio),
                           ],
                         ),
                       ),
@@ -976,9 +976,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         value: 'print',
                         child: Row(
                           children: [
-                            Icon(Icons.print_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Print & Contact Sheet'),
+                            const Icon(Icons.print_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryPrintContactSheet),
                           ],
                         ),
                       ),
@@ -986,9 +986,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         value: 'smart_collections',
                         child: Row(
                           children: [
-                            Icon(Icons.auto_awesome_motion_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Smart Collections'),
+                            const Icon(Icons.auto_awesome_motion_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).gallerySmartCollections),
                           ],
                         ),
                       ),
@@ -996,9 +996,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         value: 'duplicates',
                         child: Row(
                           children: [
-                            Icon(Icons.copy_all_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Find & Clean Duplicates'),
+                            const Icon(Icons.copy_all_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryFindCleanDuplicates),
                           ],
                         ),
                       ),
@@ -1006,9 +1006,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         value: 'quality_culling',
                         child: Row(
                           children: [
-                            Icon(Icons.auto_fix_high_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Cull Blurry / Closed Eyes'),
+                            const Icon(Icons.auto_fix_high_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryCullBlurryClosedEyes),
                           ],
                         ),
                       ),
@@ -1016,9 +1016,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         value: 'auto_import',
                         child: Row(
                           children: [
-                            Icon(Icons.folder_shared_outlined, size: 20),
-                            SizedBox(width: 12),
-                            Text('Auto-Import Folder Watcher'),
+                            const Icon(Icons.folder_shared_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryAutoImportWatcher),
                           ],
                         ),
                       ),
@@ -1096,16 +1096,16 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
               child: SegmentedButton<GalleryScope>(
                 showSelectedIcon: false,
                 style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                segments: const [
+                segments:  [
                   ButtonSegment<GalleryScope>(
                     value: GalleryScope.photos,
-                    label: Text('Photos'),
-                    icon: Icon(Icons.photo_library_outlined, size: 16),
+                    label: Text(AppStrings.of(context).galleryPhotos),
+                    icon: const Icon(Icons.photo_library_outlined, size: 16),
                   ),
                   ButtonSegment<GalleryScope>(
                     value: GalleryScope.edits,
-                    label: Text('Edits'),
-                    icon: Icon(Icons.auto_fix_high_outlined, size: 16),
+                    label: Text(AppStrings.of(context).galleryEdits),
+                    icon: const Icon(Icons.auto_fix_high_outlined, size: 16),
                   ),
                 ],
                 selected: {_scope},
@@ -1302,7 +1302,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     final previewsAsync = ref.watch(editPreviewsStreamProvider);
     return previewsAsync.when(
       loading: () => const SizedBox.shrink(),
-      error: (e, _) => Center(child: Text('Error loading edits: $e')),
+      error: (e, _) => Center(child: Text(AppStrings.of(context).galleryErrorLoadingEdits(e.toString()))),
       data: (previews) {
         if (previews.isEmpty) {
           return EmptyState(
@@ -1312,7 +1312,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                 'Use "Save to ApertureX" in the editor export sheet to keep your rendered edits here.',
             action: FilledButton.tonal(
               onPressed: _openSample,
-              child: const Text('Try the editor'),
+              child: Text(AppStrings.of(context).galleryTryTheEditor),
             ),
           );
         }
@@ -1439,7 +1439,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
-                title: const Text('Open'),
+                title: Text(AppStrings.of(context).open),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   if (asset != null) {
@@ -1451,7 +1451,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
               ),
               ListTile(
                 leading: const Icon(Icons.share_outlined),
-                title: const Text('Share'),
+                title: Text(AppStrings.of(context).share),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   SharePlus.instance.share(
@@ -1463,9 +1463,9 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
               ),
               ListTile(
                 leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text(
-                  'Delete',
-                  style: TextStyle(color: Colors.red),
+                title: Text(
+                  AppStrings.of(context).delete,
+                  style: const TextStyle(color: Colors.red),
                 ),
                 onTap: () async {
                   final previewStore = ref.read(editPreviewStoreProvider);
@@ -1505,7 +1505,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
           action: FilledButton.icon(
             onPressed: _pickFolder,
             icon: const Icon(Icons.folder_open, size: 18),
-            label: const Text('Choose a folder'),
+            label: Text(AppStrings.of(context).galleryChooseAFolder),
           ),
         );
       }
@@ -1520,11 +1520,11 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
           children: [
             FilledButton.tonal(
               onPressed: _pickFolder,
-              child: const Text('Choose a folder'),
+              child: Text(AppStrings.of(context).galleryChooseAFolder),
             ),
             TextButton(
               onPressed: _openSample,
-              child: const Text('Open a sample'),
+              child: Text(AppStrings.of(context).galleryOpenASample),
             ),
           ],
         ),
@@ -1545,18 +1545,18 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
             FilledButton.icon(
               onPressed: controller.requestAccessAgain,
               icon: const Icon(Icons.lock_open, size: 18),
-              label: const Text('Allow access'),
+              label: Text(AppStrings.of(context).galleryAllowAccess),
             ),
             OutlinedButton(
               onPressed: () {
                 axLog(LogDomain.permission, 'Opened app settings');
                 controller.openSettings();
               },
-              child: const Text('Open settings'),
+              child: Text(AppStrings.of(context).galleryOpenSettings),
             ),
             TextButton(
               onPressed: _openSample,
-              child: const Text('Open a sample'),
+              child: Text(AppStrings.of(context).galleryOpenASample),
             ),
           ],
         ),
@@ -1573,11 +1573,11 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
           children: [
             FilledButton.tonal(
               onPressed: controller.load,
-              child: const Text('Retry'),
+              child: Text(AppStrings.of(context).tryAgain2),
             ),
             TextButton(
               onPressed: _openSample,
-              child: const Text('Open a sample'),
+              child: Text(AppStrings.of(context).galleryOpenASample),
             ),
           ],
         ),
@@ -1595,7 +1595,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
             : 'This album has no photos yet.',
         action: FilledButton.tonal(
           onPressed: _openSample,
-          child: const Text('Open a sample'),
+          child: Text(AppStrings.of(context).galleryOpenASample),
         ),
       );
     }
@@ -1651,14 +1651,14 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Welcome to ApertureX',
+                            AppStrings.of(context).galleryWelcomeTitle,
                             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
-                          const SizedBox(height: 2),
+                           const SizedBox(height: 2),
                           Text(
-                            'Take a quick tour of dual shells & pro tools',
+                            AppStrings.of(context).galleryWelcomeSubtitle,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
@@ -1668,7 +1668,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                     ),
                     FilledButton.tonal(
                       onPressed: () => OnboardingScreen.show(context),
-                      child: const Text('Tour'),
+                      child: Text(AppStrings.of(context).galleryTour),
                     ),
                     IconButton(
                       icon: const Icon(Icons.close, size: 18),

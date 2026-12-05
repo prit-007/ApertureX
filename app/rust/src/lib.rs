@@ -9,6 +9,7 @@ pub mod ed25519;
 pub mod exif;
 pub mod expand;
 pub mod export;
+pub mod export_options;
 pub mod export_pipeline;
 mod frb_generated;
 pub mod geometry;
@@ -16,8 +17,11 @@ pub mod hdr_merge;
 pub mod head_pose;
 pub mod histogram;
 pub mod icc;
+pub mod inpaint;
 pub mod mask;
+pub mod mask_effects;
 pub mod ml;
+pub mod nr;
 pub mod optics;
 #[cfg(feature = "ai")]
 pub mod ort_runtime;
@@ -25,13 +29,16 @@ pub mod panorama;
 pub mod preview;
 pub mod raw;
 pub mod retouch;
+pub mod session;
 pub mod sha256;
 pub mod sha512;
 pub mod simd;
 pub mod spatial;
+pub mod transform;
 #[cfg(feature = "ai")]
 pub mod u2netp;
 pub mod ultrahdr;
+pub mod upright;
 pub mod validate;
 pub mod watermark;
 #[cfg(feature = "ai")]

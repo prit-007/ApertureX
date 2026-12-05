@@ -59,6 +59,9 @@ impl ColorParams {
             grade_highlight_lum: self.grade_highlight_lum,
             grade_blending: self.grade_blending,
             grade_balance: self.grade_balance,
+            grade_global_hue: 0.0,
+            grade_global_sat: 0.0,
+            grade_global_lum: 0.0,
         }
     }
     pub fn is_neutral(&self) -> bool {

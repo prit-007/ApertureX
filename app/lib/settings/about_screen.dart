@@ -300,7 +300,7 @@ class AboutScreen extends StatelessWidget {
                 _thirdPartyTile(
                   title: 'Standards, Codecs & Film Science',
                   subtitle: 'Pat David Film Curves (PIXLS.US), zxing2 (Apache-2.0), qr_flutter (BSD-3-Clause), intl (BSD-3-Clause)',
-                  description: 'Classical photochemical film emulations (Portra, Fuji, HP5, Cinestill), open Look QR preset interchange, and 6-language i18n.',
+                  description: 'Classical photochemical film emulations (Portra, Fuji, HP5, Cinestill), open Look QR preset interchange, and six-language UI localization (en/es/de/fr/ja/zh) covering the editor panels, gallery, export, print and settings screens.',
                 ),
               ],
             ),

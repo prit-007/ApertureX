@@ -102,6 +102,53 @@ Future<RgbaImage> previewBase({
   retouchPatches: retouchPatches,
 );
 
+/// Renders only the visible window of `(frame_w, frame_h)` without caching.
+Future<RgbaImage> previewRenderWindow({
+  required BigInt handle,
+  required PreviewBaseSpec spec,
+  required List<MaskLayer> layers,
+  required List<ApiRetouchPatch> retouchPatches,
+  required int frameW,
+  required int frameH,
+  required int x,
+  required int y,
+  required int w,
+  required int h,
+}) => RustLib.instance.api.crateApiPreviewPreviewRenderWindow(
+  handle: handle,
+  spec: spec,
+  layers: layers,
+  retouchPatches: retouchPatches,
+  frameW: frameW,
+  frameH: frameH,
+  x: x,
+  y: y,
+  w: w,
+  h: h,
+);
+
+/// Returns the cached base if present, else a fast downscaled preview fitting `max_edge`.
+Future<RgbaImage> previewQuickView({
+  required BigInt handle,
+  required int maxEdge,
+}) => RustLib.instance.api.crateApiPreviewPreviewQuickView(
+  handle: handle,
+  maxEdge: maxEdge,
+);
+
+/// Fire-and-forget background render and cache of `handle`.
+Future<void> previewPrefetch({
+  required BigInt handle,
+  required PreviewBaseSpec spec,
+  required List<MaskLayer> layers,
+  required List<ApiRetouchPatch> retouchPatches,
+}) => RustLib.instance.api.crateApiPreviewPreviewPrefetch(
+  handle: handle,
+  spec: spec,
+  layers: layers,
+  retouchPatches: retouchPatches,
+);
+
 /// Bins the **cached base** (after geometry/spatial/masks) through the
 /// colour pipeline. No pixels cross the bridge — only params in, four
 /// 256-bin `Vec<u32>` channels out. Errors if no base has been baked yet.

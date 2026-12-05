@@ -13,6 +13,75 @@ use zune_jpeg::{
     JpegDecoder,
 };
 
+pub const THUMB_SIZES: [u32; 4] = [128, 256, 384, 512];
+pub const THUMB_SOURCE_BYTES: usize = 384 * 1024 * 1024;
+pub const RENDERED_MEM_BYTES: usize = 128 * 1024 * 1024;
+pub const DISK_CACHE_BYTES: usize = 2 * 1024 * 1024 * 1024;
+pub const DISK_CACHE_PER_PHOTO: usize = 512 * 1024;
+
+/// Decode resolution tier mirroring LightCraft's `SourceLevel`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceLevel {
+    Thumb = 0,
+    Preview = 1,
+    Full = 2,
+}
+
+impl SourceLevel {
+    pub fn max_edge(self) -> u32 {
+        match self {
+            Self::Thumb => 512,
+            Self::Preview => 2560,
+            Self::Full => u32::MAX,
+        }
+    }
+
+    pub fn for_size(target_long: u32) -> Self {
+        if target_long <= 512 {
+            Self::Thumb
+        } else if target_long <= 2560 {
+            Self::Preview
+        } else {
+            Self::Full
+        }
+    }
+}
+
+pub fn default_disk_cache_bytes(photos: usize) -> usize {
+    photos
+        .saturating_mul(DISK_CACHE_PER_PHOTO)
+        .min(DISK_CACHE_BYTES)
+}
+
+/// Decodes `data` at the [`SourceLevel`] appropriate for `target_long`.
+pub fn decode_level(data: &[u8], target_long: u32) -> Result<(DecodedImage, SourceLevel), String> {
+    let level = SourceLevel::for_size(target_long);
+    let img = decode_rgba(data)?;
+    let cap = level.max_edge() as usize;
+    if img.width.max(img.height) > cap {
+        let (rgba, nw, nh) = crate::geometry::downscale(&img.rgba, img.width, img.height, cap);
+        Ok((
+            DecodedImage {
+                width: nw,
+                height: nh,
+                rgba,
+            },
+            level,
+        ))
+    } else {
+        Ok((img, level))
+    }
+}
+
+/// Decodes an ISO-BMFF HEIC/AVIF container by extracting its embedded JPEG preview.
+pub fn decode_heic(data: &[u8]) -> Result<DecodedImage, String> {
+    if let Some(jpeg) = crate::raw::extract_embedded_preview_jpeg(data) {
+        decode_rgba(&jpeg)
+    } else {
+        Err("HEIC/AVIF container does not contain an embedded JPEG preview".to_string())
+    }
+}
+
 /// A fully decoded RGBA8 image.
 pub struct DecodedImage {
     pub width: usize,
@@ -67,6 +136,10 @@ pub fn decode_rgba(data: &[u8]) -> Result<DecodedImage, String> {
         rgba,
     })
 }
+
+#[cfg(test)]
+#[path = "decode/decode_level_test.rs"]
+mod decode_level_test;
 
 /// Crops an RGBA image to the region `(x, y, width, height)`.
 ///

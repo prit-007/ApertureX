@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../l10n/app_strings.dart';
 import '../../settings/export_branding_settings.dart';
 import '../../settings/export_settings.dart';
 import '../../ui/common/app_sheet.dart';
@@ -151,7 +152,7 @@ class _ExportOptionsSheetContentState
                     children: [
                       Expanded(
                         child: Text(
-                          'Export & Save',
+                          AppStrings.of(context).exportSaveTitle,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -171,9 +172,9 @@ class _ExportOptionsSheetContentState
                 // Primary Export Actions
                 ListTile(
                   leading: const Icon(Icons.tune_outlined, color: Colors.amber),
-                  title: const Text('Open Pro Export Studio', overflow: TextOverflow.ellipsis),
-                  subtitle: const Text(
-                    'Full-page Lightroom-style export canvas & watermarking suite',
+                  title: Text(AppStrings.of(context).exportOpenProStudio, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportProStudioDesc,
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: _formatBadge('STUDIO', theme),
@@ -182,9 +183,9 @@ class _ExportOptionsSheetContentState
                 ),
                 ListTile(
                   leading: const Icon(Icons.auto_fix_high_outlined),
-                  title: const Text('Save to ApertureX', overflow: TextOverflow.ellipsis),
-                  subtitle: const Text(
-                    'Render and index in the in-app Edits gallery',
+                  title: Text(AppStrings.of(context).exportSaveToApertureX, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportSaveToApertureXDesc,
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: _formatBadge('LIBRARY', theme),
@@ -193,9 +194,9 @@ class _ExportOptionsSheetContentState
                 ),
                 ListTile(
                   leading: const Icon(Icons.photo_library_outlined),
-                  title: const Text('Save to Photos', overflow: TextOverflow.ellipsis),
-                  subtitle: const Text(
-                    'Full-resolution JPEG with XMP sidecar to device',
+                  title: Text(AppStrings.of(context).exportSaveToPhotos, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportSaveToPhotosDesc,
                   ),
                   trailing: _formatBadge('JPEG', theme),
                   onTap: () =>
@@ -203,12 +204,12 @@ class _ExportOptionsSheetContentState
                 ),
                 ListTile(
                   leading: const Icon(Icons.photo_size_select_actual_outlined),
-                  title: const Text(
-                    'Export PNG (Lossless 8-bit)',
+                  title: Text(
+                    AppStrings.of(context).exportPngOption,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: const Text(
-                    'Lossless compressed PNG for print, web & archival',
+                  subtitle: Text(
+                    AppStrings.of(context).exportPngOptionDesc,
                   ),
                   trailing: _formatBadge('PNG', theme),
                   onTap: () =>
@@ -217,12 +218,12 @@ class _ExportOptionsSheetContentState
                 if (widget.isRaw)
                   ListTile(
                     leading: const Icon(Icons.raw_on_outlined),
-                    title: const Text(
-                      'Export DNG (Lossless + Edits)',
+                    title: Text(
+                      AppStrings.of(context).exportDngOption,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: const Text(
-                      'Original raw CFA sensor data with injected XMP recipe',
+                    subtitle: Text(
+                      AppStrings.of(context).exportDngOptionDesc,
                     ),
                     trailing: _formatBadge('RAW DNG', theme),
                     onTap: () =>
@@ -230,7 +231,7 @@ class _ExportOptionsSheetContentState
                   ),
                 ListTile(
                   leading: const Icon(Icons.image_outlined),
-                  title: const Text('Export TIFF 16-bit', overflow: TextOverflow.ellipsis),
+                  title: Text(AppStrings.of(context).exportTiff16Option, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
                     widget.isRaw
                         ? 'Scene-linear 16-bit TIFF preserving maximum sensor dynamic range and XMP'
@@ -242,9 +243,9 @@ class _ExportOptionsSheetContentState
                 ),
                 ListTile(
                   leading: const Icon(Icons.schedule_send_outlined),
-                  title: const Text('Background Queue Export', overflow: TextOverflow.ellipsis),
-                  subtitle: const Text(
-                    'Queue export in background so you can continue editing',
+                  title: Text(AppStrings.of(context).exportBackgroundQueue, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportBackgroundQueueDesc,
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: _formatBadge('ASYNC', theme),
@@ -253,20 +254,20 @@ class _ExportOptionsSheetContentState
                 ),
                 ListTile(
                   leading: const Icon(Icons.share_outlined),
-                  title: const Text('Share…', overflow: TextOverflow.ellipsis),
-                  subtitle: const Text(
-                    'Share image and XMP sidecar with other apps',
+                  title: Text(AppStrings.of(context).exportShareEllipsis, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportShareDesc,
                   ),
                   onTap: () => Navigator.of(context).pop(ExportAction.share),
                 ),
                 ListTile(
                   leading: const Icon(Icons.qr_code_2),
-                  title: const Text(
-                    'Export as Preset Card (QR)',
+                  title: Text(
+                    AppStrings.of(context).exportPresetCard,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: const Text(
-                    'Share color grade as a watermarked QR card for Instagram & Reddit',
+                  subtitle: Text(
+                    AppStrings.of(context).exportPresetCardDesc,
                   ),
                   trailing: _formatBadge('PRESET', theme),
                   onTap: () =>
@@ -285,7 +286,7 @@ class _ExportOptionsSheetContentState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Save Destination',
+                        AppStrings.of(context).exportSaveDestination,
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -294,16 +295,16 @@ class _ExportOptionsSheetContentState
                       SizedBox(
                         width: double.infinity,
                         child: SegmentedButton<ExportDestination>(
-                          segments: const [
+                          segments:  [
                             ButtonSegment<ExportDestination>(
                               value: ExportDestination.saveCopy,
-                              label: Text('Save Copy'),
-                              icon: Icon(Icons.file_copy_outlined, size: 16),
+                              label: Text(AppStrings.of(context).exportSaveCopy),
+                              icon: const Icon(Icons.file_copy_outlined, size: 16),
                             ),
                             ButtonSegment<ExportDestination>(
                               value: ExportDestination.overwriteOriginal,
-                              label: Text('Overwrite'),
-                              icon: Icon(Icons.save_as_outlined, size: 16),
+                              label: Text(AppStrings.of(context).exportOverwrite),
+                              icon: const Icon(Icons.save_as_outlined, size: 16),
                             ),
                           ],
                           selected: {
@@ -337,7 +338,7 @@ class _ExportOptionsSheetContentState
                           const SizedBox(width: Insets.xs),
                           Flexible(
                             child: Text(
-                              'Quick Export Profile',
+                              AppStrings.of(context).exportQuickProfile,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelMedium?.copyWith(
@@ -385,7 +386,7 @@ class _ExportOptionsSheetContentState
                           const SizedBox(width: Insets.xs),
                           Flexible(
                             child: Text(
-                              'Filename Template',
+                              AppStrings.of(context).exportFilenameTemplate,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelMedium?.copyWith(
@@ -397,7 +398,7 @@ class _ExportOptionsSheetContentState
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Preview: ${exportSettings.formatFilename(original: 'IMG_4021', preset: 'graded')}',
+                        AppStrings.of(context).exportPreviewLabel(exportSettings.formatFilename(original: 'IMG_4021', preset: 'graded')),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.primary,
                           fontFamily: 'monospace',
@@ -469,7 +470,7 @@ class _ExportOptionsSheetContentState
                       const Icon(Icons.tune, size: 18),
                       const SizedBox(width: Insets.sm),
                       Text(
-                        'Quality: ${exportSettings.quality}%',
+                        AppStrings.of(context).exportQualityLabel(exportSettings.quality),
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -505,7 +506,7 @@ class _ExportOptionsSheetContentState
                       const Icon(Icons.palette_outlined, size: 14),
                       const SizedBox(width: 4.0),
                       Text(
-                        'Gamut:',
+                        AppStrings.of(context).exportGamutLabel,
                         style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                           fontSize: 10,
@@ -524,7 +525,7 @@ class _ExportOptionsSheetContentState
                       const SizedBox(width: Insets.xs),
                       ChoiceChip(
                         key: const Key('color_space_p3_chip'),
-                        label: const Text('Display-P3 (WCG)'),
+                        label: Text(AppStrings.of(context).exportColorSpaceDisplayP3),
                         labelStyle: const TextStyle(fontSize: 11),
                         selected: exportSettings.colorSpace == 1,
                         onSelected: (selected) {
@@ -556,7 +557,7 @@ class _ExportOptionsSheetContentState
                       children: [
                         Flexible(
                           child: Text(
-                            'Peak Headroom: +${exportSettings.hdrHeadroom.toStringAsFixed(1)} EV',
+                            AppStrings.of(context).exportPeakHeadroomLabel(exportSettings.hdrHeadroom.toStringAsFixed(1)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -584,9 +585,9 @@ class _ExportOptionsSheetContentState
                 // Progressive Disclosure Section: Watermarks & Custom Branding
                 ListTile(
                   leading: const Icon(Icons.branding_watermark_outlined),
-                  title: const Text(
-                    'Branding & Watermark',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    AppStrings.of(context).exportBrandingWatermark,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     branding.enableMuseumFrame
@@ -635,7 +636,7 @@ class _ExportOptionsSheetContentState
                         spacing: 8,
                         children: [
                           ChoiceChip(
-                            label: const Text('Studio White'),
+                            label: Text(AppStrings.of(context).exportThemeStudioWhite),
                             selected: branding.frameThemeIndex == 0,
                             onSelected: (selected) {
                               if (selected) {
@@ -647,7 +648,7 @@ class _ExportOptionsSheetContentState
                             },
                           ),
                           ChoiceChip(
-                            label: const Text('Matte Dark'),
+                            label: Text(AppStrings.of(context).exportThemeMatteDark),
                             selected: branding.frameThemeIndex == 1,
                             onSelected: (selected) {
                               if (selected) {
@@ -659,7 +660,7 @@ class _ExportOptionsSheetContentState
                             },
                           ),
                           ChoiceChip(
-                            label: const Text('Warm Gallery'),
+                            label: Text(AppStrings.of(context).exportThemeWarmGallery),
                             selected: branding.frameThemeIndex == 2,
                             onSelected: (selected) {
                               if (selected) {
@@ -744,7 +745,7 @@ class _ExportOptionsSheetContentState
                       child: Row(
                         children: [
                           Text(
-                            'Position:',
+                            AppStrings.of(context).exportPositionLabel,
                             style: theme.textTheme.labelMedium,
                           ),
                           const SizedBox(width: Insets.sm),
@@ -753,7 +754,7 @@ class _ExportOptionsSheetContentState
                               spacing: 6,
                               children: [
                                 ChoiceChip(
-                                  label: const Text('Bottom Right'),
+                                  label: Text(AppStrings.of(context).exportBottomRight),
                                   selected: branding.signatureAnchorIndex == 8,
                                   onSelected: (s) {
                                     if (s) {
@@ -765,7 +766,7 @@ class _ExportOptionsSheetContentState
                                   },
                                 ),
                                 ChoiceChip(
-                                  label: const Text('Bottom Left'),
+                                  label: Text(AppStrings.of(context).exportBottomLeft),
                                   selected: branding.signatureAnchorIndex == 6,
                                   onSelected: (s) {
                                     if (s) {
@@ -777,7 +778,7 @@ class _ExportOptionsSheetContentState
                                   },
                                 ),
                                 ChoiceChip(
-                                  label: const Text('Top Right'),
+                                  label: Text(AppStrings.of(context).exportTopRight),
                                   selected: branding.signatureAnchorIndex == 2,
                                   onSelected: (s) {
                                     if (s) {
@@ -802,7 +803,7 @@ class _ExportOptionsSheetContentState
                       child: Row(
                         children: [
                           Text(
-                            'Opacity (${(branding.signatureOpacity * 100).round()}%):',
+                            AppStrings.of(context).exportOpacityLabel((branding.signatureOpacity * 100).round()),
                             style: theme.textTheme.labelMedium,
                           ),
                           const SizedBox(width: Insets.sm),

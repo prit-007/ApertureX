@@ -18,6 +18,9 @@ libraw = { version = "0.1.1", optional = true }
 num-bigint = "0.4.8"
 num-traits = "0.2.19"
 rayon = "1.10"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
 
 # Optional ONNX Runtime Mobile backend (ADR 0010, #87).
 #

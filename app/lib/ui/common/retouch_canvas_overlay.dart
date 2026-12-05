@@ -420,6 +420,8 @@ class _RetouchPainter extends CustomPainter {
         RetouchMode.skinSmooth => const Color(0xFFFF80AB),
         RetouchMode.eyeBrighten => const Color(0xFF00E676),
         RetouchMode.teethWhiten => const Color(0xFFE0E0E0),
+        RetouchMode.remove => const Color(0xFFB388FF),
+        RetouchMode.fill => const Color(0xFF64B5F6),
       };
       final Color targetColor = isSelected ? modeColor : Colors.white70;
       const Color sourceColor = Color(0xFF69F0AE); // Emerald green for source
