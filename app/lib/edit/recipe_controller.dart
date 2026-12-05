@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/log/activity_log.dart';
@@ -36,6 +37,37 @@ class RecipeController extends Notifier<RecipeState> {
     );
   }
 
+  int _historyFloor = 0;
+  bool _inAdjustment = false;
+
+  /// Optional command sink for routing parameter updates through
+  /// `engine_execute` (and capturing commands in unit tests).
+  void Function(String command, String paramsJson)? commandSink;
+
+  /// Current edit floor index in `history`; [undo] will not step before this.
+  int get historyFloor => _historyFloor;
+
+  /// Sets the edit floor (defaults to the current committed history index).
+  void setHistoryFloor([int? floor]) {
+    _historyFloor = (floor ?? state.index).clamp(0, state.history.length - 1);
+  }
+
+  /// Marks the start of a continuous slider drag so it commits as one undo step.
+  void beginAdjustment() {
+    _inAdjustment = true;
+    commandSink?.call('history.beginAdjustment', '{}');
+  }
+
+  /// Ends a continuous slider drag and commits a single undo step if dirty.
+  void endAdjustment({String? label}) {
+    _inAdjustment = false;
+    commandSink?.call('history.endAdjustment', '{}');
+    commit(label: label);
+  }
+
+  /// Returns whether a slider drag interaction is currently active.
+  bool get inAdjustment => _inAdjustment;
+
   bool get isDirty => state.isDirty;
 
   /// Selects the UI's active parameter (also set on edits).
@@ -44,9 +76,17 @@ class RecipeController extends Notifier<RecipeState> {
 
   /// Sets [parameter] to an absolute [value] (clamped to its range).
   void update(Parameter parameter, double value) {
+    final nextRecipe = withValue(state.recipe, parameter, value);
     state = state.copyWith(
-      recipe: withValue(state.recipe, parameter, value),
+      recipe: nextRecipe,
       activeParameter: parameter,
+    );
+    commandSink?.call(
+      'develop.set',
+      jsonEncode(<String, Object?>{
+        'control': parameter.name,
+        'value': valueOf(nextRecipe, parameter),
+      }),
     );
   }
 
@@ -369,6 +409,8 @@ class RecipeController extends Notifier<RecipeState> {
         RetouchMode.skinSmooth => 'Skin Smooth',
         RetouchMode.eyeBrighten => 'Eye Brighten',
         RetouchMode.teethWhiten => 'Teeth Whiten',
+        RetouchMode.remove => 'Remove',
+        RetouchMode.fill => 'Fill',
       },
     );
   }
@@ -453,9 +495,9 @@ class RecipeController extends Notifier<RecipeState> {
   /// Discards live edits back to the current committed node.
   void cancel() => state = state.copyWith(recipe: state.committed);
 
-  /// Steps back one history node along the active branch lineage.
+  /// Steps back one history node along the active branch lineage, respecting [historyFloor].
   void undo() {
-    if (state.index == 0) return;
+    if (state.index <= _historyFloor || state.index == 0) return;
     final i = state.index - 1;
     final targetEntry = state.history[i];
     final currentTree = state.historyTree;
@@ -487,6 +529,96 @@ class RecipeController extends Notifier<RecipeState> {
       historyTree: updatedTree,
     );
     axLog(LogDomain.editor, 'Redo');
+  }
+
+  /// Returns the names of settings groups modified relative to [importRecipe]
+  /// (defaults to [EditRecipe.neutral]).
+  Set<String> modifiedGroups({EditRecipe? importRecipe}) {
+    final base = importRecipe ?? EditRecipe.neutral;
+    final r = state.recipe;
+    final groups = <String>{};
+    if (r.exposure != base.exposure ||
+        r.contrast != base.contrast ||
+        r.highlights != base.highlights ||
+        r.shadows != base.shadows ||
+        r.whites != base.whites ||
+        r.blacks != base.blacks) {
+      groups.add('light');
+    }
+    if (r.temperature != base.temperature ||
+        r.tint != base.tint ||
+        r.vibrance != base.vibrance ||
+        r.saturation != base.saturation) {
+      groups.add('color');
+    }
+    if (r.texture != base.texture ||
+        r.clarity != base.clarity ||
+        r.dehaze != base.dehaze ||
+        r.vignette != base.vignette ||
+        r.grain != base.grain) {
+      groups.add('effects');
+    }
+    if (r.sharpen != base.sharpen ||
+        r.denoiseLuma != base.denoiseLuma ||
+        r.denoiseChroma != base.denoiseChroma) {
+      groups.add('detail');
+    }
+    if (r.rotation != base.rotation ||
+        r.flipH != base.flipH ||
+        r.flipV != base.flipV ||
+        r.straighten != base.straighten ||
+        r.crop.toString() != base.crop.toString()) {
+      groups.add('geometry');
+    }
+    if (r.layers.length != base.layers.length) {
+      groups.add('masks');
+    }
+    if (r.retouchPatches.length != base.retouchPatches.length) {
+      groups.add('retouch');
+    }
+    return groups;
+  }
+
+  /// Pastes selected settings groups from [previous] onto the current recipe.
+  void pasteFromPrevious(EditRecipe previous, {Set<String>? groups}) {
+    final applyAll = groups == null;
+    var next = state.recipe;
+    if (applyAll || groups.contains('light')) {
+      next = next.copyWith(
+        exposure: previous.exposure,
+        contrast: previous.contrast,
+        highlights: previous.highlights,
+        shadows: previous.shadows,
+        whites: previous.whites,
+        blacks: previous.blacks,
+      );
+    }
+    if (applyAll || groups.contains('color')) {
+      next = next.copyWith(
+        temperature: previous.temperature,
+        tint: previous.tint,
+        vibrance: previous.vibrance,
+        saturation: previous.saturation,
+      );
+    }
+    if (applyAll || groups.contains('effects')) {
+      next = next.copyWith(
+        texture: previous.texture,
+        clarity: previous.clarity,
+        dehaze: previous.dehaze,
+        vignette: previous.vignette,
+        grain: previous.grain,
+      );
+    }
+    if (applyAll || groups.contains('detail')) {
+      next = next.copyWith(
+        sharpen: previous.sharpen,
+        denoiseLuma: previous.denoiseLuma,
+        denoiseChroma: previous.denoiseChroma,
+      );
+    }
+    state = state.copyWith(recipe: next);
+    commit(label: 'Paste Previous');
   }
 
   /// Jumps to a history node along the active branch lineage.

@@ -13,7 +13,7 @@ import 'retouch.dart';
 
 // These functions are ignored because they are not marked as `pub`: `cancel_flag`, `export_full_with_branding_inner`, `lock_cancels`, `optics_params`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CancelStore`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Encodes an RGBA8 buffer as a JPEG (alpha dropped). [exif] (a full APP1
 /// segment from the source, or empty) is injected to preserve metadata.
@@ -139,6 +139,27 @@ Future<Uint8List> exportHdrMerge({
   headroomEv: headroomEv,
   exif: exif,
 );
+
+/// Validates a JSON string of `ExportOptions` (rejects unknown keys / invalid ranges).
+Future<void> exportOptionsValidate({required String optionsJson}) => RustLib
+    .instance
+    .api
+    .crateApiExportExportOptionsValidate(optionsJson: optionsJson);
+
+/// Computes output dimensions for `(src_w, src_h)` given `ExportOptions` JSON without encoding.
+Future<ExportDimensions> exportSize({
+  required int srcW,
+  required int srcH,
+  required String optionsJson,
+}) => RustLib.instance.api.crateApiExportExportSize(
+  srcW: srcW,
+  srcH: srcH,
+  optionsJson: optionsJson,
+);
+
+/// Returns built-in export presets.
+Future<List<ExportPresetInfo>> exportBuiltinPresets() =>
+    RustLib.instance.api.crateApiExportExportBuiltinPresets();
 
 /// Creates a cancel token. Pass it to [`export_full`], call
 /// [`export_cancel_set`] from the UI to abort, then [`export_cancel_drop`].
@@ -449,6 +470,48 @@ class ExportBrandingSpec {
           tiledSizePct == other.tiledSizePct &&
           tiledSpacingPct == other.tiledSpacingPct &&
           enableFossBadge == other.enableFossBadge;
+}
+
+class ExportDimensions {
+  final int width;
+  final int height;
+
+  const ExportDimensions({required this.width, required this.height});
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportDimensions &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height;
+}
+
+class ExportPresetInfo {
+  final String id;
+  final String name;
+  final String optionsJson;
+
+  const ExportPresetInfo({
+    required this.id,
+    required this.name,
+    required this.optionsJson,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ optionsJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportPresetInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          optionsJson == other.optionsJson;
 }
 
 /// The result of [`export_full`]: JPEG bytes, or a flag when the export was

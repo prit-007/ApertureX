@@ -22,11 +22,15 @@ in the app (`flutter_licenses` / `LicenseRegistry`) once code exists.
 | [`flutter_riverpod`](https://pub.dev/packages/flutter_riverpod) | ^3.4.3 | MIT | Flutter-side Riverpod bindings (`ProviderScope`, widget consumers) for app-wide state: recipe controller, gallery, node editor | ✅ |
 | [`riverpod`](https://pub.dev/packages/riverpod) | ^3.4.3 | MIT | Riverpod core; explicit version pin alongside `flutter_riverpod` (no direct imports yet) | ✅ |
 | [`flutter_rust_bridge`](https://pub.dev/packages/flutter_rust_bridge) | v2.x | MIT / Apache-2.0 | Dart ↔ Rust FFI codegen | ✅ |
+| [`freezed_annotation`](https://pub.dev/packages/freezed_annotation) | ^3.1.0 | MIT | Annotations for FRB-generated sealed union types (`EngineError`) | ✅ |
 | [`image`](https://pub.dev/packages/image) | ^4.12.0 | MIT | Pure-Dart PNG decode for HALD CLUT LUT import (ADR 0009) | ✅ |
 | [`intl`](https://pub.dev/packages/intl) | ^0.20.2 | BSD-3-Clause | Internationalization, pluralization, and localized date/number formatting | ✅ |
 | [`flutter_localizations`](https://api.flutter.dev/flutter/flutter_localizations/flutter_localizations-library.html) | Flutter SDK | BSD-3-Clause | Multi-language localization delegates and material/cupertino text directions | ✅ |
 | [`jpeg-encoder`](https://crates.io/crates/jpeg-encoder) | ^0.7.1 | (MIT OR Apache-2.0) AND IJG | Rust JPEG encode for full-res export | ✅ |
 | [`rawler`](https://crates.io/crates/rawler) | ^0.8.0 | LGPL-2.1 | Pure-Rust RAW/DNG decode (ADR 0005, `rawler`-first) | ✅ |
+| [`serde`](https://crates.io/crates/serde) | ^1.0.229 | MIT OR Apache-2.0 | Serialization/deserialization for engine command JSON and export options | ✅ |
+| [`serde_json`](https://crates.io/crates/serde_json) | ^1.0.154 | MIT OR Apache-2.0 | JSON parsing and formatting for engine command dispatch | ✅ |
+| [`thiserror`](https://crates.io/crates/thiserror) | ^2.0.21 | MIT OR Apache-2.0 | Ergonomic error enum derivation for `EngineError` | ✅ |
 | [`share_plus`](https://pub.dev/packages/share_plus) | ^13.3.1 | BSD-3-Clause | System share sheet for exported JPEGs and activity logs | ✅ |
 | [`sqlite3`](https://pub.dev/packages/sqlite3) | ^3.5.2 | BSD-3-Clause | Dart FFI bindings to SQLite for drift; since 3.5.2 its native-assets build hook bundles `libsqlite3` on every platform, replacing `sqlite3_flutter_libs` (#104; pinned via `dependency_overrides`, F-Droid vendoring tracked in #69) | ✅ |
 | [`qr_flutter`](https://pub.dev/packages/qr_flutter) | ^4.1.0 | BSD-3-Clause | QR code generation and rendering for Look/QR open standard sharing | ✅ |

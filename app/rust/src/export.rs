@@ -47,6 +47,14 @@ pub fn encode_jpeg(
     Ok(crate::exif::inject_app1(out, &final_exif))
 }
 
+#[cfg(test)]
+#[path = "export/options_test.rs"]
+mod options_test;
+
+#[cfg(test)]
+#[path = "export/sharpen_test.rs"]
+mod sharpen_test;
+
 const CRC_TABLE: [u32; 256] = {
     let mut table = [0u32; 256];
     let mut i = 0;

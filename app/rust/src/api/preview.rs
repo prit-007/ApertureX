@@ -257,6 +257,42 @@ pub fn preview_base(
     crate::preview::run_base(handle, &spec, &layers, &patches)
 }
 
+/// Renders only the visible window of `(frame_w, frame_h)` without caching.
+#[allow(clippy::too_many_arguments)]
+pub fn preview_render_window(
+    handle: u64,
+    spec: PreviewBaseSpec,
+    layers: Vec<MaskLayer>,
+    retouch_patches: Vec<ApiRetouchPatch>,
+    frame_w: u32,
+    frame_h: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+) -> Result<RgbaImage, String> {
+    let patches = to_engine_patches(&retouch_patches);
+    crate::preview::render_window(
+        handle, &spec, &layers, &patches, frame_w, frame_h, x, y, w, h,
+    )
+}
+
+/// Returns the cached base if present, else a fast downscaled preview fitting `max_edge`.
+pub fn preview_quick_view(handle: u64, max_edge: u32) -> Result<RgbaImage, String> {
+    crate::preview::quick_view(handle, max_edge)
+}
+
+/// Fire-and-forget background render and cache of `handle`.
+pub fn preview_prefetch(
+    handle: u64,
+    spec: PreviewBaseSpec,
+    layers: Vec<MaskLayer>,
+    retouch_patches: Vec<ApiRetouchPatch>,
+) -> Result<(), String> {
+    let patches = to_engine_patches(&retouch_patches);
+    crate::preview::prefetch(handle, spec, layers, patches)
+}
+
 /// Bins the **cached base** (after geometry/spatial/masks) through the
 /// colour pipeline. No pixels cross the bridge — only params in, four
 /// 256-bin `Vec<u32>` channels out. Errors if no base has been baked yet.
@@ -839,5 +875,44 @@ mod tests {
             result.is_err(),
             "an undecodable container must fail instead of recursing"
         );
+    }
+
+    #[test]
+    fn preview_render_window_clamps_to_bounds() {
+        let rgba = grid(8, 6);
+        let handle = preview_open(rgba, 8, 6).expect("preview_open");
+        let result = preview_render_window(
+            handle,
+            PreviewBaseSpec::default(),
+            vec![],
+            vec![],
+            8,
+            6,
+            9999,
+            9999,
+            100,
+            100,
+        );
+        preview_close(handle);
+        let img = result.expect("preview_render_window ok");
+        assert_eq!(img.width, 1);
+        assert_eq!(img.height, 1);
+        assert_eq!(img.rgba.len(), 4);
+    }
+
+    #[test]
+    fn preview_quick_view_returns_cached_base_when_present() {
+        let rgba = grid(8, 6);
+        let handle = preview_open(rgba, 8, 6).expect("preview_open");
+        let spec = PreviewBaseSpec {
+            flip_h: true,
+            ..Default::default()
+        };
+        let baked = preview_base(handle, spec, vec![], vec![]).expect("preview_base");
+        let quick = preview_quick_view(handle, 16).expect("preview_quick_view");
+        preview_close(handle);
+        assert_eq!(quick.width, baked.width);
+        assert_eq!(quick.height, baked.height);
+        assert_eq!(quick.rgba, baked.rgba);
     }
 }

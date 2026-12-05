@@ -1,0 +1,531 @@
+//! Exhaustive export options, resize math, output sharpening, border,
+//! clone-on-demand finish, and built-in presets (Phase 2, LightCraft parity).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+pub const MAX_ENLARGED_PIXELS: f64 = 512e6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExportFormat {
+    #[default]
+    Jpeg,
+    Png,
+    Tiff,
+    Psd,
+    Webp,
+    Avif,
+    Jxl,
+    Original,
+    Dng,
+    RenderedDng,
+}
+
+impl ExportFormat {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.to_ascii_lowercase().as_str() {
+            "jpeg" | "jpg" => Self::Jpeg,
+            "png" => Self::Png,
+            "tiff" | "tif" => Self::Tiff,
+            "psd" => Self::Psd,
+            "webp" => Self::Webp,
+            "avif" => Self::Avif,
+            "jxl" | "jpegxl" | "jpeg-xl" | "jpeg_xl" => Self::Jxl,
+            "original" => Self::Original,
+            "dng" => Self::Dng,
+            "rendereddng" | "renderdng" | "render-dng" | "lineardng" => Self::RenderedDng,
+            _ => return None,
+        })
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpg",
+            Self::Png => "png",
+            Self::Tiff => "tif",
+            Self::Psd => "psd",
+            Self::Webp => "webp",
+            Self::Avif => "avif",
+            Self::Jxl => "jxl",
+            Self::Original => "",
+            Self::Dng | Self::RenderedDng => "dng",
+        }
+    }
+
+    pub fn is_rendered(self) -> bool {
+        !matches!(self, Self::Original | Self::Dng)
+    }
+
+    /// Returns `Ok(())` for implemented encoders or a clear error for stubbed formats.
+    pub fn check_implemented(self) -> Result<(), String> {
+        match self {
+            Self::Jpeg | Self::Png | Self::Tiff | Self::Dng | Self::Original => Ok(()),
+            Self::Psd | Self::Jxl | Self::Webp | Self::Avif | Self::RenderedDng => {
+                Err(format!("format '{}' not yet implemented", self.extension()))
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResizeMode {
+    #[default]
+    LongEdge,
+    ShortEdge,
+    Width,
+    Height,
+    WidthHeight,
+    Dimensions,
+    Megapixels,
+    Percent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Resize {
+    pub mode: ResizeMode,
+    pub value: f32,
+    pub height: u32,
+    pub dont_enlarge: bool,
+}
+
+impl Default for Resize {
+    fn default() -> Self {
+        Self {
+            mode: ResizeMode::LongEdge,
+            value: 2048.0,
+            height: 2048,
+            dont_enlarge: true,
+        }
+    }
+}
+
+impl Resize {
+    pub fn long_edge(px: u32) -> Self {
+        Self {
+            value: px as f32,
+            ..Default::default()
+        }
+    }
+
+    pub fn scale(&self, w: f64, h: f64) -> f64 {
+        let (w, h) = (w.max(1.0), h.max(1.0));
+        let (long, short) = (w.max(h), w.min(h));
+        let v = (self.value as f64).max(0.0);
+        let k = match self.mode {
+            ResizeMode::LongEdge => v / long,
+            ResizeMode::ShortEdge => v / short,
+            ResizeMode::Width => v / w,
+            ResizeMode::Height => v / h,
+            ResizeMode::WidthHeight => (v / w).min(self.height as f64 / h),
+            ResizeMode::Dimensions => {
+                let (a, b) = (v, self.height as f64);
+                (a.max(b) / long).min(a.min(b) / short)
+            }
+            ResizeMode::Megapixels => (v * 1e6 / (w * h)).sqrt(),
+            ResizeMode::Percent => v / 100.0,
+        };
+        let k = if self.dont_enlarge { k.min(1.0) } else { k };
+        let k = k.min((MAX_ENLARGED_PIXELS / (w * h)).sqrt().max(1.0));
+        k.max(1.0 / short).min(65_535.0 / long)
+    }
+
+    pub fn apply(&self, w: f64, h: f64) -> (u32, u32) {
+        let k = self.scale(w, h);
+        (
+            (w.max(1.0) * k).round().max(1.0) as u32,
+            (h.max(1.0) * k).round().max(1.0) as u32,
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MetadataPolicy {
+    #[default]
+    All,
+    AllExceptCamera,
+    Copyright,
+    None,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SharpenFor {
+    #[default]
+    None,
+    Screen,
+    Matte,
+    Glossy,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SharpenAmount {
+    Low,
+    #[default]
+    Standard,
+    High,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HdrCurve {
+    #[default]
+    Pq,
+    Hlg,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DestinationMode {
+    #[default]
+    SameFolder,
+    Subfolder,
+    SpecificFolder,
+    Ask,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictPolicy {
+    #[default]
+    Rename,
+    Overwrite,
+    Skip,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ExportOptions {
+    pub format: ExportFormat,
+    pub quality: u8,
+    pub resize: Resize,
+    pub ppi: u32,
+    pub limit_kb: Option<u32>,
+    pub sharpen: SharpenFor,
+    pub sharpen_amount: SharpenAmount,
+    pub naming: String,
+    pub start_number: u32,
+    pub destination_mode: DestinationMode,
+    pub subfolder: String,
+    pub conflict: ConflictPolicy,
+    pub metadata: MetadataPolicy,
+    pub remove_location: bool,
+    pub color_space: String,
+    pub bit_depth: u8,
+    pub hdr: bool,
+    pub hdr_transfer: HdrCurve,
+    pub jxl_lossless: bool,
+    pub jxl_effort: u8,
+    pub jxl_progressive: bool,
+    pub watermark: bool,
+    pub border: u32,
+}
+
+impl Default for ExportOptions {
+    fn default() -> Self {
+        Self {
+            format: ExportFormat::Jpeg,
+            quality: 90,
+            resize: Resize::default(),
+            ppi: 300,
+            limit_kb: None,
+            sharpen: SharpenFor::None,
+            sharpen_amount: SharpenAmount::Standard,
+            naming: "{name}".to_string(),
+            start_number: 1,
+            destination_mode: DestinationMode::SameFolder,
+            subfolder: "Export".to_string(),
+            conflict: ConflictPolicy::Rename,
+            metadata: MetadataPolicy::All,
+            remove_location: false,
+            color_space: "srgb".to_string(),
+            bit_depth: 8,
+            hdr: false,
+            hdr_transfer: HdrCurve::Pq,
+            jxl_lossless: false,
+            jxl_effort: 7,
+            jxl_progressive: false,
+            watermark: false,
+            border: 0,
+        }
+    }
+}
+
+const KNOWN_EXPORT_KEYS: &[&str] = &[
+    "format",
+    "quality",
+    "resize",
+    "ppi",
+    "limitKb",
+    "sharpen",
+    "sharpenAmount",
+    "naming",
+    "startNumber",
+    "destinationMode",
+    "subfolder",
+    "conflict",
+    "metadata",
+    "removeLocation",
+    "colorSpace",
+    "bitDepth",
+    "hdr",
+    "hdrTransfer",
+    "jxlLossless",
+    "jxlEffort",
+    "jxlProgressive",
+    "watermark",
+    "border",
+];
+
+impl ExportOptions {
+    /// Strict validation of live export JSON parameters: rejects unknown keys
+    /// and out-of-range values.
+    pub fn from_params(v: &Value) -> Result<Self, String> {
+        let obj = v
+            .as_object()
+            .ok_or_else(|| "export options must be a JSON object".to_string())?;
+        for k in obj.keys() {
+            if !KNOWN_EXPORT_KEYS.contains(&k.as_str()) {
+                return Err(format!("unknown export option '{k}'"));
+            }
+        }
+        let mut opts: ExportOptions = serde_json::from_value(v.clone())
+            .map_err(|e| format!("invalid export options: {e}"))?;
+        opts.validate()?;
+        opts.drop_unfit_depth();
+        Ok(opts)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.quality == 0 || self.quality > 100 {
+            return Err(format!("quality must be 1..=100, got {}", self.quality));
+        }
+        if self.ppi == 0 {
+            return Err("ppi must be >= 1".to_string());
+        }
+        if !matches!(self.bit_depth, 8 | 16 | 32) {
+            return Err(format!("unsupported bitDepth {}", self.bit_depth));
+        }
+        Ok(())
+    }
+
+    /// Drops bit depths unsupported by the selected format back to 8-bit.
+    pub fn drop_unfit_depth(&mut self) {
+        if matches!(self.format, ExportFormat::Jpeg | ExportFormat::Webp) && self.bit_depth != 8 {
+            self.bit_depth = 8;
+        }
+    }
+
+    /// Strips unknown keys from stored presets so older presets remain loadable.
+    pub fn known_keys_only(v: &Value) -> Value {
+        let Some(obj) = v.as_object() else {
+            return Value::Object(Map::new());
+        };
+        let mut out = Map::new();
+        for (k, val) in obj {
+            if KNOWN_EXPORT_KEYS.contains(&k.as_str()) {
+                out.insert(k.clone(), val.clone());
+            }
+        }
+        Value::Object(out)
+    }
+
+    pub fn builtin_presets() -> Vec<ExportPreset> {
+        vec![
+            ExportPreset {
+                id: "jpeg_small".into(),
+                name: "JPEG Small (Web)".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Jpeg,
+                    quality: 82,
+                    resize: Resize::long_edge(1600),
+                    sharpen: SharpenFor::Screen,
+                    sharpen_amount: SharpenAmount::Standard,
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "jpeg_large".into(),
+                name: "JPEG Large".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Jpeg,
+                    quality: 92,
+                    resize: Resize {
+                        mode: ResizeMode::Percent,
+                        value: 100.0,
+                        height: 0,
+                        dont_enlarge: true,
+                    },
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "original_settings".into(),
+                name: "Original + Settings".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Original,
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "dng".into(),
+                name: "DNG".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Dng,
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "instagram_feed".into(),
+                name: "Instagram Feed".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Jpeg,
+                    quality: 88,
+                    resize: Resize {
+                        mode: ResizeMode::Width,
+                        value: 1080.0,
+                        height: 1350,
+                        dont_enlarge: true,
+                    },
+                    sharpen: SharpenFor::Screen,
+                    sharpen_amount: SharpenAmount::Standard,
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "instagram_story".into(),
+                name: "Instagram Story".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Jpeg,
+                    quality: 88,
+                    resize: Resize {
+                        mode: ResizeMode::Dimensions,
+                        value: 1080.0,
+                        height: 1920,
+                        dont_enlarge: true,
+                    },
+                    sharpen: SharpenFor::Screen,
+                    sharpen_amount: SharpenAmount::Standard,
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "web_portfolio".into(),
+                name: "Web / Portfolio".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Jpeg,
+                    quality: 85,
+                    resize: Resize::long_edge(2048),
+                    sharpen: SharpenFor::Screen,
+                    sharpen_amount: SharpenAmount::Low,
+                    ..Default::default()
+                },
+            },
+            ExportPreset {
+                id: "full_res_master".into(),
+                name: "Full Resolution Master".into(),
+                options: ExportOptions {
+                    format: ExportFormat::Tiff,
+                    quality: 100,
+                    bit_depth: 16,
+                    resize: Resize {
+                        mode: ResizeMode::Percent,
+                        value: 100.0,
+                        height: 0,
+                        dont_enlarge: true,
+                    },
+                    ..Default::default()
+                },
+            },
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExportPreset {
+    pub id: String,
+    pub name: String,
+    pub options: ExportOptions,
+}
+
+/// Applies output sharpening in-place onto an RGBA8 buffer.
+pub fn output_sharpen(
+    rgba: &mut [u8],
+    w: usize,
+    h: usize,
+    media: SharpenFor,
+    amount: SharpenAmount,
+) {
+    if media == SharpenFor::None || w == 0 || h == 0 || rgba.len() != w * h * 4 {
+        return;
+    }
+    let media_idx = match media {
+        SharpenFor::None => 0,
+        SharpenFor::Screen => 1,
+        SharpenFor::Matte => 2,
+        SharpenFor::Glossy => 3,
+    };
+    let strength = match amount {
+        SharpenAmount::Low => 0.35,
+        SharpenAmount::Standard => 0.65,
+        SharpenAmount::High => 1.0,
+    };
+    let out = crate::spatial::apply_output_sharpen(
+        rgba,
+        w,
+        h,
+        crate::spatial::OutputSharpenMedia::from_u8(media_idx),
+        strength,
+    );
+    rgba.copy_from_slice(&out);
+}
+
+/// Adds a solid border of `border_px` around an RGBA8 frame.
+pub fn add_border(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    border_px: u32,
+    color: [u8; 4],
+) -> (Vec<u8>, usize, usize) {
+    let b = border_px as usize;
+    if b == 0 {
+        return (rgba.to_vec(), w, h);
+    }
+    let nw = w + b * 2;
+    let nh = h + b * 2;
+    let mut out = Vec::with_capacity(nw * nh * 4);
+    for _ in 0..(nw * nh) {
+        out.extend_from_slice(&color);
+    }
+    for row in 0..h {
+        let src_start = row * w * 4;
+        let dst_start = ((row + b) * nw + b) * 4;
+        out[dst_start..dst_start + w * 4].copy_from_slice(&rgba[src_start..src_start + w * 4]);
+    }
+    (out, nw, nh)
+}
+
+/// Clone-on-demand finish: avoids allocating a second full-frame buffer when
+/// neither output sharpening nor border is engaged.
+pub fn finish_8bit(
+    mut buf: Vec<u8>,
+    w: usize,
+    h: usize,
+    sharpen: SharpenFor,
+    amount: SharpenAmount,
+    border_px: u32,
+    border_rgba: [u8; 4],
+) -> (Vec<u8>, usize, usize) {
+    if sharpen != SharpenFor::None {
+        output_sharpen(&mut buf, w, h, sharpen, amount);
+    }
+    if border_px > 0 {
+        return add_border(&buf, w, h, border_px, border_rgba);
+    }
+    (buf, w, h)
+}
