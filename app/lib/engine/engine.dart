@@ -795,6 +795,23 @@ class AxEngine {
     highlights: highlights,
   );
 
+  /// Joint colour noise reduction (speck brake + edge-aware dyadic diffusion).
+  static Future<Uint8List> spatialApplyJointNr(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+    double strength = 0,
+    double sigma = 1.5,
+    double tolerance = 0.08,
+  }) => rust_spatial.spatialApplyJointNr(
+    rgba: rgba,
+    width: width,
+    height: height,
+    strength: strength,
+    sigma: sigma,
+    tolerance: tolerance,
+  );
+
   // --- geometry (P2) --------------------------------------------------------
 
   /// Bilinear downscale so the longest side is at most [maxDim] (0 = no-op).
@@ -872,6 +889,33 @@ class AxEngine {
   static Future<rust_geometry.ApiGuidedTransformResult> solveGuidedTransform(
     List<rust_geometry.ApiGuideLine> guides,
   ) => rust_geometry.solveGuidedTransform(guides: guides);
+
+  /// Composes an automatic Upright mode solve with manual transform sliders into a 3x3 homography.
+  static Future<List<double>> composeUprightManual({
+    required int mode,
+    List<rust_geometry.ApiGuideLine> guides = const [],
+    required int width,
+    required int height,
+    double vertical = 0,
+    double horizontal = 0,
+    double rotateDeg = 0,
+    double aspect = 0,
+    double scale = 1,
+    double offsetX = 0,
+    double offsetY = 0,
+  }) => rust_geometry.geometryComposeUprightManual(
+    mode: mode,
+    guides: guides,
+    width: width,
+    height: height,
+    vertical: vertical,
+    horizontal: horizontal,
+    rotateDeg: rotateDeg,
+    aspect: aspect,
+    scale: scale,
+    offsetX: offsetX,
+    offsetY: offsetY,
+  );
 
   /// Applies Point Color adjustments targeting specific hue/sat/lum ranges.
   static Future<Uint8List> applyPointColors(

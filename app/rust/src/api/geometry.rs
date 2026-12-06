@@ -279,6 +279,54 @@ pub fn solve_guided_transform(guides: Vec<ApiGuideLine>) -> ApiGuidedTransformRe
     }
 }
 
+/// Composes an automatic Upright mode solve with manual transform sliders into a 3x3 homography.
+#[allow(clippy::too_many_arguments)]
+pub fn geometry_compose_upright_manual(
+    mode: u8,
+    guides: Vec<ApiGuideLine>,
+    width: u32,
+    height: u32,
+    vertical: f32,
+    horizontal: f32,
+    rotate_deg: f32,
+    aspect: f32,
+    scale: f32,
+    offset_x: f32,
+    offset_y: f32,
+) -> Vec<f32> {
+    let upright_mode = match mode {
+        1 => crate::upright::Upright::Auto,
+        2 => crate::upright::Upright::Guided,
+        3 => crate::upright::Upright::Level,
+        4 => crate::upright::Upright::Vertical,
+        5 => crate::upright::Upright::Full,
+        _ => crate::upright::Upright::Off,
+    };
+    let upright_guides: Vec<crate::upright::GuideLine> = guides
+        .into_iter()
+        .map(|g| crate::upright::GuideLine {
+            x0: g.x1,
+            y0: g.y1,
+            x1: g.x2,
+            y1: g.y2,
+        })
+        .collect();
+    geometry::compose_upright_manual(
+        upright_mode,
+        &upright_guides,
+        width as usize,
+        height as usize,
+        vertical,
+        horizontal,
+        rotate_deg,
+        aspect,
+        scale,
+        offset_x,
+        offset_y,
+    )
+    .to_vec()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
