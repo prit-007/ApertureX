@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aperturex/engine/engine.dart';
 import 'package:aperturex/library/library_models.dart';
 
 void main() {
@@ -13,5 +14,9 @@ void main() {
     expect(report.duplicates, 1);
     expect(report.existing, [1]);
     expect(report.failed.length, 1);
+  });
+
+  test('AxEngine.importPhotos symbol is wired', () {
+    expect(AxEngine.importPhotos, isA<Function>());
   });
 }

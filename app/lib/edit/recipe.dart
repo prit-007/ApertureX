@@ -485,6 +485,34 @@ class EditRecipe {
 
   // Lens blur.
   final bool blurEnabled;
+
+  /// Deterministic settings hash for preview/disk cache invalidation.
+  int get settingsHash => Object.hashAll([
+    exposure,
+    contrast,
+    highlights,
+    shadows,
+    whites,
+    blacks,
+    temperature,
+    tint,
+    saturation,
+    vibrance,
+    texture,
+    clarity,
+    dehaze,
+    vignette,
+    grain,
+    sharpen,
+    rotation,
+    flipH,
+    flipV,
+    straighten,
+    ...crop,
+    ...hsl,
+    layers.length,
+    retouchPatches.length,
+  ]);
   final double blurAmount;
   final double blurFocalPoint;
   final double blurFocalRange;

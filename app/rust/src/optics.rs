@@ -632,6 +632,76 @@ mod tests {
             "engaged profile scales must change the pixels"
         );
     }
+
+    #[test]
+    fn dng_opcodes_and_crop_factor_work() {
+        assert!((crop_factor_scale(21.63) - 2.0).abs() < 0.01);
+        let ops = [DngOpcode::FixVignetteRadial([0.2, 0.0, 0.0, 0.0])];
+        let src = vec![100u8; 8 * 8 * 4];
+        let out = apply_dng_opcodes(&src, 8, 8, &ops);
+        assert_ne!(out, src);
+    }
+}
+
+/// DNG OpcodeList2/3 subset for embedded lens profile corrections.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DngOpcode {
+    WarpRectilinear([f32; 4]),
+    FixVignetteRadial([f32; 4]),
+}
+
+/// Computes full-frame crop factor relative to 35mm diagonal (`43.27mm`).
+pub fn crop_factor_scale(sensor_diag_mm: f32) -> f32 {
+    if sensor_diag_mm <= 0.0 {
+        1.0
+    } else {
+        43.266_615 / sensor_diag_mm
+    }
+}
+
+/// Applies DNG `WarpRectilinear` / `FixVignetteRadial` opcodes to an RGBA8 frame.
+pub fn apply_dng_opcodes(rgba: &[u8], w: usize, h: usize, opcodes: &[DngOpcode]) -> Vec<u8> {
+    let mut out = rgba.to_vec();
+    if w == 0 || h == 0 || out.len() != w * h * 4 || opcodes.is_empty() {
+        return out;
+    }
+    let cx = (w - 1) as f32 * 0.5;
+    let cy = (h - 1) as f32 * 0.5;
+    let norm = cx.hypot(cy).max(1.0);
+    for op in opcodes {
+        match *op {
+            DngOpcode::FixVignetteRadial(k) => {
+                for y in 0..h {
+                    for x in 0..w {
+                        let r = ((x as f32 - cx).hypot(y as f32 - cy)) / norm;
+                        let r2 = r * r;
+                        let gain = (1.0 + k[0] * r2 + k[1] * r2 * r2).clamp(0.5, 2.5);
+                        let i = (y * w + x) * 4;
+                        for c in 0..3 {
+                            out[i + c] = (out[i + c] as f32 * gain).round().clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                }
+            }
+            DngOpcode::WarpRectilinear(k) => {
+                let snap = out.clone();
+                for y in 0..h {
+                    for x in 0..w {
+                        let dx = (x as f32 - cx) / norm;
+                        let dy = (y as f32 - cy) / norm;
+                        let r2 = dx * dx + dy * dy;
+                        let s = 1.0 + k[0] * r2 + k[1] * r2 * r2;
+                        let sx = (cx + dx * s * norm).round().clamp(0.0, (w - 1) as f32) as usize;
+                        let sy = (cy + dy * s * norm).round().clamp(0.0, (h - 1) as f32) as usize;
+                        let di = (y * w + x) * 4;
+                        let si = (sy * w + sx) * 4;
+                        out[di..di + 3].copy_from_slice(&snap[si..si + 3]);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

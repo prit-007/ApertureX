@@ -16,7 +16,7 @@ Future<ImageDims> jpegDimensions({required List<int> jpeg}) =>
 Future<RgbaImage> decodeJpegRgba({required List<int> jpeg}) =>
     RustLib.instance.api.crateApiDecodeDecodeJpegRgba(jpeg: jpeg);
 
-/// Decodes a JPEG at the tier appropriate for `target_long`.
+/// Decodes a JPEG at the tier appropriate for `target_long`, memoizing recent decodes by hash + tier.
 Future<DecodedLevelImage> decodeJpegLevel({
   required List<int> jpeg,
   required int targetLong,

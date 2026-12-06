@@ -173,6 +173,12 @@ pub fn raw_extract_embedded_preview(raw: Vec<u8>) -> Option<Vec<u8>> {
     raw::extract_embedded_preview_jpeg(&raw)
 }
 
+/// Blends `plain` and `denoised` linear buffers by `amount` (`0..1`), memoized per thousandths.
+pub fn raw_denoise_twin_blend(plain: Vec<f32>, denoised: Vec<f32>, amount: f32) -> Vec<f32> {
+    let twin = raw::DenoiseTwin::new(std::sync::Arc::new(plain), std::sync::Arc::new(denoised));
+    twin.image_for(amount).as_ref().clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -52,13 +52,28 @@ impl ToneCurveInfo {
     }
 }
 
-pub fn tone_curve(_id: u64) -> ToneCurveInfo {
+pub fn tone_curve(id: u64) -> ToneCurveInfo {
     let s = lock_session();
-    let h = *s.controls.get("curve.highlights").unwrap_or(&0.0) as f32;
-    let l = *s.controls.get("curve.lights").unwrap_or(&0.0) as f32;
-    let d = *s.controls.get("curve.darks").unwrap_or(&0.0) as f32;
-    let sh = *s.controls.get("curve.shadows").unwrap_or(&0.0) as f32;
-    ToneCurveInfo::parametric(h, l, d, sh)
+    let prefix = if id > 0
+        && s.controls
+            .contains_key(&format!("photo.{id}.curve.highlights"))
+    {
+        format!("photo.{id}.")
+    } else {
+        String::new()
+    };
+    let get = |k: &str| {
+        *s.controls
+            .get(&format!("{prefix}{k}"))
+            .or_else(|| s.controls.get(k))
+            .unwrap_or(&0.0) as f32
+    };
+    ToneCurveInfo::parametric(
+        get("curve.highlights"),
+        get("curve.lights"),
+        get("curve.darks"),
+        get("curve.shadows"),
+    )
 }
 
 pub fn point_curve(points: Vec<(f32, f32)>, samples: u32) -> Vec<f32> {
@@ -229,14 +244,39 @@ pub struct CropFrame {
     pub aspect: f32,
 }
 
-pub fn crop_frame(_id: u64) -> CropFrame {
+pub fn crop_frame(id: u64) -> CropFrame {
+    let s = lock_session();
+    let crop = s.state.get("crop").and_then(|v| v.as_array());
+    let l = crop
+        .and_then(|a| a.first())
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| *s.controls.get("crop.left").unwrap_or(&0.0)) as f32;
+    let t = crop
+        .and_then(|a| a.get(1))
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| *s.controls.get("crop.top").unwrap_or(&0.0)) as f32;
+    let r = crop
+        .and_then(|a| a.get(2))
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| *s.controls.get("crop.right").unwrap_or(&1.0)) as f32;
+    let b = crop
+        .and_then(|a| a.get(3))
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| *s.controls.get("crop.bottom").unwrap_or(&1.0)) as f32;
+    let angle = *s
+        .controls
+        .get(&format!("photo.{id}.straighten"))
+        .or_else(|| s.controls.get("straighten"))
+        .unwrap_or(&0.0) as f32;
+    let w = (r - l).abs().max(1e-4);
+    let h = (b - t).abs().max(1e-4);
     CropFrame {
-        left: 0.0,
-        top: 0.0,
-        right: 1.0,
-        bottom: 1.0,
-        angle: 0.0,
-        aspect: 0.0,
+        left: l,
+        top: t,
+        right: r,
+        bottom: b,
+        angle,
+        aspect: w / h,
     }
 }
 
@@ -249,13 +289,25 @@ pub struct ViewGeometry {
     pub flip_v: bool,
 }
 
-pub fn view_geometry(_id: u64) -> ViewGeometry {
+pub fn view_geometry(id: u64) -> ViewGeometry {
+    let (width, height) = {
+        let cat = crate::session::lock_catalog();
+        cat.photos
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| (p.width, p.height))
+            .unwrap_or((0, 0))
+    };
+    let s = lock_session();
+    let turns = (*s.controls.get("rotation").unwrap_or(&0.0) as u32) % 4;
+    let flip_h = *s.controls.get("flipH").unwrap_or(&0.0) > 0.5;
+    let flip_v = *s.controls.get("flipV").unwrap_or(&0.0) > 0.5;
     ViewGeometry {
-        width: 0,
-        height: 0,
-        turns: 0,
-        flip_h: false,
-        flip_v: false,
+        width,
+        height,
+        turns,
+        flip_h,
+        flip_v,
     }
 }
 
@@ -268,7 +320,18 @@ pub struct UprightGuide {
 }
 
 pub fn upright_guides(_id: u64) -> Vec<UprightGuide> {
-    Vec::new()
+    let s = lock_session();
+    let Some(arr) = s.state.get("uprightGuides").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .map(|g| UprightGuide {
+            x0: g["x0"].as_f64().unwrap_or(0.0) as f32,
+            y0: g["y0"].as_f64().unwrap_or(0.0) as f32,
+            x1: g["x1"].as_f64().unwrap_or(0.0) as f32,
+            y1: g["y1"].as_f64().unwrap_or(0.0) as f32,
+        })
+        .collect()
 }
 
 pub fn guide_point(_id: u64, x: f32, y: f32) -> (f32, f32) {
@@ -289,7 +352,24 @@ pub struct SpotInfo {
 }
 
 pub fn spots(_id: u64) -> Vec<SpotInfo> {
-    Vec::new()
+    let s = lock_session();
+    let Some(arr) = s.state.get("retouchPatches").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .enumerate()
+        .map(|(idx, p)| SpotInfo {
+            index: idx as u32,
+            mode: p["mode"].as_str().unwrap_or("heal").to_string(),
+            target_x: p["targetX"].as_f64().unwrap_or(0.5) as f32,
+            target_y: p["targetY"].as_f64().unwrap_or(0.5) as f32,
+            source_x: p["sourceX"].as_f64().unwrap_or(0.5) as f32,
+            source_y: p["sourceY"].as_f64().unwrap_or(0.5) as f32,
+            radius: p["radius"].as_f64().unwrap_or(0.05) as f32,
+            feather: p["feather"].as_f64().unwrap_or(0.5) as f32,
+            opacity: p["opacity"].as_f64().unwrap_or(1.0) as f32,
+        })
+        .collect()
 }
 
 pub fn selected_spot() -> Option<u32> {
@@ -307,7 +387,24 @@ pub struct MaskInfo {
 }
 
 pub fn masks(_id: u64) -> Vec<MaskInfo> {
-    Vec::new()
+    let s = lock_session();
+    let Some(arr) = s.state.get("layers").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .enumerate()
+        .map(|(idx, l)| MaskInfo {
+            index: idx as u32,
+            name: l["name"]
+                .as_str()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| format!("Mask {}", idx + 1)),
+            kind: l["kind"].as_u64().unwrap_or(0) as u32,
+            visible: l["visible"].as_bool().unwrap_or(true),
+            inverted: l["inverted"].as_bool().unwrap_or(false),
+            amount: l["amount"].as_f64().unwrap_or(1.0) as f32,
+        })
+        .collect()
 }
 
 pub fn selected_mask() -> Option<u32> {
@@ -405,6 +502,26 @@ pub fn library_overview() -> LibraryOverview {
             count: a.photo_ids.len() as u32,
         })
         .collect();
+    let mut cam_counts: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+    let mut kw_counts: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+    for p in cat.photos.iter().filter(|p| !p.deleted) {
+        if !p.camera.is_empty() {
+            *cam_counts.entry(p.camera.clone()).or_insert(0) += 1;
+        }
+        for k in &p.keywords {
+            if !k.is_empty() {
+                *kw_counts.entry(k.clone()).or_insert(0) += 1;
+            }
+        }
+    }
+    let cameras = cam_counts
+        .into_iter()
+        .map(|(name, count)| Facet { name, count })
+        .collect();
+    let keywords = kw_counts
+        .into_iter()
+        .map(|(name, count)| Facet { name, count })
+        .collect();
     LibraryOverview {
         all,
         edited,
@@ -412,8 +529,8 @@ pub fn library_overview() -> LibraryOverview {
         recently_added: all,
         deleted,
         albums,
-        cameras: Vec::new(),
-        keywords: Vec::new(),
+        cameras,
+        keywords,
         people: Vec::new(),
         places: Vec::new(),
     }
@@ -427,4 +544,33 @@ pub fn open_photo(id: u64) -> Result<PhotoInfo, String> {
 
 pub fn active_photo() -> Option<u64> {
     lock_session().active_photo
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_reads_session_crop_spots_masks_and_facets() {
+        {
+            let mut s = lock_session();
+            s.state.insert(
+                "retouchPatches".into(),
+                serde_json::json!([{"mode": "fill", "targetX": 0.2, "targetY": 0.3}]),
+            );
+            s.state.insert(
+                "layers".into(),
+                serde_json::json!([{"name": "Sky", "kind": 5, "amount": 0.8}]),
+            );
+            s.controls.insert("crop.left".into(), 0.1);
+            s.controls.insert("crop.right".into(), 0.9);
+        }
+        assert_eq!(spots(1).len(), 1);
+        assert_eq!(spots(1)[0].mode, "fill");
+        assert_eq!(masks(1).len(), 1);
+        assert_eq!(masks(1)[0].name, "Sky");
+        let cf = crop_frame(1);
+        assert!((cf.left - 0.1).abs() < 1e-5);
+        assert!((cf.right - 0.9).abs() < 1e-5);
+    }
 }

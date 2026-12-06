@@ -552,6 +552,26 @@ mod tests {
             out[target_idx + 2]
         );
     }
+
+    #[test]
+    fn window_for_reads_grows_when_target_overlaps_and_skips_when_outside() {
+        let patch = RetouchPatch {
+            target_x: 0.5,
+            target_y: 0.75,
+            source_x: 0.5,
+            source_y: 0.25,
+            radius: 0.1,
+            feather: 0.2,
+            opacity: 1.0,
+            mode: RetouchMode::Heal,
+        };
+        // Band [0, 20] does not touch target at y=75 -> unchanged.
+        assert_eq!(window_for_reads(100, 100, &patch, 0, 20), (0, 20));
+        // Band [65, 85] touches target at y=75 -> grows upward to include source around y=25.
+        let (lo, hi) = window_for_reads(100, 100, &patch, 65, 85);
+        assert!(lo < 25, "expected expanded start < 25, got {lo}");
+        assert_eq!(hi, 85);
+    }
 }
 
 #[cfg(test)]

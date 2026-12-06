@@ -5,6 +5,7 @@ import 'dart:ui' show Offset;
 import 'package:flutter/foundation.dart' show listEquals;
 
 import 'brush_mask_params.dart';
+import 'mask_effect.dart';
 
 /// Mask kinds (must match the Rust `MASK_*` constants).
 enum MaskKind {
@@ -391,6 +392,7 @@ class AdjustmentLayer {
     this.refine = 0.0,
     this.matteKind,
     this.effectId,
+    this.brushSettings,
   });
 
   factory AdjustmentLayer.fromJson(Map<String, Object?> json) {
@@ -667,6 +669,7 @@ class AdjustmentLayer {
   final double refine;
   final int? matteKind;
   final String? effectId;
+  final BrushSettings? brushSettings;
 
   AdjustmentLayer copyWith({
     MaskKind? maskKind,

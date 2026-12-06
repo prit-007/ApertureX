@@ -61,6 +61,8 @@ pub fn set_memory_budget(megabytes: u32) -> u32 {
     let mut s = lock_session();
     let prev = s.memory_budget_mb;
     s.memory_budget_mb = megabytes.max(64);
+    drop(s);
+    crate::preview::enforce_budget_now();
     prev
 }
 

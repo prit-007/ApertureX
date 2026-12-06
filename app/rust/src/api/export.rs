@@ -288,6 +288,9 @@ pub struct ExportSpec {
     pub blur_sample_count: u8,
     // encode
     pub quality: u8,
+    /// Encoder format: "jpeg" | "png" | "tiff" | "psd" | "webp" | "avif" | "jxl" | ...
+    /// Defaults to "jpeg". Non-JPEG formats skip EXIF/C2PA/ultra-HDR injection.
+    pub format_name: String,
     /// Longest-side cap for the export (0 = full resolution).
     pub max_dim: u32,
     /// Band height for the banded stages (0 = a 256-row default).
@@ -993,73 +996,85 @@ fn export_full_with_branding_inner(
         branded_rgba = crate::icc::srgb_to_p3(&branded_rgba, final_w as usize, final_h as usize);
     }
 
-    let mut jpeg = if spec.ultra_hdr {
-        let meta = crate::ultrahdr::UltraHdrMetadata {
-            gain_map_max: if spec.hdr_headroom > 0.0 {
-                spec.hdr_headroom
-            } else {
-                2.0
-            },
-            ..Default::default()
-        };
-        crate::ultrahdr::encode_ultra_hdr_jpeg(
-            &branded_rgba,
-            final_w as usize,
-            final_h as usize,
-            spec.quality,
-            85,
-            &exif,
-            &meta,
-            None,
-        )?
-    } else {
-        export::encode_jpeg(&branded_rgba, final_w, final_h, spec.quality, &exif)?
-    };
+    let fmt = crate::export_options::ExportFormat::parse(&spec.format_name)
+        .ok_or_else(|| format!("unknown export format: {}", spec.format_name))?;
 
-    if is_p3 {
-        let p3_seg = crate::icc::make_p3_app2_segment();
-        jpeg = crate::exif::inject_app1(jpeg, &p3_seg);
-    }
-
-    // If C2PA is requested, sign claims and inject JUMBF APP11
-    if c2pa.enable_c2pa {
-        let (mut priv_key, key_id) = if !c2pa.device_private_key.is_empty() {
-            crate::c2pa::generate_device_key(&c2pa.device_private_key)
-        } else if let Some(ks_seed) = crate::c2pa::get_key_from_keystore(&c2pa.exif_summary) {
-            (ks_seed.to_vec(), c2pa.exif_summary.clone())
-        } else {
-            (Vec::new(), String::new())
-        };
-
-        if !priv_key.is_empty() {
-            let pixel_hash_hex = crate::sha256::sha256_hex(&branded_rgba);
-            let recipe_hash = crate::sha256::sha256_hex(c2pa.recipe_json.as_bytes());
-            let pk_hex = crate::c2pa::public_key_hex_from_seed(&priv_key);
-
-            let actions = ["c2pa.opened", "c2pa.color_adjustments"];
-            let claim = crate::c2pa::build_c2pa_claim(
-                &pixel_hash_hex,
+    let encoded: Vec<u8> = if fmt == crate::export_options::ExportFormat::Jpeg {
+        let mut jpeg = if spec.ultra_hdr {
+            let meta = crate::ultrahdr::UltraHdrMetadata {
+                gain_map_max: if spec.hdr_headroom > 0.0 {
+                    spec.hdr_headroom
+                } else {
+                    2.0
+                },
+                ..Default::default()
+            };
+            crate::ultrahdr::encode_ultra_hdr_jpeg(
+                &branded_rgba,
+                final_w as usize,
+                final_h as usize,
+                spec.quality,
+                85,
+                &exif,
+                &meta,
                 None,
-                &actions,
-                &c2pa.exif_summary,
-                &recipe_hash,
-                &key_id,
-                &pk_hex,
-            );
-            let sig_hex = crate::c2pa::sign_c2pa_claim(&claim, &priv_key);
-            let manifest = crate::c2pa::create_c2pa_manifest(&claim, &sig_hex, &key_id, &pk_hex);
-            jpeg = crate::c2pa::inject_c2pa_app11(jpeg, &manifest);
+            )?
+        } else {
+            export::encode_jpeg(&branded_rgba, final_w, final_h, spec.quality, &exif)?
+        };
 
-            // Zeroize private key material immediately after signing pass
-            priv_key.fill(0);
+        if is_p3 {
+            let p3_seg = crate::icc::make_p3_app2_segment();
+            jpeg = crate::exif::inject_app1(jpeg, &p3_seg);
+        }
+
+        // If C2PA is requested, sign claims and inject JUMBF APP11
+        if c2pa.enable_c2pa {
+            let (mut priv_key, key_id) = if !c2pa.device_private_key.is_empty() {
+                crate::c2pa::generate_device_key(&c2pa.device_private_key)
+            } else if let Some(ks_seed) = crate::c2pa::get_key_from_keystore(&c2pa.exif_summary) {
+                (ks_seed.to_vec(), c2pa.exif_summary.clone())
+            } else {
+                (Vec::new(), String::new())
+            };
+
+            if !priv_key.is_empty() {
+                let pixel_hash_hex = crate::sha256::sha256_hex(&branded_rgba);
+                let recipe_hash = crate::sha256::sha256_hex(c2pa.recipe_json.as_bytes());
+                let pk_hex = crate::c2pa::public_key_hex_from_seed(&priv_key);
+
+                let actions = ["c2pa.opened", "c2pa.color_adjustments"];
+                let claim = crate::c2pa::build_c2pa_claim(
+                    &pixel_hash_hex,
+                    None,
+                    &actions,
+                    &c2pa.exif_summary,
+                    &recipe_hash,
+                    &key_id,
+                    &pk_hex,
+                );
+                let sig_hex = crate::c2pa::sign_c2pa_claim(&claim, &priv_key);
+                let manifest =
+                    crate::c2pa::create_c2pa_manifest(&claim, &sig_hex, &key_id, &pk_hex);
+                jpeg = crate::c2pa::inject_c2pa_app11(jpeg, &manifest);
+
+                // Zeroize private key material immediately after signing pass
+                priv_key.fill(0);
+                std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+            }
+
+            // Scrub bridge-passed private key buffer in-place
+            let mut dev_key = c2pa.device_private_key;
+            dev_key.fill(0);
             std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
         }
 
-        // Scrub bridge-passed private key buffer in-place
-        let mut dev_key = c2pa.device_private_key;
-        dev_key.fill(0);
-        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
-    }
+        jpeg
+    } else {
+        // Non-JPEG formats skip EXIF / ultra-HDR / C2PA injection; they carry
+        // only the branded, graded RGBA pixels encoded in the chosen format.
+        fmt.encode_rgba(&branded_rgba, final_w, final_h, spec.quality)?
+    };
 
     // Encode is the last stage; report a finished export as 1000 permille.
     if let Some(p) = progress {
@@ -1067,7 +1082,7 @@ fn export_full_with_branding_inner(
     }
     Ok(ExportResult {
         cancelled: false,
-        jpeg,
+        jpeg: encoded,
     })
 }
 
@@ -1122,6 +1137,7 @@ mod tests {
 
     fn spec() -> ExportSpec {
         ExportSpec {
+            format_name: "jpeg".to_string(),
             flip_h: false,
             flip_v: false,
             turns: 0,

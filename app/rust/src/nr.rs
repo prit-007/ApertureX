@@ -180,9 +180,10 @@ pub fn joint_colour_nr(
         return rgba.to_vec();
     }
     let braked = speck_brake(rgba, w, h, strength);
+    let pilot = edge_aware_chroma_pass(&braked, w, h, 1, tolerance * 1.5);
     let r1 = sigma.max(1.0).round() as isize;
     let r2 = (sigma.max(1.0) * 3.0).round() as isize;
-    let pass1 = edge_aware_chroma_pass(&braked, w, h, r1, tolerance);
+    let pass1 = edge_aware_chroma_pass(&pilot, w, h, r1, tolerance);
     let pass2 = edge_aware_chroma_pass(&pass1, w, h, r2, tolerance);
     let mix = strength.clamp(0.0, 1.0);
     let mut out = rgba.to_vec();
@@ -193,6 +194,31 @@ pub fn joint_colour_nr(
         }
     }
     out
+}
+
+/// Process-version-gated Joint Colour NR: uses full pilot + dyadic diffusion on V6+,
+/// falling back to classical `apply_chroma_nr` on V1..V5.
+pub fn joint_colour_nr_for_version(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    strength: f32,
+    sigma: f32,
+    tolerance: f32,
+    process_version: u8,
+) -> Vec<u8> {
+    if process_version >= 6 {
+        joint_colour_nr(rgba, w, h, strength, sigma, tolerance)
+    } else {
+        apply_chroma_nr(rgba, w, h, strength, 0.5, 0.5)
+    }
+}
+
+/// Memoized AI denoise Twin blend quantized per thousandths.
+pub fn ai_denoise_twin_blend(plain: Vec<f32>, denoised: Vec<f32>, amount: f32) -> Vec<f32> {
+    let twin =
+        crate::raw::DenoiseTwin::new(std::sync::Arc::new(plain), std::sync::Arc::new(denoised));
+    twin.image_for(amount).as_ref().clone()
 }
 
 fn edge_aware_chroma_pass(

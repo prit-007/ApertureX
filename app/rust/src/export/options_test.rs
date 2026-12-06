@@ -51,18 +51,13 @@ fn all_export_formats_encode_valid_headers() {
         ExportFormat::Tiff,
         ExportFormat::Psd,
         ExportFormat::Avif,
+        ExportFormat::Webp,
+        ExportFormat::Jxl,
         ExportFormat::RenderedDng,
     ] {
         assert!(fmt.check_implemented().is_ok());
         let bytes = fmt.encode_rgba(&rgba, 4, 4, 90).unwrap();
         assert!(!bytes.is_empty(), "{fmt:?} produced empty output");
-    }
-    for fmt in [ExportFormat::Webp, ExportFormat::Jxl] {
-        assert!(fmt.check_implemented().is_err());
-        assert!(
-            fmt.encode_rgba(&rgba, 4, 4, 90).is_err(),
-            "{fmt:?} must reject unimplemented formats"
-        );
     }
     assert!(ExportFormat::Psd
         .encode_rgba(&rgba, 4, 4, 90)

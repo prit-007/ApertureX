@@ -355,6 +355,12 @@ fn enforce_memory_budget(store: &mut Store, keep_id: u64) {
     }
 }
 
+/// Immediately enforces the current session memory budget on the resident store.
+pub fn enforce_budget_now() {
+    let mut store = lock_store();
+    enforce_memory_budget(&mut store, 0);
+}
+
 /// Uploads decoded RGBA pixels into the resident store; returns a handle.
 ///
 /// `Arc::from(Vec)` reuses the FFI-delivered allocation, so this is O(1).

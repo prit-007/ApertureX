@@ -686,6 +686,10 @@ class ExportSpec {
   final int blurSampleCount;
   final int quality;
 
+  /// Encoder format: "jpeg" | "png" | "tiff" | "psd" | "webp" | "avif" | "jxl" | ...
+  /// Defaults to "jpeg". Non-JPEG formats skip EXIF/C2PA/ultra-HDR injection.
+  final String formatName;
+
   /// Longest-side cap for the export (0 = full resolution).
   final int maxDim;
 
@@ -812,6 +816,7 @@ class ExportSpec {
     required this.blurBackgroundBlur,
     required this.blurSampleCount,
     required this.quality,
+    required this.formatName,
     required this.maxDim,
     required this.bandRows,
     required this.cancelToken,
@@ -914,6 +919,7 @@ class ExportSpec {
       blurBackgroundBlur.hashCode ^
       blurSampleCount.hashCode ^
       quality.hashCode ^
+      formatName.hashCode ^
       maxDim.hashCode ^
       bandRows.hashCode ^
       cancelToken.hashCode ^
@@ -1009,6 +1015,7 @@ class ExportSpec {
           blurBackgroundBlur == other.blurBackgroundBlur &&
           blurSampleCount == other.blurSampleCount &&
           quality == other.quality &&
+          formatName == other.formatName &&
           maxDim == other.maxDim &&
           bandRows == other.bandRows &&
           cancelToken == other.cancelToken &&

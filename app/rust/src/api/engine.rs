@@ -99,7 +99,45 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
                 .ok_or_else(|| EngineError::Command("develop.set requires `value`".into()))?;
             let mut s = lock_session();
             s.controls.insert(control.to_string(), value);
+            if s.xmp_prefs.auto_write {
+                if let Some(id) = s.active_photo {
+                    let data = crate::advanced::XmpSidecarData {
+                        exposure: *s.controls.get("exposure").unwrap_or(&0.0) as f32,
+                        contrast: *s.controls.get("contrast").unwrap_or(&0.0) as f32,
+                        process_version: s.process_version,
+                        ..Default::default()
+                    };
+                    let xml = crate::advanced::write_xmp_sidecar(&data);
+                    let path = std::env::temp_dir().join(format!("aperturex_{id}.xmp"));
+                    let _ = std::fs::write(path, xml);
+                }
+            }
             Ok(serde_json::json!({ "control": control, "value": value }))
+        }
+        "develop.beforeAfter" => {
+            let active = params["active"].as_bool().unwrap_or(true);
+            let mut s = lock_session();
+            if active && s.before_controls.is_none() {
+                s.before_controls = Some(s.controls.clone());
+            } else if !active {
+                s.before_controls = None;
+            }
+            Ok(serde_json::json!({ "active": active }))
+        }
+        "develop.extractGroups" => {
+            let s = lock_session();
+            Ok(serde_json::json!({ "controls": s.controls }))
+        }
+        "develop.applyPartial" => {
+            let mut s = lock_session();
+            if let Some(obj) = params["controls"].as_object() {
+                for (k, v) in obj {
+                    if let Some(num) = v.as_f64() {
+                        s.controls.insert(k.clone(), num);
+                    }
+                }
+            }
+            Ok(serde_json::json!({ "applied": true }))
         }
         "develop.setState" => {
             let section = params["section"].as_str().ok_or_else(|| {
@@ -147,6 +185,78 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
             let mut s = lock_session();
             s.in_adjustment = false;
             Ok(serde_json::json!({}))
+        }
+        "history.setFloor" => {
+            let floor = params["floor"].as_u64().unwrap_or(0) as usize;
+            let mut s = lock_session();
+            s.edit_floor = floor;
+            Ok(serde_json::json!({ "floor": floor }))
+        }
+        "memory.setBudget" => {
+            let mb = params["megabytes"].as_u64().unwrap_or(512) as u32;
+            let prev = crate::session::set_memory_budget(mb);
+            crate::preview::enforce_budget_now();
+            Ok(serde_json::json!({ "previous": prev, "megabytes": mb.max(64) }))
+        }
+        "develop.modifiedGroups" => {
+            let s = lock_session();
+            let mut groups: Vec<&'static str> = Vec::new();
+            let has_any = |keys: &[&str]| {
+                keys.iter()
+                    .any(|k| s.controls.get(*k).copied().unwrap_or(0.0).abs() > 1e-6)
+            };
+            if has_any(&[
+                "exposure",
+                "contrast",
+                "highlights",
+                "shadows",
+                "whites",
+                "blacks",
+            ]) {
+                groups.push("light");
+            }
+            if has_any(&["temperature", "tint", "saturation", "vibrance"]) {
+                groups.push("color");
+            }
+            if has_any(&["texture", "clarity", "dehaze", "vignette", "grain"]) {
+                groups.push("effects");
+            }
+            if has_any(&["sharpen", "denoiseLuma", "denoiseChroma", "aiDenoise"]) {
+                groups.push("detail");
+            }
+            if s.state.contains_key("layers") {
+                groups.push("masks");
+            }
+            if s.state.contains_key("retouchPatches") {
+                groups.push("retouch");
+            }
+            Ok(serde_json::json!({ "groups": groups }))
+        }
+        "develop.pasteFromPrevious" => {
+            let mut s = lock_session();
+            let prev = s
+                .previous_controls
+                .clone()
+                .ok_or_else(|| EngineError::Command("no previous photo settings".into()))?;
+            if let Some(groups) = params["groups"].as_array() {
+                let wanted: Vec<String> = groups
+                    .iter()
+                    .filter_map(|v| v.as_str().map(|x| x.to_string()))
+                    .collect();
+                for (k, v) in prev {
+                    if wanted
+                        .iter()
+                        .any(|g| k.starts_with(g.as_str()) || k == g.as_str())
+                    {
+                        s.controls.insert(k, v);
+                    }
+                }
+            } else {
+                for (k, v) in prev {
+                    s.controls.insert(k, v);
+                }
+            }
+            Ok(serde_json::json!({ "pasted": true }))
         }
         "develop.auto" => {
             let active = lock_session().active_photo;

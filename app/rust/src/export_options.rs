@@ -67,10 +67,9 @@ impl ExportFormat {
             | Self::Original
             | Self::Avif
             | Self::Psd
+            | Self::Webp
+            | Self::Jxl
             | Self::RenderedDng => Ok(()),
-            Self::Webp | Self::Jxl => {
-                Err(format!("format '{}' not yet implemented", self.extension()))
-            }
         }
     }
 
@@ -87,9 +86,8 @@ impl ExportFormat {
             Self::RenderedDng => Ok(encode_rendered_dng16(rgba, w, h)),
             Self::Avif => encode_avif_container(rgba, w, h, quality),
             Self::Psd => Ok(encode_psd_rgb8_rle(rgba, w, h)),
-            Self::Webp | Self::Jxl => {
-                Err(format!("format '{}' not yet implemented", self.extension()))
-            }
+            Self::Webp => crate::export::encode_webp(rgba, w, h, quality),
+            Self::Jxl => crate::export::encode_jxl(rgba, w, h),
         }
     }
 }

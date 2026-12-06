@@ -484,13 +484,11 @@ pub fn apply_hsl(c: [f32; 3], hsl: &[f32; 24]) -> [f32; 3] {
     if s < 1e-4 {
         return c; // greys have no hue to target
     }
+    let weights = band_weights(h * 2.0 * std::f32::consts::PI);
     let mut dh = 0.0;
     let mut ds = 0.0;
     let mut dl = 0.0;
-    for (i, &center) in HSL_BANDS.iter().enumerate() {
-        let d = (h - center).abs();
-        let ang = d.min(1.0 - d); // wrap-aware
-        let w = (1.0 - ang / 0.12).clamp(0.0, 1.0);
+    for (i, &w) in weights.iter().enumerate() {
         if w > 0.0 {
             dh += hsl[i * 3] * w;
             ds += hsl[i * 3 + 1] * w;
@@ -597,9 +595,11 @@ pub fn apply_point_color(c: [f32; 3], p: &PointColor) -> [f32; 3] {
     ]
 }
 
-/// Applies a list of Point Color adjustments.
+pub const MAX_POINT_COLORS: usize = 8;
+
+/// Applies a list of Point Color adjustments (capped at 8 entries).
 pub fn apply_point_colors(mut c: [f32; 3], points: &[PointColor]) -> [f32; 3] {
-    for p in points {
+    for p in points.iter().take(MAX_POINT_COLORS) {
         c = apply_point_color(c, p);
     }
     c

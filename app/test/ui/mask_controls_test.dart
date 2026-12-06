@@ -543,10 +543,12 @@ void main() {
       matching: find.text('Highlights'),
     );
     await tester.ensureVisible(hiSegment);
+    await tester.pumpAndSettle();
     await tester.tap(hiSegment);
     await tester.pumpAndSettle();
     final hueSlider = find.byKey(const Key('mask-inline-grade-hue-slider'));
     await tester.ensureVisible(hueSlider);
+    await tester.pumpAndSettle();
     await tester.drag(hueSlider, const Offset(60, 0));
     await tester.pumpAndSettle();
     expect(container.read(recipeControllerProvider).recipe.layers.first.gradeHighlightHue, greaterThan(0));

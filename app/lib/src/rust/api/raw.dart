@@ -65,3 +65,14 @@ Future<LinearRgbaImage> decodeRawLinearRoi({
 /// Fast-path extraction of high-res embedded JPEG preview from a RAW/DNG file.
 Future<Uint8List?> rawExtractEmbeddedPreview({required List<int> raw}) =>
     RustLib.instance.api.crateApiRawRawExtractEmbeddedPreview(raw: raw);
+
+/// Blends `plain` and `denoised` linear buffers by `amount` (`0..1`), memoized per thousandths.
+Future<Float32List> rawDenoiseTwinBlend({
+  required List<double> plain,
+  required List<double> denoised,
+  required double amount,
+}) => RustLib.instance.api.crateApiRawRawDenoiseTwinBlend(
+  plain: plain,
+  denoised: denoised,
+  amount: amount,
+);

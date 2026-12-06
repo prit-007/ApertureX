@@ -1477,7 +1477,7 @@ These can be added as follow-up phases after Phase 13 is complete.
 **Repo:** `/home/prit_vasani/projects/adobe` (ApertureX)
 **Reference:** `/tmp/opencode/lightcraft-android` (LightCraft — read-only inspiration, not a clone target)
 **Method:** identical to Part I — Test-Driven Development (Red → Green → Refactor). No implementation without a failing test first.
-**Why this part exists:** a gap audit against LightCraft found **36 gaps**; **34 are usable** (they elevate ApertureX without copying Lightroom/LightCraft), and **18 of them are wiring gaps** — the Rust engine already has the code and the app never calls it. Part I chased feature parity; Part II chases **fidelity, wiring, and engineering grade**.
+**Why this part exists:** a gap audit against LightCraft found **36 gaps**; **34 are usable** (they elevate ApertureX without copying Lightroom/LightCraft), and **18 of them are wiring gaps** — the Rust engine already has the code and the app never calls it. Phases 28–30 additionally surface **2 format-depth gaps (C14, C15)** found while executing the plan; tracking total: **38 gaps, 36 usable**. Part I chased feature parity; Part II chases **fidelity, wiring, and engineering grade**.
 
 **Identity rule for Part II:** never clone a competitor's feature set. Take the *engineering idea* (a cache key, a parity invariant, a model manifest, an equivalence test) and build it in ApertureX's own architecture — the Rust engine owns the pixels, Dart owns the interaction, one recipe, one truth, one preview == export guarantee.
 
@@ -1521,6 +1521,8 @@ These can be added as follow-up phases after Phase 13 is complete.
 | D4 | Bridge surface split (crate-root modules vs `api/`) | 17, 29 |
 | D5 | Memory budget + decode pyramid unused | 17, 19 |
 | D6 | No CI gate on export-format validity | 14, 29 |
+| C14 | No true HEVC/HEIF pixel decode — only embedded JPEG previews extracted from ISO-BMFF containers | 30 |
+| C15 | WebP / JXL export encoders declared but unimplemented (`check_implemented` returns an error) | 30 |
 
 **Order of execution:** Phase 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30.
 
@@ -2270,6 +2272,1108 @@ flutter analyze
 - The settings screen can show and clear the cache.
 - `flutter analyze` clean.
 
-<!-- PART-II-CURSOR -->
+## Phase 20: Promptable Segmentation — Click and Text Mask Selection
+
+### Goal
+Let the user select *anything* by tapping it or naming it, instead of choosing from a fixed list of AI mask kinds. The pipeline is: image encoder → cached per-image features → prompt decoder (click points and/or a text phrase) → alpha plane → the existing mask algebra. The heavy encoder runs **once per image**; every subsequent prompt is a cheap decoder pass.
+
+### Gap IDs
+C1 (with the Phase 26 model manager as its dependency).
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/segment/src/lib.rs:76-129` — `INPUT = 1008`, `MASK_SIDE = 288`, `Sam3`, `Encoded`, `Prediction`
+- `/tmp/opencode/lightcraft-android/crates/segment/src/tracker.rs:18-99` — `LOW_RES = 288`, `Features`, `Click`, `Prediction`, `Tracker` (the cached-feature decoder)
+- `/tmp/opencode/lightcraft-android/crates/segment/src/mask.rs:32-103` — `preprocess` (letterbox to 1008) and `alpha` (logits → alpha)
+- `/tmp/opencode/lightcraft-android/crates/segment/src/vit.rs:14-113` — `Vit` image encoder, `IMAGE = 1008`, `PATCH = 14`, `HIDDEN = 1024`
+- `/tmp/opencode/lightcraft-android/crates/segment/src/clip.rs:27` — `TextEncoder`
+- `/tmp/opencode/lightcraft-android/crates/segment/src/tokenizer.rs:17` — `Tokenizer` (`CONTEXT = 32`)
+- `/tmp/opencode/lightcraft-android/crates/segment/src/detector.rs:69` — `Detector` (the automatic/semantic path)
+- `/tmp/opencode/lightcraft-android/crates/segment/src/fetch.rs:19-63` — `SAM3_FILES`, `SAM3_WEIGHTS_SIZE = 3_439_938_512`, the mirror/token policy
+- `/tmp/opencode/lightcraft-android/crates/segment/src/remote.rs:10` — the remote worker control protocol (`CONTROL_LIMIT = 16 * 1024`)
+- `/home/prit_vasani/projects/adobe/app/rust/src/u2netp.rs:13-30` — the bundled U²-NetP segmenter (`INPUT_SIZE = 320`) that today backs `segment_subject`
+- `/home/prit_vasani/projects/adobe/app/rust/src/ml.rs:72-140` — `segment_subject_mask`, `preprocess_image_chw`, `preprocess_image_chw_letterbox`
+- `/home/prit_vasani/projects/adobe/app/rust/src/ml.rs:397` — `SaliencySegmenter`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/mask.rs:214-229` — `segment_subject`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/mask.rs:235-276` — `refine_mask` (guided-filter re-matte that a prompt result must pass through)
+- `/home/prit_vasani/projects/adobe/app/rust/src/ort_runtime.rs:128` — `run_f32` (the ONNX entry point available today)
+- `/home/prit_vasani/projects/adobe/app/lib/ui/mask/ai_mask_actions.dart:308-327` — `addObjectMask` (the entry point that becomes promptable)
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/segment/prompt_test.rs` (wire with `#[cfg(test)] #[path = "segment/prompt_test.rs"] mod prompt_test;` in `app/rust/src/segment.rs`)
+
+```rust
+// test: prompt_features_are_cached_per_image
+// Two prompts against the same handle run the encoder once
+let h = Segmenter::open(&rgba, w, h);
+let f1 = h.features();
+let f2 = h.features();
+assert_eq!(f1.encoder_runs, 1); // the second call reuses the cache
+```
+
+```rust
+// test: click_prompt_returns_an_alpha_plane_of_the_requested_size
+let alpha = h.segment(&Prompt { text: None, clicks: vec![Click::new(0.3, 0.4, ClickLabel::Positive)] }, 512, 512);
+assert_eq!(alpha.len(), 512 * 512);
+assert!(alpha.iter().any(|&v| v > 0.5));
+```
+
+```rust
+// test: negative_click_removes_the_region
+// a positive click plus a negative click on the same blob yields a smaller positive area
+```
+
+```rust
+// test: text_prompt_is_tokenized_into_the_decoder_context
+assert_eq!(tokenize("red car").len(), 3); // BOS + tokens + EOS, CONTEXT = 32
+```
+
+```rust
+// test: prompt_result_passes_through_refine_mask_without_changing_its_meaning
+// the refined alpha stays within 0.05 mean absolute difference of the raw logits alpha
+```
+
+**Dart test:** extend `app/test/mask/ai_mask_test.dart`
+
+```dart
+test('object mask can be created from a tap on the canvas', () async {
+  // Given: a photo with a subject
+  // When: the user taps the subject and chooses "Select object"
+  // Then: a mask layer of kind Object exists with a non-empty alpha
+});
+```
+
+### Green — Implement
+1. **Rust — new module `app/rust/src/segment.rs`:**
+   - `pub struct Segmenter` holding the decoded image, the encoder session (ONNX), the **cached** encoder features, and the decoder session.
+   - `pub enum Prompt { Text(String), Clicks(Vec<Click>), Both(String, Vec<Click>) }` with `Click { x, y, label: Positive | Negative }`.
+   - `features()` → runs the ViT encoder **once**, caches the tensor (keyed by the source handle + the model id), and returns a handle to it.
+   - `segment(prompt, out_w, out_h)` → runs the decoder against the cached features, produces logits, converts to alpha with `mask::alpha` semantics, and hands the result to `refine_mask` for the guided re-matte.
+2. **Model choice — ONNX, user-supplied.** LightCraft ships a 3.4 GB safetensors bundle with a download-token policy. ApertureX takes a different route: use the **ONNX export** of a mobile SAM-class model (MobileSAM / EfficientSAM / SAM2-tiny, 10–40 MB), loaded through the existing `ort_runtime.rs` (`run_f32`), and register it in the Phase 26 model manager. The weights are **not bundled** — the user points the app at a model directory, and the app stays small and FOSS-distribution-friendly. `THIRD_PARTY.md` gains the entry for the runtime dependency.
+3. **Rust — the existing subject path stays.** `segment_subject` continues to use U²-NetP (fast, always available); the promptable path is an *additional*, opt-in source. If no model is registered, the UI explains that a model is required instead of failing silently.
+4. **Rust — bridge.** `segment_open`, `segment_prompt(handle, prompt_json, out_w, out_h)`, `segment_reset(handle)`, `segment_model_status()`. The prompt travels as JSON (`{"text":"red car","clicks":[{"x":0.3,"y":0.4,"label":1}]}`) so the bridge stays a simple string type.
+5. **Dart — prompt UI.** The masking panel gains a "Select object" mode: a tap on the canvas adds a positive click, long-press adds a negative click, and a text field accepts a phrase. Each prompt re-runs only the decoder, so the feedback is interactive. The result becomes an `Object` mask layer through the existing `MaskLayer` path, so mask algebra, invert, feather and the overlay all work unchanged.
+6. **Dart — caching in the UI.** The prompt UI holds the segmenter handle for the open photo and releases it on close (`segment_reset`), so switching photos does not leak encoder features.
+
+### Refactor
+- **One encoder, many prompts:** the expensive part is cached; the decoder is cheap. This is the difference between a toy and a tool.
+- The prompt path produces the same `Vec<f32>` alpha contract as `segment_subject` and `refine_mask` — no new mask type, no special case downstream.
+- Model weights are user-supplied and optional; every existing mask feature keeps working without them.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test segment
+cargo test prompt
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/mask/ai_mask_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Click and text prompts both produce an alpha plane.
+- The encoder runs once per image; a second prompt is decoder-only.
+- Positive and negative clicks behave correctly.
+- The prompt result flows through the existing refine → mask algebra path.
+- The model is optional, user-supplied and reported through `segment_model_status`.
+- `flutter analyze` clean.
+
+## Phase 21: People Workflow — Group, Name and Mask by Person
+
+### Goal
+Turn face detection into a *people* workflow: detect faces, align and embed each one, cluster the embeddings into people, let the user name a person, and then select that person across the whole library as a mask. One tap to skin a subject or blur every photo of them.
+
+### Gap IDs
+C2.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/faces/src/lib.rs` — the crate's module layout (`align`, `catalog`, `known`, `matching`, `manifest`, `net`, `onnx`, `runtime`, `suggest`, `synthetic`, `yunet`)
+- `/tmp/opencode/lightcraft-android/crates/faces/src/align.rs:12-156` — `TEMPLATE_112` (the 5-point ArcFace template), `fit_similarity`, `warp`, `align_to_template`, `crop_box`
+- `/tmp/opencode/lightcraft-android/crates/faces/src/matching.rs:12-108` — `cosine`, `rank`, `person_score`, `suggest` (threshold + margin)
+- `/tmp/opencode/lightcraft-android/crates/faces/src/catalog.rs` — the people catalogue (per-person face list, naming)
+- `/tmp/opencode/lightcraft-android/crates/faces/src/manifest.rs:10-264` — `ModelManifest`, `validate`, `parse` (licence, input spec, output spec)
+- `/tmp/opencode/lightcraft-android/crates/faces/src/known.rs` — the known-people registry
+- `/tmp/opencode/lightcraft-android/crates/faces/src/suggest.rs:8-66` — `suggest` / `suggest_with` (model → role resolution)
+- `/tmp/opencode/lightcraft-android/crates/faces/src/graph.rs:355` — `load` (LightCraft's own ONNX graph parser)
+- `/home/prit_vasani/projects/adobe/app/rust/src/yunet.rs:15-101` — the bundled YuNet detector (`INPUT_SIZE = 640`, `SCORE_THRESHOLD`, `NMS_THRESHOLD`, `detect`, `detect_largest_face`)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/mask.rs:136-209` — `DetectedFace` (with `landmarks`), `detect_faces`, `face_detection_available`
+- `/home/prit_vasani/projects/adobe/app/rust/src/head_pose.rs` — the existing head-pose estimator (a parallel landmark consumer)
+- `/home/prit_vasani/projects/adobe/app/lib/ui/mask/ai_mask_actions.dart:113-197` — `addAiFaceMask`
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/faces/people_test.rs` (wire in `app/rust/src/faces.rs`)
+
+```rust
+// test: face_alignment_warps_the_5_point_template
+// a synthetic face crop aligns to TEMPLATE_112 within 2 px
+```
+
+```rust
+// test: cosine_similarity_ranks_the_same_person_first
+let ranked = rank(&embedding_a, &[("a", &embedding_a), ("b", &embedding_b)]);
+assert_eq!(ranked[0].id, "a");
+```
+
+```rust
+// test: person_score_is_the_mean_of_the_top_two_matches
+```
+
+```rust
+// test: cluster_assigns_faces_to_stable_person_ids
+// the same face embedded twice lands in the same cluster
+```
+
+```rust
+// test: suggest_requires_threshold_and_margin
+// a close match with a close runner-up is not suggested
+```
+
+**Rust test:** extend `app/rust/src/api/mask.rs` test module
+
+```rust
+// test: detect_faces_returns_normalised_boxes
+// x/y/w/h are in pixels and cx/cy/rx/ry are normalised to 0..1
+```
+
+**Dart test:** extend `app/test/mask/ai_mask_test.dart`
+
+```dart
+test('a named person can be selected as a mask', () async {
+  // Given: two photos of the same person, clustered and named "Ana"
+  // When: the user picks the People mask source and selects Ana
+  // Then: the mask spans both photos
+});
+```
+
+### Green — Implement
+1. **Rust — new module `app/rust/src/faces.rs`:**
+   - `pub struct FaceEmbedding { face_id: u64, photo_id: u64, vector: Vec<f32>, bbox: (f32,f32,f32,f32) }`
+   - `align_to_template` (ArcFace 112×112, 5-point similarity warp) — a direct port of the reference math, ~120 lines.
+   - `embed(crop) -> Vec<f32>` — runs the recognition ONNX model through the existing `ort_runtime.rs` (LightCraft's hand-written graph parser is not needed here; we already depend on `ort`).
+   - `cosine`, `rank`, `person_score`, `suggest` — the matching primitives, with the same threshold + margin semantics.
+   - `cluster(embeddings, threshold) -> Vec<Cluster>` — agglomerative clustering over cosine distance; cluster ids are derived from the sorted member ids so they stay stable across runs.
+2. **Rust — the people catalogue.** A small on-disk store (`app/rust/src/faces/catalog.rs`): people (id, display name, cover thumbnail), their member faces, and the per-photo face index. JSON, atomic writes, loaded lazily — mirroring `session.rs`'s `LibraryCatalog` ownership rules.
+3. **Rust — the face index is a background task.** Detection + embedding runs off the UI thread over a downscaled proxy (the existing `decodeJpegLevel` path from Phase 17 feeds it), with progress and cancel through the Phase 16 session.
+4. **Rust — people masks.** A `MaskKind::People(person_id)` source resolves to the union of that person's face-derived regions across the current photo; it plugs into the existing mask algebra unchanged.
+5. **Dart — the People panel.** In the library: a "People" section listing discovered people with cover crops; tapping one shows their photos; renaming is inline. In the editor: the mask source list gains "People", and picking a person applies the union mask.
+6. **Dart — consent and privacy.** Face detection/embedding is **opt-in**, off by default, and the UI states plainly that identities stay on the device. The people index can be deleted wholesale from the settings screen.
+
+### Refactor
+- Detection (YuNet) and recognition (embedding) are separate stages with separate models — a user can have detection without ever installing a recognition model.
+- People are a **catalogue of identities**, not a new mask primitive: the mask pipeline stays unaware of faces.
+- Embeddings are stored, never the raw crops; the catalogue stores the minimum needed to rebuild the mask.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test faces
+cargo test people
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/mask/ai_mask_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Faces align to the ArcFace template and produce stable embeddings.
+- The same person in two photos clusters together; different people do not.
+- A person can be named and then used as a mask source.
+- The people index is local, opt-in and deletable.
+- `flutter analyze` clean.
+
+## Phase 22: RAW Depth — Highlight Reconstruction, Semantic Mattes, Gain Tables
+
+### Goal
+RAW support currently stops at a bilinear demosaic plus a simple clipped-highlight path. A pro RAW pipeline needs four more pieces: **highlight reconstruction** that recovers colour from clipped channels, **DNG semantic mattes** (sky / subject / foliage masks straight from the file), **Apple ProRAW-style gain tables** for local tone mapping, and **DNG opcode lists** so vendor-specific tone and colour transforms are honoured instead of ignored.
+
+### Gap IDs
+C5.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/raw/src/highlight.rs:29-77` — `clip_neutral` and the reconstruction constants (`SOURCE_LO/HI`, `EDGE_LO/HI`, `PRIOR`, `REACH`, `SUPPORT`, `FLOOR_LO`, `RIM_LO`, `NEAR_RIM`, `DEPTH`, `AGREE`)
+- `/tmp/opencode/lightcraft-android/crates/raw/src/semantic.rs:17-58` — `MAX_MASKS = 16`, `MaskSubArea`, `SemanticMask`, `semantic_masks(bytes)`
+- `/tmp/opencode/lightcraft-android/crates/raw/src/gaintable.rs` — the Apple gain-table (local tone-mapping) reader
+- `/tmp/opencode/lightcraft-android/crates/raw/src/spectral_table.rs` — the spectral (ProRAW) table reader
+- `/tmp/opencode/lightcraft-android/crates/raw/src/opcodes.rs` — DNG opcode lists 1 / 2 / 3
+- `/tmp/opencode/lightcraft-android/crates/raw/src/color.rs` — the raw colour matrix and white-balance handling
+- `/tmp/opencode/lightcraft-android/crates/raw/src/lib.rs:375-442` — `decode`, `decode_reduced`, `probe_info`, `lift_clipped`
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:192-242` — `decode_raw`, `export_dng`
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:478-533` — `extract_embedded_preview_jpeg`, `flat_to_mat3`, `parse_hue_sat_map`
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:582-629` — `parse_opcode_list` (partial: hue/sat maps and the first opcode form)
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:900-1122` — `demosaic_bilinear`, `reconstruct_highlights`, `apply_white_balance`
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:1473-1560` — `pub mod lens` (`undistort_radius`, `vignette_gain`)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/raw.rs` — the raw bridge surface
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/raw/highlight_reconstruct_test.rs`
+
+```rust
+// test: reconstruct_highlights_recovers_colour_in_a_clipped_channel
+// R and G clipped at 1.0, B at 0.2 → the result keeps a plausible blue tint
+```
+
+```rust
+// test: clip_neutral_preserves_the_neutral_axis
+// a grey ramp stays grey after reconstruction
+```
+
+```rust
+// test: reconstruct_highlights_leaves_unclipped_pixels_untouched
+```
+
+**Rust test:** create `app/rust/src/raw/semantic_matte_test.rs`
+
+```rust
+// test: semantic_masks_reads_the_dng_masks_subifd
+// a synthetic DNG with one mask yields a SemanticMask with the right bounds
+```
+
+```rust
+// test: semantic_masks_returns_empty_for_a_file_without_masks
+```
+
+**Rust test:** create `app/rust/src/raw/gain_table_test.rs`
+
+```rust
+// test: gain_table_tone_maps_local_exposure
+// a bright patch under a strong gain table is compressed relative to a mid-grey patch
+```
+
+```rust
+// test: opcode_list_2_applies_the_wb_and_color_transforms
+```
+
+### Green — Implement
+1. **Rust — highlight reconstruction.** Port the reconstruction maths into `app/rust/src/raw/highlight.rs`: `clip_neutral` (pull the clipped channel toward a neutral estimate along the colour ratios) and the edge-aware fill that grows the reconstructed region outward (`REACH`, `SUPPORT`, `FLOOR_LO`, `RIM_LO`). The existing `reconstruct_highlights` (`raw.rs:971`) becomes a thin call into the new module, keeping one implementation.
+2. **Rust — DNG semantic mattes.** Implement `semantic_masks(bytes) -> Vec<SemanticMask>` by walking the DNG's MasksSubIFD: each mask has a bit depth, a sub-area and a payload that expands into a mask plane. Register them as mask sources (`MaskKind::Sky`, `MaskKind::Subject`, `MaskKind::Foliage`) that the editor can consume directly from the file — before any AI inference runs.
+3. **Rust — gain tables.** Implement the Apple gain-table reader (`gaintable.rs`): a per-region gain map that drives **local** tone mapping, so a backlit face is lifted without washing out the sky. It plugs into the HDR/tonemap stage from Phase 15 as an additional local-gain input.
+4. **Rust — spectral tables.** Implement the ProRAW spectral-table reader (`spectral_table.rs`) and wire it into the demosaic: the table supplies the per-pixel spectral response, improving colour on ProRAW files.
+5. **Rust — DNG opcode lists.** Complete `parse_opcode_list` (`raw.rs:582`) to cover **lists 1, 2 and 3**: list 1 (legacy curve + parameters), list 2 (WB, colour transform, tone curve), list 3 (per-channel tone, colour). A DNG carrying opcodes is decoded *through* them instead of ignoring them.
+6. **Rust — wiring.** `decode_with_metadata` returns the semantic mattes and the gain table alongside `RawLinearImage`; `api/raw.rs` exposes them. The decoder never blocks on this: matte extraction is cheap (file-resident), gain/spectral tables are parsed once per file and cached by content hash.
+7. **Dart — surface.** The mask source list gains the DNG-provided mattes when present ("from file"), and the HDR panel shows "local gain (ProRAW)" when the source carries a gain table.
+
+### Refactor
+- One decoder, one truth: the reconstruction, opcode and table logic all live in `raw/` modules, not inside `decode.rs`, and every path (preview, export, thumbnail) uses the same decoded result.
+- Vendor-specific behaviour is **feature-detected from the file**, never assumed from the camera model.
+- Every new capability is additive: a DNG without semantic masks or gain tables decodes exactly as before.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test raw
+cargo test highlight_reconstruct
+cargo test semantic_matte
+cargo test gain_table
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/engine/raw_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Clipped highlights recover plausible colour and neutral ramps stay neutral.
+- DNG semantic mattes are read from the file and usable as mask sources.
+- ProRAW gain tables drive local tone mapping.
+- DNG opcode lists 1/2/3 are applied during decode.
+- Files without these features decode unchanged.
+- `flutter analyze` clean.
+
+## Phase 23: Lens Database Runtime — Real Profiles, Not Guessed Coefficients
+
+### Goal
+`apply_lens_profile` currently invents generic coefficients (`k_dist = [-0.04·s, 0.01·s, 0]`) and applies the same distortion to every lens. A real lens database matches the actual camera + lens from EXIF and applies that lens' **own** distortion model (poly3 / poly5 / PTLens), lateral chromatic aberration, and vignetting correction, interpolated at the shot's focal length and aperture.
+
+### Gap IDs
+C6.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/lensdb/src/lib.rs:30-119` — `MAX_FILE_BYTES`, `MAX_FILES`, `MAX_PROFILE_COPY_BYTES`, `MAX_WARP_ERROR = 0.001`, `MAX_VIGNETTE_ERROR = 0.01`, `Camera`, `Profile`, `Shot`, `LensDb`
+- `/tmp/opencode/lightcraft-android/crates/lensdb/src/lib.rs:263-520` — `strip_maker`, `exif_focal_range`, `name_score`, `maker_matches`, `spec_name`, the camera/lens parsers, `by_focal` interpolation
+- `/tmp/opencode/lightcraft-android/crates/lensdb/src/model.rs:10-150` — `Distortion` (poly3 / poly5 / PTLens), `Tca`, `Vignetting`, `fit_even4`, `fit_gain5`
+- `/tmp/opencode/lightcraft-android/crates/lensdb/src/xml.rs` — the bounded XML parser (`MAX_NODES`, `MAX_DEPTH`)
+- `/tmp/opencode/lightcraft-android/crates/lensdb/src/tests.rs:76-240` — `distortion_matches_the_model_within_half_a_pixel_on_a_grid`, `straight_lines_stay_straight_after_correction`, `tca_scales_red_and_blue_planes`, `vignetting_interpolates_in_aperture_and_focal`, `crop_factor_scales_the_profile`, `fisheyes_get_no_rectilinear_warp`
+- `/home/prit_vasani/projects/adobe/app/rust/src/optics.rs:226-291` — `apply_lens_profile` (the invented-coefficient path)
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:1473-1560` — `pub mod lens` (`undistort_radius`, `vignette_gain`)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/optics.rs:73-87` — `optics_lens_profile`
+- `/home/prit_vasani/projects/adobe/app/rust/src/exif.rs` — the EXIF reader that supplies make/model/lens strings
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/optics/lensdb_test.rs`
+
+```rust
+// test: lensdb_finds_a_camera_and_lens_by_exif_strings
+let db = LensDb::from_xml(LENSFUN_XML);
+let hit = db.match_shot(&Shot { exif: vec!["NIKON CORPORATION".into(), "NIKON Z 6_2".into(), "NIKKOR Z 50mm f/1.8 S".into()], focal: 50.0, aperture: 1.8 });
+assert!(hit.is_some());
+```
+
+```rust
+// test: poly5_distortion_matches_the_model_within_half_a_pixel
+// corrected coordinates land within 0.5 px of the reference grid
+```
+
+```rust
+// test: straight_lines_stay_straight_after_correction
+```
+
+```rust
+// test: tca_scales_red_and_blue_planes_independently
+```
+
+```rust
+// test: vignetting_interpolates_in_aperture_and_focal
+// the gain at f/2.8 sits between the f/2.0 and f/4.0 gains
+```
+
+```rust
+// test: fisheye_lenses_get_no_rectilinear_warp
+```
+
+```rust
+// test: crop_factor_scales_the_profile
+```
+
+**Dart test:** extend `app/test/engine/optics_test.dart`
+
+```dart
+test('the lens profile source can be set to a matched database profile', () async {
+  // Given: a photo with a known EXIF lens
+  // When: the user picks "Match lens profile"
+  // Then: the engine reports the matched camera/lens name
+});
+```
+
+### Green — Implement
+1. **Rust — new module `app/rust/src/optics/lensdb.rs`:**
+   - `pub enum Distortion { Poly3([f64;4]), Poly5([f64;6]), PTLens([f64;4]), None }`
+   - `pub struct Tca { red: [f64;2], blue: [f64;2] }`
+   - `pub struct Vignetting { model: f64, terms: [f64;4] }` with `fit_even4` / `fit_gain5` fitting helpers.
+   - `pub struct Profile { camera, lens, distortion, tca, vignetting, crop, calibration }` and `pub struct LensDb { cameras, lenses }`.
+   - `pub struct Shot { exif: Vec<String>, focal: f64, aperture: f64 }` with `match_shot` returning the best profile and a confidence score.
+2. **Rust — the XML parser.** Port the bounded lensfun XML reader (`xml.rs`): entity unescaping, a depth and node cap, and a clean error for malformed documents. The parser must never panic on hostile input — there is a test for that.
+3. **Rust — the matching.** `name_score`, `maker_matches`, `strip_maker`, `exif_focal_range`, `by_focal` interpolation and `spec_name`, plus the built-in fallback profiles. A tied score is broken by the calibration crop, never by guesswork.
+4. **Rust — the optics stage.** `apply_lens_profile` grows a new signature that takes an optional `&Profile`: distortion from the profile's model (not invented coefficients), per-channel TCA scaling, and vignetting gain interpolated at the shot's focal and aperture. The old synthetic path stays as the fallback when no profile matches.
+5. **Rust — bridge + UI.** `optics_lens_db_status`, `optics_match_lens(exif_strings, focal, aperture)`, `optics_apply_profile(...)`. The optics panel gains a "Match lens profile" action that shows the matched camera/lens and lets the user override the selection.
+6. **Rust — data.** The lensfun database ships as a **separate user-importable file** (not a 40 MB XML in the APK): the settings screen points at a `lensfun` XML or a `lensfun` data directory, and the app parses it on demand with the file-size and file-count caps.
+
+### Refactor
+- The lens profile becomes **data-driven**: the optics code implements models, not cameras.
+- The synthetic coefficients remain as a documented fallback so the feature degrades gracefully instead of disappearing.
+- Matching is explainable: the UI shows which EXIF strings matched, so a wrong match is the user's to correct.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test lensdb
+cargo test optics
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/engine/optics_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- A camera + lens pair from EXIF resolves to its real profile.
+- poly3, poly5 and PTLens models are supported; straight lines stay straight.
+- TCA and vignetting are applied from the profile and interpolated at the shot's focal/aperture.
+- Fisheye lenses are excluded from rectilinear warping.
+- The malformed-XML and hostile-input tests pass with errors, never panics.
+- `flutter analyze` clean.
+
+## Phase 24: Place Awareness — Offline Reverse Geocoding and GPX Tagging
+
+### Goal
+Turn the GPS coordinates already parsed from EXIF into something a photographer cares about: a place name, and a trip. The geocoder is **fully offline** — a GeoNames city dump is imported once by the user, indexed in a spatial grid, and queried locally; no coordinate ever leaves the device. GPX tracks from a camera or phone are parsed and matched to photos by capture time, producing a route and per-photo place tags.
+
+### Gap IDs
+C7.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/geocode/src/lib.rs:16-129` — `MAX_KM = 50.0`, `GEONAMES_FILES`, `GEONAMES_ZIP`, `GEONAMES_BASE`, `GEONAMES_ATTRIBUTION`, `MAX_PLACES = 2_000_000`, `distance_m`, `LatLon`, `Place`, `GeoNames`, the `cell(i32, i32)` grid index and the `short()` name normaliser
+- `/tmp/opencode/lightcraft-android/crates/geocode/src/unzip.rs:23-79` — `extract` (a bounded zip reader for the GeoNames dump)
+- `/tmp/opencode/lightcraft-android/crates/meta/src/gpx.rs:97` — `parse_gpx` (track parsing)
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/geocode.rs:127` — `metadata.reverseGeocode` (the command surface)
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/geocode.rs:252` — `metadata.downloadPlaceNames`
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/manage.rs:72` — `photo.autoTagTracklog`
+- `/home/prit_vasani/projects/adobe/app/rust/src/exif.rs:554-556` — `gps_latitude`, `gps_longitude`, `gps_altitude`
+- `/home/prit_vasani/projects/adobe/app/rust/src/exif.rs:862-978` — `parse_gps_ifd` and the public metadata entry point
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/exif.rs:47` — the metadata bridge
+- `/home/prit_vasani/projects/adobe/app/rust/src/session.rs:57-79` — `CatalogPhoto` (where a `place` field belongs)
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/place/geocode_test.rs`
+
+```rust
+// test: distance_m_matches_the_haversine_reference
+// London → Paris is ~343 km
+```
+
+```rust
+// test: nearest_place_within_the_cap_is_found
+let db = GeoNames::from_text(CITIES_TXT);
+let hit = db.nearest(LatLon { lat: 51.5074, lon: -0.1278 }, 50.0);
+assert_eq!(hit.unwrap().name, "London");
+```
+
+```rust
+// test: a_far_away_point_returns_none
+// a coordinate 200 km from any city yields None, not the nearest city
+```
+
+```rust
+// test: place_names_are_normalised_for_matching
+assert_eq!(short("München"), "munchen");
+```
+
+```rust
+// test: the_geonames_index_is_bounded
+// a dump above MAX_PLACES is rejected rather than loaded
+```
+
+**Rust test:** create `app/rust/src/place/gpx_test.rs`
+
+```rust
+// test: parse_gpx_reads_track_points_with_timestamps
+let track = parse_gpx(GPX).unwrap();
+assert_eq!(track.len(), 3);
+assert!(track[0].timestamp <= track[1].timestamp);
+```
+
+```rust
+// test: a_photo_is_matched_to_the_nearest_track_point_by_capture_time
+let hit = match_track_point(&track, "2026-04-12T09:15:00Z");
+assert_eq!(hit.unwrap().name, "Aarhus");
+```
+
+**Dart test:** extend `app/test/edit/library_catalog_test.dart`
+
+```dart
+test('a geocoded place appears in the library facets', () async {
+  // Given: a photo with GPS and an imported city dump
+  // When: reverse geocoding runs
+  // Then: the place facet lists the city and the photo carries it
+});
+```
+
+### Green — Implement
+1. **Rust — new module `app/rust/src/place.rs`:**
+   - `pub struct LatLon { lat: f64, lon: f64 }` with `distance_m` (haversine, `EARTH_RADIUS_M = 6_371_008.8`).
+   - `pub struct Place { name: String, admin: String, country: String, lat: f64, lon: f64, population: u32 }`.
+   - `pub struct GeoNames { cells: HashMap<(i32, i32), Vec<usize>>, places: Vec<Place> }` — the grid index makes a lookup O(cell neighbours), not O(all places). The import cap is enforced (`MAX_PLACES`).
+   - `nearest(point, max_km) -> Option<Place>` — **within the cap or nothing**; never return a nearest city 200 km away.
+2. **Rust — the dump importer.** A bounded zip reader (port of `unzip.rs::extract`) plus a line parser for `cities15000.txt`, `admin1CodesASCII.txt` and `countryInfo.txt`. The importer validates the file size, the place count and the field count, and reports a clear error for a malformed dump. Attribution (`Place names: GeoNames (geonames.org), CC-BY 4.0`) is stored and surfaced in the UI.
+3. **Rust — GPX.** `pub struct TrackPoint { lat, lon, elevation, timestamp, name }` and `parse_gpx(bytes)` supporting `<trkpt>` / `<rtept>` / `<wpt>`, ISO-8601 timestamps, and self-closing tags. A photo matches the track point nearest its capture time (within a configurable window).
+4. **Rust — tagging.** `place_of_photo(photo_id) -> Option<Place>` and `auto_tag_tracklog(photo_ids, gpx_bytes)` write the place into `CatalogPhoto` (`session.rs:57`). Both are idempotent.
+5. **Rust — bridge.** `place_import_dump(path)`, `place_status()`, `place_reverse_geocode(lat, lon)`, `place_parse_gpx(bytes)`, `place_auto_tag(photo_ids, gpx_bytes)`.
+6. **Dart — UI.** The info panel shows the place under the photo's metadata; the library gains a "Places" facet (fed by the Phase 16 query completion); a "Tag from track" action imports a GPX and applies it to the current selection. The import is explicit — the app never downloads a dump on its own.
+
+### Refactor
+- **Offline by construction.** The geocoder is a local database query; there is no network call in the code path at all.
+- Attribution is part of the data model, not a comment in the source.
+- Place matching is conservative: within the cap, or nothing.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test place
+cargo test geocode
+cargo test gpx
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/edit/library_catalog_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- A GeoNames dump imports with validation and a bounded memory footprint.
+- Reverse geocoding returns the right city within 50 km and nothing beyond it.
+- GPX tracks parse and match photos by capture time.
+- The place appears in the metadata panel and the library facets.
+- No network path exists in the geocoding code.
+- `flutter analyze` clean.
+
+## Phase 25: HDR Merge and Panorama — Real Reconstruction, Real Stitching
+
+### Goal
+Both entry points exist but the algorithms behind them are placeholders: the HDR merge averages exposures without deghosting, and the panorama aligns frames by a luma-profile correlation instead of feature matching. This phase replaces both with proper algorithms — saturation-aware deghosting with log-ratio alignment, exposure-weighted merging and a linear DNG output for HDR; Harris-corner features with RANSAC homography, bundle adjustment, flow-based refinement and multi-band blending for panoramas.
+
+### Gap IDs
+C8, C9.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/merge/src/hdr.rs:38-113` — `Deghost`, `HdrOptions`, `HdrResult`, `DEGHOST_EDGE = 2048`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/hdr.rs:345-513` — `log_ratio`, `shrink`, `deghost_maps`, `dilate`, `saturation`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/frame.rs:113-160` — `consensus_multipliers`, `detect_clip`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/output.rs:26-67` — `DngSamples`, `write_linear_dng`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/features.rs:24-268` — `DESC_LEN = 64`, `detect` (Harris + ANMS), `match_features`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/ransac.rs:114-252` — `dlt`, `transfer_error2`, `ransac`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/linalg.rs:64-156` — `rodrigues`, `solve`, `sym_eigen`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/pano.rs:36-233` — `PanoOptions`, `MAX_MEGAPIXELS = 512.0`, `MAX_FRAMES = 256`, `register`, `stitch`
+- `/tmp/opencode/lightcraft-android/crates/merge/src/refine.rs:246-258` — `ALL_MODELS`, `fit` (bundle refinement)
+- `/tmp/opencode/lightcraft-android/crates/merge/src/flow.rs:73-157` — `estimate`, `warp` (optical-flow refinement)
+- `/home/prit_vasani/projects/adobe/app/rust/src/hdr_merge.rs:11-98` — `HdrExposure`, `merge_exposures`, `tone_map_to_sdr`
+- `/home/prit_vasani/projects/adobe/app/rust/src/panorama.rs:9-118` — `PanoramaProjection`, `PanoramaInput`, `correlation_score`, `find_horizontal_overlap`, `stitch_panorama`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:150` — `export_hdr_merge`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/panorama.rs:23` — `stitch_panorama` (the bridge)
+- `/home/prit_vasani/projects/adobe/app/rust/src/ultrahdr.rs:63-440` — the gain-map pipeline the HDR result can feed
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/merge/hdr_test.rs`
+
+```rust
+// test: merge_exposures_normalises_exposure_differences
+// a 4-stop bracket merges to a balanced image: the mid-grey is within 2% across the frame
+```
+
+```rust
+// test: deghost_removes_a_moving_subject
+// a bright object present in one frame only does not appear in the merged result
+```
+
+```rust
+// test: saturation_weighting_prefers_the_colourful_frame
+// a saturated, correctly exposed frame wins over a desaturated one in the overlap
+```
+
+```rust
+// test: merge_writes_a_linear_16bit_dng
+let dng = write_linear_dng(&frames, DngSamples::Sixteen).unwrap();
+assert_eq!(&dng[0..2], b"II");
+```
+
+**Rust test:** create `app/rust/src/merge/pano_test.rs`
+
+```rust
+// test: features_are_detected_and_matched_between_overlapping_views
+```
+
+```rust
+// test: ransac_finds_the_homography_from_synthetic_features
+let h = ransac(Model::Homography, &a, &b, 2.0, 8, seed).unwrap();
+assert!(transfer_error2(&h.h, a[0], b[0]).sqrt() < 1.0);
+```
+
+```rust
+// test: bundle_adjustment_reduces_reprojection_error
+```
+
+```rust
+// test: stitch_has_no_visible_seam
+// the luma difference across the seam column is below the local gradient
+```
+
+**Dart test:** extend `app/test/engine/panorama_test.dart`
+
+```dart
+test('a stitched panorama keeps its full width', () async {
+  final result = await AxEngine.stitchPanorama(inputs);
+  expect(result.width, greaterThan(inputs.first.width * 2));
+});
+```
+
+### Green — Implement
+1. **Rust — new module `app/rust/src/merge.rs`** with submodules `hdr`, `features`, `ransac`, `pano`, `flow`:
+   - **Features:** Harris corner detection with ANMS non-maximum suppression, an orientation-normalised descriptor (`DESC_LEN = 64`) and ratio-tested matching.
+   - **Geometry:** `dlt` homography estimation, a deterministic RANSAC (seeded RNG, so results are reproducible), and `plausible` sanity checks on the fitted homography.
+   - **Refinement:** bundle adjustment via Levenberg-style `solve` on the symmetric eigenproblem, then flow-based warp refinement on the overlaps.
+2. **Rust — HDR merge.** `merge_exposures` becomes `merge_hdr`:
+   - Align the frames by their log luminance ratio (`log_ratio`), so the merge is stable.
+   - Estimate per-channel consensus multipliers (`consensus_multipliers`) to remove colour casts from the auto WB.
+   - Detect clipping (`detect_clip`) and weight each frame by how unsaturated it is (`saturation`).
+   - Deghost with `deghost_maps`: build a per-pixel validity map, dilate it (`DEGHOST_EDGE`), and pick the best frame per pixel — a moving subject is dropped instead of ghosted.
+   - Merge in linear radiance, then either tone-map to SDR (`tone_map_to_sdr`, the existing function) or write a **linear 16-bit DNG** (`write_linear_dng`) for a downstream HDR workflow.
+3. **Rust — panorama.** `stitch_panorama` becomes the real pipeline: register the frames (feature matching + RANSAC + refinement), choose the projection (`choose_projection`: equirectangular / cylindrical / mercator) from the estimated field of view, compute the canvas bounds, warp each frame into the canvas, blend the overlaps with a multi-band (Laplacian pyramid) blend, and compensate the exposure differences between frames (`compensate_gains`).
+4. **Rust — safety limits.** `MAX_FRAMES = 256`, `MAX_MEGAPIXELS = 512`, `MAX_EDGE = 65_000`; a request that exceeds them returns a clear error instead of exhausting memory. Progress and cancellation run through the existing export progress token.
+5. **Dart — UI.** The merge and panorama entry points gain a progress state and an options sheet (projection, blend mode, deghost strength, output type: SDR JPEG / linear DNG / gain-map JPEG via `ultrahdr.rs`).
+
+### Refactor
+- Merge and panorama share one geometry stack (`features` → `ransac` → `refine` → `warp` → `blend`); neither re-implements alignment.
+- Merging happens in **linear radiance**, always — the sRGB-space shortcut is gone.
+- Every merge is deterministic: the same inputs produce the same bytes (seeded RANSAC).
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test merge
+cargo test hdr
+cargo test pano
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/engine/panorama_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- A bracket merges with balanced exposure and no ghosting from a moving subject.
+- The merge can output a linear 16-bit DNG or an SDR image.
+- A panorama registers by features, refines by bundle adjustment, and blends without a visible seam.
+- Over-limit requests fail cleanly with a clear message.
+- The merge is deterministic.
+- `flutter analyze` clean.
+
+## Phase 26: Denoise Model Manager — Pluggable Denoisers with a Real Contract
+
+### Goal
+The NR pipeline has classical luminance/chroma NR, joint colour NR and an optional neural denoiser, but there is no **contract** for what a denoiser is: no manifest, no capability description, no way to know which model suits which sensor, no way to reuse a result. This phase introduces a denoiser manifest (domain, gain, input/output spec, licence, checksum), a model registry, a tiled execution model with clipped-pixel protection and seamless tile blending, a persisted denoise product cache, and a UI that lets the user choose a model per camera.
+
+### Gap IDs
+C3, D5 (peak-memory half).
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/manifest.rs:12-142` — `MAX_MANIFEST_BYTES`, `MAX_MODEL_BYTES`, `Domain`, `Gain`, `DenoiserManifest`, `validate`, `parse`
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/known.rs:78` — `by_sha256` (model → known identity)
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/run.rs:17-323` — `MAX_PIXELS = 110_000_000`, `grid`, `tile_count`, `denoise_bayer`, `finish_tile`, `protect_clipped`, `blend_tile`
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/product.rs:19-416` — the `LCDN` product format, `write`, `read_header_at`, `is_current`, `read_window`, `blend`
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/tiles.rs:11-24` — `starts`, `weight` (the overlap fade weights)
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/bm3d.rs:17` — the BM3D parameters
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/builtin.rs:33-193` — `manifest`, `estimate_noise`, `NoiseProbe`
+- `/tmp/opencode/lightcraft-android/crates/denoise-core/src/licence.rs:5-30` — `Commercial`, `Licence`
+- `/tmp/opencode/lightcraft-android/crates/denoise/src/{net.rs,cpu.rs,onnx.rs,runtime.rs,remote.rs}` — the CPU, ONNX and remote runners
+- `/home/prit_vasani/projects/adobe/app/rust/src/nr.rs:29-320` — `nr_radius`, `apply_luminance_nr`, `apply_chroma_nr`, `joint_colour_nr`, `dust_detection`, `blemish_detection`
+- `/home/prit_vasani/projects/adobe/app/rust/src/ort_runtime.rs:128` — `run_f32` (the ONNX runner available today)
+- `/home/prit_vasani/projects/adobe/app/rust/src/ml.rs:586-607` — `find_bundled_denoise_model`, `try_neural_denoise`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/blur.rs:258` — `set_active_ml_model` (the current model registry, task-keyed)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/spatial.rs:146` — `spatial_apply_joint_nr`
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw/denoise_twin_test.rs` — the existing twin-buffer denoise test
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/nr/manifest_test.rs`
+
+```rust
+// test: manifest_validation_rejects_a_model_with_a_bad_input_spec
+// a model whose input shape is not a Bayer plane is refused with a field-level error
+```
+
+```rust
+// test: manifest_validation_accepts_a_well_formed_model
+```
+
+```rust
+// test: model_selection_prefers_the_user_choice_over_the_builtin
+```
+
+```rust
+// test: a_model_with_a_non_commercial_licence_is_flagged
+```
+
+**Rust test:** create `app/rust/src/nr/tile_runner_test.rs`
+
+```rust
+// test: tile_runner_blends_plain_and_denoised_per_amount
+// amount 0.0 returns the input, 1.0 returns the denoised output
+```
+
+```rust
+// test: protect_clipped_keeps_clipped_pixels_unchanged
+```
+
+```rust
+// test: tile_weights_sum_to_one_across_the_overlap
+```
+
+**Rust test:** create `app/rust/src/nr/product_test.rs`
+
+```rust
+// test: denoise_product_round_trips_through_the_cache
+// write → read → blend reproduces the denoised image within 1/255
+```
+
+```rust
+// test: a_product_from_a_different_settings_hash_is_not_reused
+```
+
+### Green — Implement
+1. **Rust — the manifest.** New module `app/rust/src/nr/manifest.rs`:
+   - `pub enum Domain { Bayer, Rgb, HalfFloat }`, `pub enum Gain { Linear, Log }`.
+   - `pub struct DenoiserManifest { id, name, version, domain, gain, input: InputSpec, output: OutputSpec, licence, checksum, tile, overlap, speed }` with `validate` and `parse` (bounded manifest size, per-field ranges, checksum format).
+   - The manifest is the **only** way a denoiser enters the app — a model without a valid manifest is not runnable.
+2. **Rust — the registry.** `DenoiserRegistry` holds the builtin (classical + joint NR) and every registered external model, keyed by id, with `by_checksum` lookup. `set_active_ml_model` (`api/blur.rs:258`) is generalised: the key becomes `(task, sensor/domain)` and the value is a manifest id, not a file path.
+3. **Rust — the tile runner.** `app/rust/src/nr/tile_runner.rs`: `grid`, `tile_count`, `starts`, `weight`, per-tile execution with `protect_clipped` (clipped pixels are never "denoised" into colour) and `blend_tile` (weighted overlap blending so no tile seam is visible). `MAX_PIXELS` caps the work.
+4. **Rust — the CPU runner.** A BM3D-style implementation over the Bayer mosaic (`nr/bm3d.rs`), operating on tiles with the manifest's domain and gain. Noise level is **estimated** from the image (`estimate_noise`) rather than assumed, so one model works across ISO levels.
+5. **Rust — the ONNX runner.** Reuse `ort_runtime::run_f32`; the manifest's input/output spec drives the tensor marshalling, so any compatible model works without code changes. The neural path stays optional (it already is: `try_neural_denoise`).
+6. **Rust — the product cache.** `app/rust/src/nr/product.rs`: the `LCDN` container (half-float strips + a CRC header) storing the denoised result keyed by the **content hash + settings hash** (Phase 19's `settings_hash64`). `is_current` decides reuse; `read_window` serves a windowed read so the preview does not load the whole full-res product.
+7. **Rust — bridge.** `denoise_models_list`, `denoise_model_register(manifest_json)`, `denoise_model_select(id)`, `denoise_run(photo_id, model_id, amount)`, `denoise_product_status`.
+8. **Dart — UI.** The NR panel lists the available denoisers with their speed/licence badges; the user can pin a denoiser per camera body; a long-running denoise shows tile progress and is cancellable; the cache status is visible in the settings screen.
+
+### Refactor
+- **One contract.** Every denoiser — builtin, CPU, ONNX — is described by the same manifest and executed by the same tile runner.
+- The denoise result is **cached by content + settings**, so a slider scrub does not re-run the model.
+- Clipped pixels are protected everywhere: a denoiser can never invent colour in a blown highlight.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test nr
+cargo test manifest
+cargo test tile_runner
+cargo test product
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/ui/noise_reduction_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- A denoiser without a valid manifest cannot be registered or run.
+- The tile runner blends tiles seamlessly and protects clipped pixels.
+- The amount slider blends plain and denoised output correctly.
+- A denoise result is cached by content + settings hash and reused.
+- The model list shows licence and speed information.
+- `flutter analyze` clean.
+
+## Phase 27: Catalogue Depth — Stacks, Date Runs, Rules and an Op-Based Journal
+
+### Goal
+The library currently has two half-catalogue systems: a Rust one (`session.rs::LibraryCatalog` + `api/import.rs`) and a Dart one (`app/lib/edit/library_catalog.dart`) that owns ratings, flags, colour labels, keywords, stacks and virtual copies in the UI. That split is the root of gap B9: the Rust library API is unused because the app's real catalogue lives in Dart. This phase makes the **Rust catalogue the single owner**, gives it the missing depth (stacks, date runs, folder records, smart-album rules, an op-based undo journal, saved searches), and turns the Dart catalogue into a projection.
+
+### Gap IDs
+C12, B9 (second half).
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/model.rs:8-120` — `PhotoId`, `AlbumId`, `StackId`, `Stack`, `MediaKind`, `Flag`, `ColorLabel`, `Source`, `CopyrightStatus`
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/query.rs:9-80` — `RatingOp`, `Filter` (text search with fielded tokens like `rating:>=3`, `camera:x2`)
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/dates.rs:11-237` — `civil`, `normalize_iso`, `GroupBy`, `DateRun`, `group_label`, `date_runs_of`
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/journal.rs` — the op-based undo journal
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/stacks.rs:290` — `iso_seconds`
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/keywords.rs` — hierarchical keywords
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/folders.rs` — folder records and their labels
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/rules.rs` — smart-album rule sets
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/store.rs:74-309` — `FsStore`, `MemStore`
+- `/tmp/opencode/lightcraft-android/crates/catalog/src/{safe_file.rs,lock.rs,log_writer.rs,index.rs,local.rs,tally.rs}` — atomic writes, the single-writer lock, the append-only log, the stack index, local mode, the counters
+- `/home/prit_vasani/projects/adobe/app/rust/src/session.rs:57-110` — `CatalogPhoto`, `CatalogAlbum`, `LibraryCatalog`, `lock_catalog`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/import.rs:117-243` — `rate_photo`, `flag_photo`, `set_photo_meta`, `create_album`, `add_photos_to_album`, `remove_photos_from_album`, `add_keyword`, `remove_keyword`, `discard_photo`, `delete_permanently`
+- `/home/prit_vasani/projects/adobe/app/lib/edit/library_catalog.dart:23-669` — the Dart catalogue: `CatalogEntryKind`, `ColorLabel`, `CatalogEntry`, `LibraryCatalogStore`, `JsonLibraryCatalogStore`, `LibraryCatalog` (the Notifier) with `syncRecipes`, `setRating`, `setFlag`, `setColorLabel`, `setKeywords`, `createStack`, `unstack`, `exportLibraryBackup`, `importLibraryBackup`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/query.rs:337-417` — `Facet`, `AlbumInfo`, `LibraryOverview`, `photos`, `library_overview`
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/catalog/catalog_test.rs`
+
+```rust
+// test: stack_groups_related_photos
+let cat = catalog_with(vec![1, 2, 3]);
+cat.stack(vec![1, 2], 2).unwrap();
+assert_eq!(cat.stacks().len(), 1);
+assert_eq!(cat.stacks()[0].photos, vec![1, 2]);
+```
+
+```rust
+// test: date_runs_group_by_capture_day
+let runs = date_runs_of(&photos, SortKey::Captured, GroupBy::Day);
+assert_eq!(runs.len(), 2);
+```
+
+```rust
+// test: color_label_round_trips_through_the_journal
+cat.set_label(1, ColorLabel::Red);
+cat.undo();
+assert_eq!(cat.photo(1).unwrap().label, None);
+```
+
+```rust
+// test: catalog_stats_counts_edited_photos
+```
+
+```rust
+// test: query_filter_by_camera_and_keyword
+// a fielded query "rating:>=3 camera:x2" returns only the matching photos
+```
+
+```rust
+// test: a_smart_album_rule_set_updates_when_its_photos_change
+```
+
+```rust
+// test: the_catalogue_survives_a_reopen
+// write → close → reopen → the same state
+```
+
+**Dart test:** extend `app/test/edit/library_catalog_test.dart`
+
+```dart
+test('the Dart catalogue is a projection of the engine catalogue', () async {
+  // Given: the engine catalogue owns the state
+  // When: the Dart notifier is rebuilt
+  // Then: ratings, labels, stacks and keywords match the engine
+});
+```
+
+### Green — Implement
+1. **Rust — promote the catalogue.** Move `session.rs::LibraryCatalog` into a dedicated module `app/rust/src/catalog.rs` with a proper model:
+   - `CatalogPhoto` gains: `label: Option<ColorLabel>`, `place: Option<String>`, `people: Vec<String>`, `stack_id: Option<u64>`, `media_kind: MediaKind`, `copyright_status`, `source`, `analysis` (the AI results: faces, semantic masks, depth map presence).
+   - `CatalogAlbum` gains: `parent: Option<u64>`, `is_folder: bool`, `rule_set: Option<RuleSet>`, `order: Option<u32>`.
+   - `Stack { id, photos, collapsed }` with the top-photo convention.
+2. **Rust — the op-based journal.** Every catalogue mutation is an `Op` with an inverse (`journal.rs`): set label, set rating, set flag, set keywords, stack, unstack, move album, add/remove photo, delete, restore. `undo` / `redo` walk the journal; the journal is persisted alongside the catalogue and is bounded in length.
+3. **Rust — the query engine.** `Filter` (the LightCraft field set: text, rating op, flag, labels, kind, edited, album, date range, keyword (hierarchical), person, place, camera, lens, folder, merged kind) and `SortKey` + `GroupBy` (`Day`, `Month`, `Year`, `Weekday`) producing `DateRun`s. `library_overview` (`api/query.rs:392`) then returns real facets — cameras, keywords, people, places — instead of empty vectors.
+4. **Rust — storage.** A `CatalogStore` trait with an `FsStore` (atomic file writes via temp + rename, an append-only op log, a single-writer lock) and a `MemStore` for tests. The catalogue survives a crash mid-write.
+5. **Rust — bridge.** Every `api/import.rs` command now operates on the real catalogue, and new commands cover the new features: `catalog.stack`, `catalog.unstack`, `catalog.setLabel`, `catalog.query`, `catalog.journalUndo`, `catalog.journalRedo`, `catalog.rules`, `catalog.dateRuns`.
+6. **Dart — the catalogue becomes a projection.** `library_catalog.dart` stops owning state: `LibraryCatalog` becomes a Riverpod notifier that **loads from the engine** and **writes through** the engine commands, with the local `library.json` kept only as an offline fallback / cache. `syncRecipes` stays (the recipe is still Dart-owned per the architecture), but ratings, flags, labels, keywords and stacks move to Rust.
+7. **Dart — UI.** The gallery gains stack grouping (a stack shows its top photo with a badge), date-run headers in the grid, colour-label chips, hierarchical keyword entry, and saved searches (smart albums with rules).
+
+### Refactor
+- **One catalogue.** Rust owns it; Dart projects it. Two catalogues is why the Rust library API was unused.
+- Every mutation is an op with an inverse, so library operations are undoable like edits.
+- The query engine is data, not UI code: the same filter powers the grid, the facets and the saved searches.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test catalog
+cargo test journal
+cargo test query
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/edit/library_catalog_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- The Rust catalogue is the single owner; the Dart side is a projection with a fallback.
+- Stacks, colour labels, date runs, hierarchical keywords and smart-album rules work.
+- Library operations are undoable through the op journal.
+- `library_overview` returns real facets.
+- The catalogue survives a reopen and a crash mid-write.
+- `flutter analyze` clean.
+
+## Phase 28: Output Depth — Contact Sheet, Print Packages, Reel/Story Export
+
+### Goal
+Ship ApertureX-native outputs: a contact sheet (client proof sheet), multi-photo print package layouts on standard paper sizes, and reel/story export (a short vertical sequence built from graded stills). These are deliberately our own take — not a clone of Lightroom's Print module or Slideshow — scoped so they don't require patent-encumbered codecs.
+
+### Gap IDs
+C10, C11.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/engine/src/contact_sheet.rs:12-75` — `Options` (paper, landscape, columns, rows, captions), 150 dpi grid layout, `Document`/`Prepared`
+- `/tmp/opencode/lightcraft-android/crates/engine/src/print.rs:14-38` — `MIN_PPI=72`, `MAX_PPI=720`, `MAX_JOB_PAGES=100`, `MAX_PAGE_PIXELS=100_000_000`, `MAX_JOB_PIXELS=200_000_000`, `PageRaster`, `PrintJob`
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/print.rs:124-383` — cell add/move/resize/delete/stack/photo/page, auto-layout, new page, export PDF, template save/apply/delete/export/import
+- `/tmp/opencode/lightcraft-android/crates/engine/src/slideshow_export.rs:40-749` — `MAX_SECONDS=2h`, `MAX_SLIDES=10_000`, size range 64–8192, video range 64–2160, FPS [24,25,30,60], `Format`, `ExportSettings`, `Request`, `prepare`, `run_to_end`, `blend`
+- `/tmp/opencode/lightcraft-android/crates/slideshow/src/settings.rs:8-329` — `Aspect`, `SlideSettings`, `KEYS` (margins, stroke, shadow, backdrop)
+- `/tmp/opencode/lightcraft-android/crates/slideshow/src/compose.rs:16-213` — `Rect`, `Layout`, `layout`, `photo_size`, `compose`, `compose_with`
+- `/tmp/opencode/lightcraft-android/crates/codecs/src/video.rs:24-832` — `Container`, `Mp4Writer`, `WebmWriter`, `VideoWriter`, `yuv420`, `quantizer`, `Av1Encoder`, `AV1_AVAILABLE`
+- `/home/prit_vasani/projects/adobe/app/lib/features/print/print_model.dart:11-313` — `PaperSize`, `PrintOrientation`, `PrintLayoutMode`, `PrintMargins`, `ContactSheetGrid`, `PrintColorManagement`, `PrintJobConfig`, `PrintPhotoItem`
+- `/home/prit_vasani/projects/adobe/app/lib/features/print/print_pdf_generator.dart:13-269` — `PrintPdfGenerator`, `_PdfDocumentBuilder` (Dart-side PDF writer, embeds whatever bytes it is given — no grade pass)
+- `/home/prit_vasani/projects/adobe/app/lib/features/print/print_screen.dart:11-123` — `printJobConfigProvider`, page/grid preview
+- `/home/prit_vasani/projects/adobe/app/lib/features/video/video_model.dart:4-416` — `VideoAudioSettings`, `VideoFramingPreset`, `VideoFitMode`, `VideoTransform`, `VideoTransitionType`, `VideoTransition`, `VideoTextOverlay`, `VideoKeyframe`, `KeyframeTrack`, `VideoClip`
+- `/home/prit_vasani/projects/adobe/app/lib/features/video/video_grading_controller.dart:451-464` — `exportCubeLut` (real, to clipboard)
+- `/home/prit_vasani/projects/adobe/app/lib/features/video/video_editor_screen.dart:80-96` — `_exportGradedVideo` (300 ms `Future.delayed` + snackbar claiming "Rendered video sequence … at {codec}" — the button lies; no frames are rendered, no encoder exists)
+- `/home/prit_vasani/projects/adobe/app/test/features/print/{print_model_test.dart,print_pdf_generator_test.dart,print_screen_test.dart}`, `/home/prit_vasani/projects/adobe/app/test/features/video/{video_model_test.dart,video_editor_screen_test.dart,video_sequence_test.dart,video_grading_controller_test.dart}`
+
+### Red — Write failing tests first
+**Rust test:** create `app/rust/src/export/contact_sheet_test.rs`
+- `contact_sheet_grid_fits_page_bounds` — A4/Letter page, grid cells within printable area, margins respected
+- `contact_sheet_respects_columns_rows_cap` — 1–8 columns, 1–10 rows rejected outside range
+
+**Rust test:** create `app/rust/src/export/print_package_test.rs`
+- `print_auto_layout_fills_pages_without_overlap` — cells tile pages, no page exceeds `MAX_PAGE_PIXELS`
+- `print_job_pages_cap` — >`MAX_JOB_PAGES` photos rejected
+
+**Rust test:** create `app/rust/src/export/reel_test.rs`
+- `reel_emits_decodable_frame_sequence` — N graded frames + manifest; each frame decodes to correct dimensions
+- `reel_fades_are_rendered_frames` — crossfade between two stills is baked into the frame sequence, not a metadata hint
+
+**Dart test:** extend `app/test/features/print/print_screen_test.dart` / create `app/test/features/video/reel_export_test.dart`
+- `contact_sheet_action_uses_engine_rendered_pages` — tapping contact sheet triggers engine render of each cell
+- `reel_export_offers_only_available_codecs` — MP4/WebM offered only when an encoder is configured; otherwise frame-sequence manifest
+
+### Green — Implement
+1. **Rust — `app/rust/src/export/contact_sheet.rs`:** paginated contact sheet renderer (paper sizes A4/Letter, 1–8 columns × 1–10 rows, captions, 150 dpi default). Each cell calls the export pipeline so printed pages carry the grade.
+2. **Rust — `app/rust/src/print.rs`:** cell-based page-layout engine (add/move/resize/delete cells, cell stack with photos, auto-layout fills pages without overlap, page/paper caps, JSON template save/load).
+3. **Rust — `app/rust/src/reel.rs`:** reel export writes a numbered frame sequence + JSON manifest from graded stills. MP4/WebM muxing is **not** fabricated: if no vendored encoder is configured, the UI offers frame-sequence export and the MP4/WebM path returns a clear "encoder not configured" error (the current stub's fake "Rendered video sequence" snackbar is removed).
+4. **Dart:** print screen wired to the Rust cell/layout engine (replacing the Dart-only `PrintPdfGenerator` payload path); contact sheet action in the gallery; reel action in the video studio with honest codec availability; print packages/contact sheet share the "render page cell → JPEG" primitive from the export pipeline.
+
+### Refactor
+Contact sheet is a specialization of print layout (uniform cell grid). Print/reel share one cell-render primitive. No fake exports: every export button either produces real pixels or reports unavailability honestly.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test contact_sheet print_package reel
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter test test/features/print/contact_sheet_test.dart test/features/video/reel_export_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Contact sheet honors paper size, columns/rows, captions, margins.
+- Print package auto-layout fills pages without overlap within `MAX_PAGE_PIXELS` / `MAX_JOB_PAGES` caps.
+- Reel export emits decodable frames + manifest; MP4/WebM only when an encoder is configured.
+- No export button lies about rendering.
+- `flutter analyze` clean.
+
+## Phase 29: Engineering Grade — Parity Harness, GPU↔CPU Equivalence, Doc Truth, Bridge Surface, CI Gate
+
+### Goal
+Make correctness measurable and permanent: an automated preview↔export equivalence harness across a golden recipe matrix; a GPU-shader vs CPU-grade equivalence test; doc truth so the plan and parity docs can't silently drift while gaps are open; a unified bridge surface behind `api/`; and a CI gate that fails on export-format validity regressions. Phase 15 fixes the false oracle claim; Phase 29 turns equivalence into a gated, runnable harness.
+
+### Gap IDs
+C13, D1, D2, D4, D6 (D5 memory ceiling partially — the export peak-memory test lands here).
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/gpu/src/lib.rs:72-491` — fallback machinery (`unavailable_reason`, `last_fallback`, `record_fallback`, `available`, `ready`, `set_enabled`, `memory`, `trim_pool`)
+- `/tmp/opencode/lightcraft-android/crates/gpu/src/render.rs:505-574` — `try_render`/`render_display` with `OutputDepth`, device proof, overlay
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_pipeline.rs:11-16` — the false "byte-for-byte identical" oracle claim; `run_export_tiled` (191-314), `finish_export_frame` (316-339), `grade_in_place`/`apply_advanced_grade_in_place` (343-397)
+- `/home/prit_vasani/projects/adobe/app/rust/src/color.rs:2183-2240` — golden corpus (`golden` module, `MACBETH_24`, `generate_test_chart`)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/mod.rs` — the 24 `api/` modules vs crate-root modules (`advanced.rs`, `export_options.rs`, `session.rs`, `color.rs`, `optics.rs`, `raw.rs`, `preview.rs`, `mask.rs`, `spatial.rs`, …)
+- `/home/prit_vasani/projects/adobe/app/shaders/lut.frag`, `/home/prit_vasani/projects/adobe/app/lib/color/lut_texture.dart`, `/home/prit_vasani/projects/adobe/app/lib/engine/engine.dart:552-566` (`bakeLut3d`, `gradeRgba`)
+- `/home/prit_vasani/projects/adobe/docs/PARITY.md`, `/home/prit_vasani/projects/adobe/docs/IMPLEMENTATION_PLAN.md:85,94` (stale "Partial — none"/"Not started — none" claims), `/home/prit_vasani/projects/adobe/docs/ROADMAP.md`
+- `/home/prit_vasani/projects/adobe/.github/workflows/ci.yml` (analyze-and-test job: `flutter analyze`, `flutter test`, `cargo build/test/fmt/clippy`; android_build; release), `/home/prit_vasani/projects/adobe/app/tool/ci/*` (rust_vendor.sh etc.)
+- `/home/prit_vasani/projects/adobe/app/rust/examples/gen_corpus.rs` (>100 MP JPEG corpus for tile/seam profiling)
+
+### Red — Write failing tests first
+**Rust test:** create `app/rust/src/export/parity_test.rs`
+- `preview_equals_export_for_golden_recipe_matrix` — bake the preview base + grade and run `export_full_encoded` for a matrix of recipes (treatment/HDR/redeye/point colour/calibration/LUT); compare within ΔE ≤ 1 mean / MAE ≤ 1/255 per `docs/GOLDEN.md`
+- `banded_equals_single_frame_oracle` — `run_export_tiled` matches `run_export_single` (rewritten oracle incl. all stages)
+
+**Rust test:** create `app/rust/src/api/bridge_coverage_test.rs`
+- `every_api_module_has_a_dart_counterpart` — list `api/mod.rs` modules; assert no Dart-facing `pub fn` lives outside `api/` (allow-list for internal-only)
+
+**Dart test:** create `app/test/color/gpu_lut_equivalence_test.dart`
+- `baked_lut_matches_cpu_grade_within_tolerance` — `bakeLut3d` → trilinear sample vs `gradeRgba`; ΔE ≤ 1 mean
+
+**Dart test:** create `app/test/engine/export_format_validity_test.dart`
+- `every_advertised_export_format_decodes_back` — encode each `ExportFormat`, decode back with the `image` Dart package, assert dimensions + header magic
+
+### Green — Implement
+1. **Rust — export parity oracle:** rewrite `export_pipeline.rs:11-16` (drop the false byte-for-byte claim); add `run_export_oracle` single-frame reference; property test comparing banded vs oracle across the recipe matrix. Gate in CI: `cargo test parity`.
+2. **Dart — GPU↔CPU equivalence:** `bakeLut3d` → sample trilinearly vs `gradeRgba`; assert ΔE ≤ 1 mean / ≤ 2 max per `docs/GOLDEN.md`. Run in `flutter test`.
+3. **Rust — bridge coverage:** mirrors for `advanced.rs`/`export_options.rs`/`session.rs` under `api/` (Phase 17 adds them); add a test asserting `api/` is the only Dart-facing surface (cross-check `frb_generated.rs` bindings against crate-root module fns).
+4. **CI — export validity gate:** add `tool/ci/check_export_formats.sh` step in `ci.yml` (encode each format, decode back, validate header + dimensions); CI fails on garbage exports.
+5. **Memory ceiling:** export path peak memory — when spatial is engaged, avoid allocating the second full-frame `out` buffer (banded geometry/out-buffer); test peak RSS with the `gen_corpus` corpus under the memory budget.
+6. **Docs:** update `docs/PARITY.md` and `docs/IMPLEMENTATION_PLAN.md` with Part II status (remove stale "Partial — none"/"Not started — none"); `docs/ROADMAP.md` update; add `tool/ci/check_doc_truth.py` failing when docs claim "fully operational" for a gap still open in the plan ledger.
+
+### Refactor
+Single source of truth for export (one `run_export` used by preview and export); oracle and banded path diverge → fail fast in tests; bridge surface is `api/`-only.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test parity test bridge_coverage
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter test test/color/gpu_lut_equivalence_test.dart test/engine/export_format_validity_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Golden recipe matrix passes preview↔export equivalence.
+- Shader vs CPU grade within tolerance.
+- Bridge surface is `api/`-only with coverage test.
+- CI blocks export-format regressions (new step in `ci.yml`).
+- Export peak memory measured under budget on the corpus.
+- `docs/PARITY.md` / `docs/IMPLEMENTATION_PLAN.md` match the plan; doc-truth CI check passes.
+- `flutter analyze` clean.
+
+## Phase 30: Format Depth — HEVC/HEIF Decode, Missing Encoders, Known-Gaps Closure
+
+### Goal
+Close the remaining open loops: a real HEIC/AVIF decode path (today only the embedded JPEG preview is extracted — files without a preview throw, per the AGENTS.md policy we keep), WebP encode so the "export breadth" claim (PSD/JXL/AVIF/RenderedDNG + WebP) is honest, double exposure (Dart recipe field `DoubleExposureLayer` exists with no Rust implementation — Part I "Known Gaps"), and camera calibration wiring into the canonical grade.
+
+### Gap IDs
+C14, C15, plus Part I "Known Gaps" (double exposure, camera calibration) — see the addendum below the gap ledger.
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/heif/src/lib.rs:40-101` — `Info`/`Options`/`Colour`/`Decoded`/`Error`; `probe:148`, `decode:239`, `decode_thumbnail:247`
+- `/tmp/opencode/lightcraft-android/crates/heif/src/ycc.rs:112-232` — YCbCr upsampling/to_rgb16/put_alpha; `/tmp/opencode/lightcraft-android/crates/heif/src/orient.rs:85` — `irot`/`imir`/`clap` application; `vui.rs:31`, `census.rs:30`
+- `/home/prit_vasani/projects/adobe/app/rust/src/decode.rs:77-83` — `decode_heic` (embedded preview only)
+- `/home/prit_vasani/projects/adobe/app/rust/src/export.rs:141-305` — `encode_isobmff_container` (JPEG-in-ISOBMFF, honest `mif1`/`jpeg` branding), `encode_heic`/`encode_avif`
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_options.rs:71-73` — `Webp`/`Jxl` return "not yet implemented"
+- `/home/prit_vasani/projects/adobe/app/rust/vendor/` — `image-0.25.10` (vendored, transitive via `rawler`; WebP encoder available), `jxl-oxide-0.12.6` (decode-only, no encoder)
+- `/home/prit_vasani/projects/adobe/app/lib/edit/recipe.dart:1366` — `DoubleExposureLayer` (Dart-only)
+- `/home/prit_vasani/projects/adobe/app/lib/edit/camera_calibration_editor.dart` — Dart UI; Rust `apply_camera_calibration` exists (`color.rs:610`, `api/color.rs:713`) but isn't wired into preview/export
+- `/home/prit_vasani/projects/adobe/app/tool/ci/rust_vendor.sh` — offline vendor-tree check; any new direct dep needs re-vendor + THIRD_PARTY.md entry
+
+### Red — Write failing tests first
+**Rust test:** create `app/rust/src/decode/heif_test.rs`
+- `heif_probe_reports_dimensions_and_orientation` — `ispe`/`irot` parsed
+- `heif_decode_returns_orientation_applied_pixels` — primary item decoded with `clap` crop
+- `heif_strict_validation_rejects_garbage` — malformed container errors, never blank/placeholder
+
+**Rust test:** create `app/rust/src/export/webp_test.rs`
+- `webp_encode_decodes_back` — encode via `image` crate, decode back, dimensions + content match
+
+**Dart test:** extend `app/test/edit/double_exposure_test.dart`
+- `double_exposure_blend_reaches_engine` — changing opacity/mode changes preview pixels
+- `double_exposure_survives_export` — exported PNG contains the blended second layer
+
+**Dart test:** extend `app/test/edit/camera_calibration_test.dart`
+- `calibration_shadow_tint_reaches_export_pixels` — exported PNG shifted by calibration
+
+### Green — Implement
+1. **Rust — `app/rust/src/heif.rs`:** item-level HEIF decode — parse `ftyp`/`meta`/`iloc`/`iinf`/`ipco`/`ispe`/`irot`/`imir`/`clap`; decode primary item with YCbCr→RGB16 upsampling; honor orientation and crop; strict validation errors on malformed containers (no blank placeholders). The embedded-preview fast path stays preferred; this path handles files without previews.
+2. **Rust — WebP encode:** add `image` crate as a direct dependency (already vendored as a transitive dep of `rawler`; `tool/ci/rust_vendor.sh --check` must pass), implement lossless WebP encode via `image::codecs::webp::WebPEncoder`. JXL decode honored; JXL encode stays "unsupported" with a clear error + capability flag (jxl-oxide is decode-only).
+3. **Rust — `app/rust/src/double_exposure.rs`:** blend two RGBA frames (opacity + mode: normal/screen/multiply/soft-light/overlay) in the canonical pipeline (preview base + banded export).
+4. **Rust — camera calibration:** wire `apply_camera_calibration` into the export pipeline and preview bake via recipe fields (shadow tint/red hue/etc.).
+5. **Dart:** double exposure + calibration controls in the editor UI; preview==export parity for both (tie to Phase 15/29 oracle).
+6. **Bridge:** new `api/` fns for HEIF decode status + double-exposure params; `flutter_rust_bridge_codegen generate`.
+7. **THIRD_PARTY.md:** entry for `image` crate if added as a direct dependency.
+
+### Refactor
+HEIC/AVIF decode policy stays (embedded-preview fast path preferred, clear errors otherwise); HEIF item decode is an *additional* path. Export matrix honesty: formats advertise capabilities via `export_capabilities()`; UI hides unavailable ones.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test heif_test webp_test double_exposure camera_calibration
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/edit/double_exposure_test.dart test/edit/camera_calibration_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- HEIF containers decode or fail with a clear error (never blank/placeholder).
+- WebP encodes and decodes back round-trip; JXL encode reports "unsupported" honestly.
+- Double exposure and camera calibration change preview pixels AND export pixels.
+- Bridge regenerated; `flutter analyze` clean.
+- THIRD_PARTY.md updated for any new direct dep.
+
+---
+
+## Part II — Execution Order & Verification Summary
+
+**Order:** 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30. Phases 14–19 (fidelity + wiring) land before any new capability; 20–30 build capabilities on that foundation.
+
+**Full gap closure:**
+- A1/A4/A6 → 14; A2/A3 → 15; A5 → 18
+- B1/B3–B8 → 17; B2 → 16; B9 → 16, 27; B10/B11 → 15
+- C1 → 20; C2 → 21; C3 → 26; C4 → 19; C5 → 22; C6 → 23; C7 → 24; C8/C9 → 25; C10/C11 → 28; C12 → 27; C13 → 29; C14/C15 → 30
+- D1/D2/D4/D6 → 29; D3 → 19; D5 → 17, 19 (+29 export memory ceiling)
+
+**Command reference (run from `/home/prit_vasani/projects/adobe/app`):**
+- Dart: `flutter pub get && flutter analyze && flutter test`
+- Rust: `cd ../rust && cargo test && cargo fmt --check && cargo clippy --all-targets -- -D warnings`
+- Bridge (after `rust/src/api/*` changes): `flutter_rust_bridge_codegen generate`
+- CI-style: `flutter analyze && flutter test && (cd rust && cargo test && cargo fmt --check && cargo clippy --all-targets -- -D warnings)`
+
+**Part II is complete when:** every phase's Definition of Done is met, the gap ledger shows every gap mapped to a phase with passing tests, `flutter analyze` + `flutter test` + `cargo test` + `cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` are all green, and `docs/PARITY.md` / `docs/IMPLEMENTATION_PLAN.md` reflect the shipped status.
 
 ---

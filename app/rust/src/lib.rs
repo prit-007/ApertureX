@@ -6,6 +6,7 @@ pub mod color;
 pub mod compositing;
 pub mod decode;
 pub mod depth;
+pub mod disk_cache;
 pub mod ed25519;
 pub mod exif;
 pub mod expand;

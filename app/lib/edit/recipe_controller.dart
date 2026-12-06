@@ -52,6 +52,12 @@ class RecipeController extends Notifier<RecipeState> {
   /// Sets the edit floor (defaults to the current committed history index).
   void setHistoryFloor([int? floor]) {
     _historyFloor = (floor ?? state.index).clamp(0, state.history.length - 1);
+    final payload = jsonEncode({'floor': _historyFloor});
+    if (commandSink != null) {
+      commandSink!.call('history.setFloor', payload);
+    } else if (AxEngine.isNativeInitialized) {
+      unawaited(AxEngine.engineExecute('history.setFloor', paramsJson: payload));
+    }
   }
 
   /// Marks the start of a continuous slider drag so it commits as one undo step.

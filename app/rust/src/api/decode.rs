@@ -55,16 +55,49 @@ pub struct DecodedLevelImage {
     pub level: u8,
 }
 
-/// Decodes a JPEG at the tier appropriate for `target_long`.
+/// Decodes a JPEG at the tier appropriate for `target_long`, memoizing recent decodes by hash + tier.
 pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevelImage, String> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    type DecodeCacheEntry = (u32, u32, Vec<u8>, u8);
+    static DECODE_CACHE: LazyLock<Mutex<HashMap<(u64, u32), DecodeCacheEntry>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in &jpeg {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    if let Ok(guard) = DECODE_CACHE.lock() {
+        if let Some((w, h, rgba, lvl)) = guard.get(&(hash, target_long)) {
+            return Ok(DecodedLevelImage {
+                image: RgbaImage {
+                    width: *w,
+                    height: *h,
+                    rgba: rgba.clone(),
+                },
+                level: *lvl,
+            });
+        }
+    }
+
     let (img, lvl) = decode::decode_level(&jpeg, target_long)?;
+    let w = img.width as u32;
+    let h = img.height as u32;
+    let level = lvl as u8;
+    if let Ok(mut guard) = DECODE_CACHE.lock() {
+        if guard.len() >= 16 {
+            guard.clear();
+        }
+        guard.insert((hash, target_long), (w, h, img.rgba.clone(), level));
+    }
     Ok(DecodedLevelImage {
         image: RgbaImage {
-            width: img.width as u32,
-            height: img.height as u32,
+            width: w,
+            height: h,
             rgba: img.rgba,
         },
-        level: lvl as u8,
+        level,
     })
 }
 

@@ -40,6 +40,9 @@ in the app (`flutter_licenses` / `LicenseRegistry`) once code exists.
 | [`ort`](https://crates.io/crates/ort) | =2.0.0-rc.15 | MIT OR Apache-2.0 | Safe Rust bindings for ONNX Runtime Mobile (`ai` feature; not in the default build) | ✅ |
 | [`ort-sys`](https://crates.io/crates/ort-sys) | =2.0.0-rc.15 | MIT OR Apache-2.0 | Low-level ONNX Runtime bindings and native runtime (`ai` feature; not in the default build) | ✅ |
 | [`zune-jpeg`](https://crates.io/crates/zune-jpeg) | ^0.5.15 | MIT OR Apache-2.0 OR Zlib | Rust JPEG decode for the ROI/proxy path | ✅ |
+| [`image-webp`](https://crates.io/crates/image-webp) | ^0.2.5 | MIT OR Apache-2.0 | Pure-Rust WebP encode (VP8L lossless / VP8 lossy) for the WebP export path | ✅ |
+| [`zune-jpegxl`](https://crates.io/crates/zune-jpegxl) | ^0.5.3 | MIT OR Apache-2.0 OR Zlib | Pure-Rust modular JPEG XL encode for the JXL export path | ✅ |
+| [`zune-core`](https://crates.io/crates/zune-core) | ^0.5.4 | MIT OR Apache-2.0 OR Zlib | Shared color/options types for the `zune-jpeg` and `zune-jpegxl` codecs | ✅ |
 | [`Pat David Film Curves`](https://pixls.us) | PIXLS.US / G'MIC | CC-BY-SA-4.0 | Analog film curve reference models and color transfer profiles | ✅ |
 
 Apache-2.0 and GPL-3.0 are mutually compatible (both are modern, patent-granting
@@ -49,6 +52,11 @@ licenses); the Apache NOTICE must be carried through, which we do here.
 GPL-2.0-or-later, which is compatible with this project's GPL-3.0-or-later
 outbound license, so the combined work may be distributed under GPL-3 while
 preserving rawler's notice.
+
+`image-webp`, `zune-jpegxl` and `zune-core` are pure-Rust codecs under
+MIT/Apache-2.0/Zlib, so they cross-compile unchanged for Android and iOS
+without a native toolchain, and their permissive terms are compatible with
+this project's GPL-3.0-or-later outbound license.
 
 `jpeg-encoder` is `(MIT OR Apache-2.0) AND IJG`: it embeds the IJG
 (Independent JPEG Group) JPEG reference implementation, whose permissive license

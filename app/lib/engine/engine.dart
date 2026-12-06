@@ -1643,6 +1643,7 @@ class AxEngine {
     int? bandRows,
   }) async {
     final exportSpec = rust_export.ExportSpec(
+      formatName: 'jpeg',
       flipH: geometry.flipH,
       flipV: geometry.flipV,
       turns: geometry.rotation,
@@ -1819,6 +1820,7 @@ class AxEngine {
     int? bandRows,
   }) async {
     final exportSpec = rust_export.ExportSpec(
+      formatName: 'jpeg',
       flipH: geometry.flipH,
       flipV: geometry.flipV,
       turns: geometry.rotation,
@@ -2416,6 +2418,17 @@ class AxEngine {
     paths: paths,
     moveFiles: moveFiles,
     importDuplicates: importDuplicates,
+  );
+
+  /// Memoized DenoiseTwin linear blend quantized per thousandths.
+  static Future<List<double>> rawDenoiseTwinBlend(
+    List<double> plain,
+    List<double> denoised,
+    double amount,
+  ) => rust_raw.rawDenoiseTwinBlend(
+    plain: plain,
+    denoised: denoised,
+    amount: amount,
   );
 
   static Future<void> ratePhoto(int id, int rating) =>

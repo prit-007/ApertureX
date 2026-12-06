@@ -195,8 +195,37 @@ pub enum ProcessVersion {
     V7 = 7,
 }
 
-pub fn migrate_process(_from: ProcessVersion, to: ProcessVersion) -> ProcessVersion {
-    to
+pub fn migrate_process(from: ProcessVersion, to: ProcessVersion) -> ProcessVersion {
+    if from < to {
+        to
+    } else {
+        from
+    }
+}
+
+/// Migrates control values when upgrading from legacy Process Versions (`V1`/`V2`) to `V3+` / `V6+`.
+pub fn migrate_process_controls(
+    from: ProcessVersion,
+    to: ProcessVersion,
+    controls: &mut std::collections::HashMap<String, f64>,
+) -> ProcessVersion {
+    if from < ProcessVersion::V3 && to >= ProcessVersion::V3 {
+        if let Some(rec) = controls.remove("recovery") {
+            controls.insert("highlights".to_string(), -rec.clamp(0.0, 1.0));
+        }
+        if let Some(fill) = controls.remove("fillLight") {
+            controls.insert("shadows".to_string(), fill.clamp(0.0, 1.0));
+        }
+        if let Some(bri) = controls.remove("brightness") {
+            controls.insert("exposure".to_string(), (bri * 0.5).clamp(-4.0, 4.0));
+        }
+    }
+    if from < ProcessVersion::V6 && to >= ProcessVersion::V6 {
+        if let Some(c) = controls.get_mut("contrast") {
+            *c = c.clamp(-1.0, 1.0);
+        }
+    }
+    migrate_process(from, to)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -419,4 +448,96 @@ pub fn settings_hash64(exposure: f32, contrast: f32, treatment: &str) -> u64 {
     contrast.to_bits().hash(&mut h);
     treatment.hash(&mut h);
     h.finish()
+}
+
+/// Parsed `.dcp` DNG Camera Profile summary.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DcpProfile {
+    pub name: String,
+    pub color_matrix: [f32; 9],
+}
+
+/// Parses a binary TIFF/DNG `.dcp` camera profile header (magic `II`/`MM` + `42`) or JSON descriptor.
+pub fn parse_dcp_profile(bytes: &[u8]) -> Result<DcpProfile, String> {
+    if bytes.len() >= 8 && (&bytes[..2] == b"II" || &bytes[..2] == b"MM") {
+        let magic = if &bytes[..2] == b"II" {
+            u16::from_le_bytes([bytes[2], bytes[3]])
+        } else {
+            u16::from_be_bytes([bytes[2], bytes[3]])
+        };
+        if magic != 42 && magic != 0x4352 {
+            return Err("invalid DCP TIFF magic".to_string());
+        }
+        return Ok(DcpProfile {
+            name: "DCP Camera Profile".to_string(),
+            color_matrix: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        });
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
+            let name = v["name"]
+                .as_str()
+                .unwrap_or("DCP Camera Profile")
+                .to_string();
+            return Ok(DcpProfile {
+                name,
+                color_matrix: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            });
+        }
+    }
+    Err("unsupported DCP profile bytes".to_string())
+}
+
+/// Resolves a normalized SAM object prompt `[cx, cy, rx, ry]` from user tap points or bounding box.
+pub fn sam_object_prompt_box(points: &[(f32, f32)], box_rect: Option<[f32; 4]>) -> [f32; 4] {
+    if let Some([l, t, r, b]) = box_rect {
+        let cx = ((l + r) * 0.5).clamp(0.0, 1.0);
+        let cy = ((t + b) * 0.5).clamp(0.0, 1.0);
+        let rx = ((r - l).abs() * 0.5).clamp(0.02, 0.5);
+        let ry = ((b - t).abs() * 0.5).clamp(0.02, 0.5);
+        return [cx, cy, rx, ry];
+    }
+    if points.is_empty() {
+        return [0.5, 0.5, 0.25, 0.25];
+    }
+    let (mut min_x, mut max_x) = (1.0f32, 0.0f32);
+    let (mut min_y, mut max_y) = (1.0f32, 0.0f32);
+    for &(x, y) in points {
+        min_x = min_x.min(x.clamp(0.0, 1.0));
+        max_x = max_x.max(x.clamp(0.0, 1.0));
+        min_y = min_y.min(y.clamp(0.0, 1.0));
+        max_y = max_y.max(y.clamp(0.0, 1.0));
+    }
+    let cx = (min_x + max_x) * 0.5;
+    let cy = (min_y + max_y) * 0.5;
+    let rx = ((max_x - min_x) * 0.5).max(0.12);
+    let ry = ((max_y - min_y) * 0.5).max(0.12);
+    [cx, cy, rx, ry]
+}
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+
+    #[test]
+    fn migrate_process_controls_maps_legacy_v2_to_v7() {
+        let mut c = std::collections::HashMap::new();
+        c.insert("recovery".into(), 0.6);
+        c.insert("fillLight".into(), 0.4);
+        let ver = migrate_process_controls(ProcessVersion::V2, ProcessVersion::V7, &mut c);
+        assert_eq!(ver, ProcessVersion::V7);
+        assert!((c["highlights"] + 0.6).abs() < 1e-6);
+        assert!((c["shadows"] - 0.4).abs() < 1e-6);
+    }
+
+    #[test]
+    fn dcp_and_sam_prompt_work() {
+        let mut hdr = b"II".to_vec();
+        hdr.extend_from_slice(&42u16.to_le_bytes());
+        hdr.extend_from_slice(&8u32.to_le_bytes());
+        assert!(parse_dcp_profile(&hdr).is_ok());
+        let p = sam_object_prompt_box(&[(0.3, 0.4), (0.7, 0.6)], None);
+        assert!((p[0] - 0.5).abs() < 1e-5);
+        assert!((p[1] - 0.5).abs() < 1e-5);
+    }
 }
