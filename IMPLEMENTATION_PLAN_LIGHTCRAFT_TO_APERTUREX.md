@@ -1472,4 +1472,804 @@ These can be added as follow-up phases after Phase 13 is complete.
 
 ---
 
+# Part II — ApertureX Elevation Plan (Phases 14–30)
+
+**Repo:** `/home/prit_vasani/projects/adobe` (ApertureX)
+**Reference:** `/tmp/opencode/lightcraft-android` (LightCraft — read-only inspiration, not a clone target)
+**Method:** identical to Part I — Test-Driven Development (Red → Green → Refactor). No implementation without a failing test first.
+**Why this part exists:** a gap audit against LightCraft found **36 gaps**; **34 are usable** (they elevate ApertureX without copying Lightroom/LightCraft), and **18 of them are wiring gaps** — the Rust engine already has the code and the app never calls it. Part I chased feature parity; Part II chases **fidelity, wiring, and engineering grade**.
+
+**Identity rule for Part II:** never clone a competitor's feature set. Take the *engineering idea* (a cache key, a parity invariant, a model manifest, an equivalence test) and build it in ApertureX's own architecture — the Rust engine owns the pixels, Dart owns the interaction, one recipe, one truth, one preview == export guarantee.
+
+### Gap ledger → phase map
+
+| Gap | Summary | Phase |
+|---|---|---|
+| A1 | Background export writes **unedited** source pixels for PNG/TIFF16/DNG/HEIC | 14 |
+| A2 | B&W treatment / HDR edit / red-eye never reach export pixels | 15 |
+| A3 | The export parity oracle omits stages the banded path applies | 15 |
+| A4 | DNG export feeds decoded RGBA into a RAW writer | 14 |
+| A5 | ExportOptions (resize/ppi/limit/metadata/watermark/destination) never enforced | 18 |
+| A6 | XMP/metadata dropped on export | 14, 18 |
+| B1 | `previewRenderWindow` / `quickView` / `prefetch` / `decodeJpegLevel` / joint NR unused | 17 |
+| B2 | Query APIs return constants and empties | 16 |
+| B3 | Mask-effect CRUD is Rust-only | 17 |
+| B4 | Before/After + copy/paste mutate the Rust map, not the recipe | 17 |
+| B5 | Point colour + camera calibration never reach Rust | 15, 17 |
+| B6 | Manual transform missing from `GeometrySpec.fromRecipe` | 17 |
+| B7 | treatment/HDR/process/XMP commands poke a map nobody renders from | 15, 17 |
+| B8 | `advanced.rs` / `export_options.rs` / `session.rs` have no `api/` mirror | 17 |
+| B9 | Rust library API unused; app keeps a parallel Dart catalogue | 16, 27 |
+| B10 | `develop.redeye.apply` is a no-op stub; no recipe field | 15 |
+| B11 | `autoBwMix` result discarded; recipe cannot store a B&W mix | 15 |
+| C1 | No promptable (click / text) segmentation | 20 |
+| C2 | No people workflow (cluster / name / people masks) | 21 |
+| C3 | No pluggable denoise model manager | 26 |
+| C4 | No persistent content-addressed preview cache | 19 |
+| C5 | RAW depth: highlight reconstruction, semantic mattes, gain tables | 22 |
+| C6 | No runtime lensfun database | 23 |
+| C7 | No reverse geocoding / GPX auto-tagging | 24 |
+| C8 | HDR merge without deghost / linear-DNG output | 25 |
+| C9 | Panorama without RANSAC / bundle adjustment / multi-band blend | 25 |
+| C10 | No contact sheet / print packages | 28 |
+| C11 | No slideshow / video export | 28 |
+| C12 | Catalogue without stacks, date runs, folders, labels | 27 |
+| C13 | No GPU↔CPU equivalence harness | 29 |
+| D1 | Docs claim completeness while gaps are open | 29 |
+| D2 | No automated preview↔export equivalence test | 29 |
+| D3 | `settings_hash64` never called → no cache invalidation | 19 |
+| D4 | Bridge surface split (crate-root modules vs `api/`) | 17, 29 |
+| D5 | Memory budget + decode pyramid unused | 17, 19 |
+| D6 | No CI gate on export-format validity | 14, 29 |
+
+**Order of execution:** Phase 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30.
+
+**Fidelity first:** Phases 14–19 are *fidelity and wiring* and must land before any new capability. A feature that never reaches the pixels is worse than no feature — it is a lie the user can see.
+
+---
+
+## Phase 14: Export Fidelity — Every Format Carries the Edit
+
+### Goal
+Make the export path honest. A PNG/TIFF16/HEIC/AVIF/PSD export must contain the **edited** image; a DNG export must be a **valid** DNG (original sensor data + the recipe as XMP); every export must carry metadata. Today the background worker hands the *unedited* decoded source to the encoders, so a user who grades a photo and exports PNG gets the original back — and a user who exports DNG gets a corrupt container built from RGBA bytes.
+
+### Gap IDs
+A1, A4, A6, D6.
+
+### Context files to read
+- `/home/prit_vasani/projects/adobe/app/lib/features/editor/background_export_worker.dart:578-720` — `_processTask`: decode → format switch → atomic write
+- `/home/prit_vasani/projects/adobe/app/lib/features/editor/editor_screen.dart:789-876` — the **correct** DNG path (original file bytes + `writeXmp(recipe)`)
+- `/home/prit_vasani/projects/adobe/app/lib/features/editor/editor_screen.dart:878-940` — the correct TIFF-16 graded path
+- `/home/prit_vasani/projects/adobe/app/lib/edit/xmp_writer.dart` — `writeXmp(recipe)`
+- `/home/prit_vasani/projects/adobe/app/lib/edit/xmp_sidecar.dart` — `emitXmpSidecar(sink, name, recipe)`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:357-408` — `export_encode_format` (the format-parameterised encoder that already exists)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:665-768` — `export_full_with_branding`, `export_full_from_handle`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:770-996` — `export_full_with_branding_inner` (pipeline → branding → encode → C2PA)
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_options.rs:11-90` — `ExportFormat` + `encode_rgba`
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_pipeline.rs:191-314` — `run_export_tiled` (the banded renderer)
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_pipeline.rs:316-339` — `finish_export_frame` (clone-on-demand sharpen/border)
+- `/home/prit_vasani/projects/adobe/app/rust/src/raw.rs:203-233` — `export_dng(raw_bytes, xmp)` (expects **sensor** data, not RGBA)
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/export.rs:1-120` — LightCraft's `export` command: one pipeline, one encoder switch, metadata always attached
+- `/tmp/opencode/lightcraft-android/crates/codecs/src/print.rs` — per-format metadata / ICC attachment
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/export/fidelity_test.rs` and wire it with `#[cfg(test)] #[path = "export/fidelity_test.rs"] mod fidelity_test;` in `app/rust/src/export.rs`, next to the existing `options_test` / `sharpen_test` modules (`app/rust/src/export.rs:50-57`).
+
+```rust
+// test: export_encoded_png_carries_the_grade
+// a +2 EV exposure must change the encoded PNG pixels, not just the container
+let src = solid_rgba(8, 8, 120, 90, 60);
+let bytes = crate::api::export::export_full_encoded(
+    src.clone(), 8, 8, spec_with_exposure(2.0), vec![], vec![],
+    color_params(), curve_params(), vec![], vec![], default_branding(),
+    default_c2pa(), "png".into(), 95,
+).expect("png export");
+let decoded = decode_png(&bytes).expect("valid png");
+assert_ne!(decoded, src, "PNG export must contain the graded pixels");
+```
+
+```rust
+// test: export_encoded_dng_is_rejected_with_a_clear_error
+// 'dng' must not silently encode RGBA as a DNG
+let err = crate::api::export::export_full_encoded(
+    solid_rgba(4, 4, 10, 20, 30), 4, 4, default_spec(), vec![], vec![],
+    color_params(), curve_params(), vec![], vec![], default_branding(),
+    default_c2pa(), "dng".into(), 95,
+).unwrap_err();
+assert!(err.contains("dng"), "error must name the format: {err}");
+```
+
+```rust
+// test: export_encoded_unknown_format_errors
+let err = crate::api::export::export_full_encoded(
+    solid_rgba(4, 4, 10, 20, 30), 4, 4, default_spec(), vec![], vec![],
+    color_params(), curve_params(), vec![], vec![], default_branding(),
+    default_c2pa(), "bmp".into(), 95,
+).unwrap_err();
+assert!(err.contains("unknown export format"), "{err}");
+```
+
+**Dart test:** create `app/test/export/export_fidelity_test.dart`
+
+```dart
+test('background export writes graded pixels for PNG, not the raw source', () async {
+  // Given: a queued PNG export whose source decodes to a red frame
+  // When: the worker drains the queue
+  // Then: the written file decodes to pixels that differ from the raw source
+});
+```
+
+### Green — Implement
+1. **Rust — one renderer, many encoders.** In `app/rust/src/api/export.rs`:
+   - `pub struct ExportBytes { pub cancelled: bool, pub bytes: Vec<u8>, pub mime: String }`
+   - `pub fn export_full_encoded(rgba, width, height, spec, layers, retouch_patches, params, curves, hsl, exif, branding, c2pa, format: String, quality: u8) -> Result<ExportBytes, String>`
+   - Split `export_full_with_branding_inner` into `render_export_frame(...) -> Result<Option<RenderedExport>, String>` (pipeline + branding + colour space) so the JPEG path and the encoded path share **one** renderer. Never re-implement the grade per format.
+   - Encode through `crate::export_options::ExportFormat::parse(&format)` + `encode_rgba`; refuse `original` and `dng` with an explicit message (they need the original file, not pixels).
+   - Keep the JPEG-only extras (ultra-HDR gain map, P3 APP2 segment, C2PA APP11 injection) on the JPEG path.
+2. **Rust — DNG stays a RAW path.** `export_raw_dng` keeps taking sensor bytes; validate the input and fail loudly instead of writing a corrupt DNG. Phase 14 step 3 supplies the original bytes.
+3. **Dart — worker routes every format through the graded frame** (`background_export_worker.dart:641-691`):
+   - `jpeg` → existing `AxEngine.exportJpegFull` (unchanged behaviour).
+   - `png` / `tiff16` / `heic` / `avif` / `psd` → new `AxEngine.exportEncoded(format: …)`.
+   - `dng` → original file bytes + `writeXmp(task.recipe)` through `AxEngine.exportDng` (the `editor_screen.dart:808-815` pattern), then `emitXmpSidecar` when the sidecar sink is enabled.
+   - Attach `writeXmp(task.recipe)` as metadata for every format whose encoder supports it (PNG `tEXt`/iTXt, TIFF `XMP` tag, HEIC/AVIF item, JPEG APP1).
+4. **Dart — facade.** In `app/lib/engine/engine.dart` add `exportEncoded({...})` next to `exportJpegFull` (`engine.dart:1616-1771`), reusing the same `ExportSpec` construction so the two paths cannot drift.
+5. **Dart — metadata.** `writeXmp` output must reach the encoders; the metadata *policy* (strip camera / copyright / location) is Phase 18.
+
+### Refactor
+- One renderer, many encoders — a format is a container choice, never a second pipeline.
+- `ExportBytes.mime` must match the encoder (`image/png`, `image/tiff`, `image/heic`, `image/avif`, `image/vnd.adobe.photoshop`, `image/jpeg`).
+- Keep the worker's "no decoded frame in the queue" invariant: the persisted manifest carries a path, never pixels.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test export_encoded
+cargo test export_fidelity
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/export/export_fidelity_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- PNG/TIFF16/HEIC/AVIF/PSD exports contain the graded pixels (Rust test proves PNG).
+- `dng` and `original` fail loudly in the pixel path and succeed through the original-file path.
+- DNG export carries the recipe as XMP; the Dart test proves the written file differs from the raw source.
+- `flutter analyze` clean; `cargo clippy --all-targets -- -D warnings` clean.
+
+## Phase 15: Advanced Grade in the Canonical Pipeline — B&W, HDR, Red Eye
+
+### Goal
+Put the **advanced grade** into one canonical, point-wise pipeline so the editor, the GPU LUT preview and the export agree: black & white treatment (with its 8-band mix), the HDR → SDR tone mapping, and red-eye correction. Today `api/export.rs:857-860` hardcodes `Treatment::Color`, `HdrEdit::default()` and an empty red-eye list, so those controls are decorative; and `run_export_single` (the parity oracle) omits stages that `run_export_tiled` applies, which makes the "byte-for-byte identical" guarantee false.
+
+### Gap IDs
+A2, A3, B5 (point colour rides the same stage), B7, B10, B11.
+
+### Context files to read
+- `/home/prit_vasani/projects/adobe/app/rust/src/color.rs:20-59` — `GradeParams` (the core tone/colour struct)
+- `/home/prit_vasani/projects/adobe/app/rust/src/color.rs:969-1010` — `grade_pixel_u8` (the per-pixel colour stage)
+- `/home/prit_vasani/projects/adobe/app/rust/src/color.rs:1047-1120` — `bake_lut3d_curves` (the LUT baker = the preview path)
+- `/home/prit_vasani/projects/adobe/app/rust/src/advanced.rs:106-132` — `Treatment` + `apply_treatment`
+- `/home/prit_vasani/projects/adobe/app/rust/src/advanced.rs:134-159` — `HdrEdit` + `apply_hdr_edit` (4 of its 7 fields are currently ignored)
+- `/home/prit_vasani/projects/adobe/app/rust/src/advanced.rs:218-260` — `RedEyeSpot` + `apply_redeye`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/color.rs:14-69` — `ColorParams` (bridge struct) + `to_core`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/color.rs:148-181` — `bake_lut3d`, `grade_rgba`
+- `/home/prit_vasani/projects/adobe/app/rust/src/preview.rs:872-957` — `render` (the CPU/texture preview grade)
+- `/home/prit_vasani/projects/adobe/app/rust/src/preview.rs:978-1057` — `run_base` (the base bake the shader grades)
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_pipeline.rs:255-272` — fast path grade
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_pipeline.rs:283-300` — banded path grade
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_pipeline.rs:343-397` — `grade_in_place` + `apply_advanced_grade_in_place`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:789-861` — `ExportRecipe` construction (where treatment/HDR/red-eye are pinned to defaults)
+- `/home/prit_vasani/projects/adobe/app/lib/color/grade_spec.dart` — `GradeSpec` (Dart mirror of `ColorParams`)
+- `/home/prit_vasani/projects/adobe/app/lib/engine/engine.dart:509-583` — `_colorParams`, `bakeLut3d`, `gradeRgba`
+- `/home/prit_vasani/projects/adobe/app/lib/edit/recipe.dart:264-267,505-513` — `treatment`, `hdr*` fields and their JSON persistence
+- `/home/prit_vasani/projects/adobe/app/lib/ui/common/hsl_mixer.dart:195-210` — the auto B&W mix whose result is discarded
+- `/tmp/opencode/lightcraft-android/crates/develop/src/settings.rs` — `Treatment`, `HDR` structs
+- `/tmp/opencode/lightcraft-android/crates/pipeline/src/finish.rs` — gamut mapping / B&W conversion in the finish stage
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/develop.rs` — `develop.treatment`, `develop.hdr` commands
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/color/advanced_grade_test.rs` (wire with `#[cfg(test)] #[path = "color/advanced_grade_test.rs"] mod advanced_grade_test;` in `app/rust/src/color.rs`).
+
+```rust
+// test: bw_treatment_produces_neutral_pixels
+let adv = AdvancedGrade { treatment: Treatment::Bw, bw_mix: [0.0; 8], ..Default::default() };
+let out = apply_advanced([0.8, 0.3, 0.1], &adv);
+assert!((out[0] - out[1]).abs() <= 0.002 && (out[1] - out[2]).abs() <= 0.002, "{out:?}");
+```
+
+```rust
+// test: bw_mix_shifts_band_luminance
+// an orange pixel must land differently under a red-leaning mix than a flat mix
+let flat = apply_advanced([0.9, 0.5, 0.1], &bw_mix([0.0; 8]));
+let red = apply_advanced([0.9, 0.5, 0.1], &bw_mix([0.8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
+assert!((red[0] - flat[0]).abs() > 0.01, "mix must change the tone: {red:?} vs {flat:?}");
+```
+
+```rust
+// test: hdr_edit_tone_maps_above_one
+let hdr = HdrEdit { max_ev: 1.0, ..Default::default() };
+let out = apply_hdr_edit([2.0, 2.0, 2.0], &hdr);
+assert!(out[0] <= 1.0 && out[0] < 2.0, "{out:?}");
+```
+
+**Rust test:** extend `app/rust/src/export/fidelity_test.rs` (Phase 14 file)
+
+```rust
+// test: export_single_matches_tiled_with_advanced_grade
+// the parity oracle must apply the same stages as the banded path
+let recipe = recipe_with(treatment_bw(), hdr_edit(), vec![redeye_spot()]);
+let single = run_export_single(&recipe, &src, w, h);
+let tiled = run_export_tiled(&recipe, &src, w, h, 16, None, None).unwrap().into_frame().unwrap();
+assert_eq!(single.rgba, tiled.rgba, "single and tiled exports must agree");
+```
+
+```rust
+// test: export_bw_treatment_reaches_pixels
+let frame = export_frame_with(recipe_with(treatment_bw()));
+assert!(frame.rgba.chunks_exact(4).all(|px| px[0] == px[1] && px[1] == px[2]));
+```
+
+**Rust test:** in `app/rust/src/api/color.rs` test module
+
+```rust
+// test: lut_bake_includes_bw_treatment
+let lut = bake_lut3d(65, color_params_with(treatment_bw()), curve_params(), vec![0.0; 24]);
+// every sampled LUT entry must be neutral
+```
+
+**Dart test:** create `app/test/color/advanced_grade_spec_test.dart`
+
+```dart
+test('gradeSpecFromRecipe carries the B&W treatment', () {
+  final recipe = EditRecipe.neutral.copyWith(treatment: 'bw');
+  expect(GradeSpec.fromRecipe(recipe).treatment, 1);
+});
+
+test('recipe round-trips the 8-band B&W mix through JSON', () {
+  final recipe = EditRecipe.neutral.copyWith(bwMix: List<double>.filled(8, 0.25));
+  expect(EditRecipe.fromJson(recipe.toJson()).bwMix, recipe.bwMix);
+});
+```
+
+### Green — Implement
+1. **Rust — one advanced stage.** In `app/rust/src/color.rs`:
+   - `pub struct AdvancedGrade { pub treatment: crate::advanced::Treatment, pub bw_mix: [f32; 8], pub hdr: crate::advanced::HdrEdit }` with `Default`.
+   - `pub fn apply_advanced(rgb: [f32; 3], adv: &AdvancedGrade) -> [f32; 3]` — HDR mapping, then B&W treatment (the mix needs the **graded** chroma, so the canonical order is *grade → advanced*).
+2. **Rust — bridge the advanced stage.** In `app/rust/src/api/color.rs` add `pub struct AdvancedGradeSpec { treatment: u8, bw_mix: Vec<f32>, hdr_max_ev: f32, hdr_sdr_brightness: f32, hdr_sdr_contrast: f32, hdr_sdr_highlights: f32, hdr_sdr_shadows: f32, hdr_sdr_whites: f32, hdr_sdr_clarity: f32 }` and a `ColorParams.advanced: AdvancedGradeSpec` field (or a sibling argument — pick one and keep it flat for the bridge).
+3. **Rust — the three consumers share it:**
+   - `bake_lut3d_curves` → LUT = grade → advanced (preview, GPU path).
+   - `preview.rs::render` → grade → advanced (preview, CPU/texture path).
+   - `export_pipeline::grade_in_place` → grade → advanced, replacing `apply_advanced_grade_in_place` with the shared helper (export path).
+4. **Rust — honest parity oracle.** `run_export_single` must apply red-eye, treatment and HDR exactly like `run_export_tiled`; extract the shared tail into one function so the two paths cannot drift again. Update the module doc comment (`export_pipeline.rs:11-16`) to state the invariant that is now actually tested.
+5. **Rust — export carries the advanced grade.** `api/export.rs:789-861` must take treatment / B&W mix / HDR / red-eye from the request instead of hardcoding them.
+6. **Rust — implement the ignored HDR fields.** `apply_hdr_edit` must honour `sdr_highlights`, `sdr_shadows`, `sdr_whites` and `sdr_clarity` as **point-wise** tone shaping (the preview LUT is point-wise; a neighbourhood op would break preview == export).
+7. **Rust — red-eye becomes real.** `develop.redeye.apply` (`api/engine.rs:430-439`) applies `advanced::apply_redeye` to the resident frame instead of echoing a count.
+8. **Dart — carry the values.** `GradeSpec` gains `treatment` (int), `bwMix` (8 doubles) and the HDR scalars; `GradeSpec.fromRecipe` maps them; `engine.dart:_colorParams` builds the advanced spec. `EditRecipe` gains `bwMix` + `redeyeSpots` with JSON persistence, `copyWith`, equality and hash.
+9. **Dart — stop discarding the auto mix.** `hsl_mixer.dart:195-210` writes the 8 values returned by `autoBwMix` into `recipe.bwMix` instead of dropping them.
+
+### Refactor
+- The advanced stage stays **point-wise** so it can live inside a 3D LUT — that is what keeps preview == export at 120 fps.
+- One `apply_advanced` helper; no second implementation of treatment or HDR anywhere.
+- Red-eye spots use the same normalised post-geometry coordinate convention as masks and retouch patches.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test advanced_grade
+cargo test bw_treatment
+cargo test export_single_matches_tiled
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/color/advanced_grade_spec_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- B&W treatment renders in the preview (LUT + texture path) **and** in the export, and the three agree.
+- The auto B&W mix survives a recipe round-trip and changes the rendered tone.
+- All seven HDR controls change the output; the four previously ignored ones are implemented.
+- `run_export_single` and `run_export_tiled` produce identical bytes for a recipe with treatment + HDR + red-eye.
+- `develop.redeye.apply` changes pixels.
+- `flutter analyze` clean.
+
+## Phase 16: Query API Completion — Real Answers, Not Constants
+
+### Goal
+Turn the read-side of the engine into a real API. Today `api/query.rs` answers with constants and empties: `crop_frame` returns a fixed frame, `view_geometry` returns zeros, `upright_guides`/`spots`/`masks` return empty lists, `library_overview` reports empty facets, `presets` returns four hardcoded entries and `apply_preset` echoes JSON without applying anything. Every panel that wants engine truth (crop tool, masking, retouch, library facets, preset browser) is therefore either guessing or blocked.
+
+### Gap IDs
+B2, B9 (first half: the catalogue's single owner).
+
+### Context files to read
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/query.rs:55-100` — `tone_curve`, `point_curve`, `white_balance_modes`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/query.rs:161-231` — `presets`, `apply_preset`, `profiles`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/query.rs:232-289` — `crop_frame`, `view_geometry`, `upright_guides`, `guide_point`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/query.rs:291-362` — `spots`, `selected_spot`, `masks`, `selected_mask`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/query.rs:363-430` — `photos`, `photo`, `library_overview`, `open_photo`, `active_photo`
+- `/home/prit_vasani/projects/adobe/app/rust/src/session.rs:7-95` — `EngineSession`, `CatalogPhoto`, `CatalogAlbum`, `LibraryCatalog`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/import.rs:20-243` — the Rust catalogue mutations (import, rate, flag, meta, albums, keywords)
+- `/home/prit_vasani/projects/adobe/app/rust/src/geometry.rs:229-320` — `GeometrySpec`, `GuidedTransformResult`
+- `/home/prit_vasani/projects/adobe/app/rust/src/upright.rs` — the upright solver and guide lines
+- `/home/prit_vasani/projects/adobe/app/lib/edit/library_catalog.dart` — the parallel Dart-only catalogue
+- `/home/prit_vasani/projects/adobe/app/lib/features/presets/preset_catalog.dart` — the real preset catalogue (55+ entries)
+- `/tmp/opencode/lightcraft-android/apps/lightcraft-android/src/lib.rs:549-577` — `photos()`, `photo()`, `active_photo()`
+- `/tmp/opencode/lightcraft-android/apps/lightcraft-android/src/lib.rs:634-687` — `library_overview()` with album/camera/keyword/people/place facets
+- `/tmp/opencode/lightcraft-android/apps/lightcraft-android/src/lib.rs:689-738` — `presets()`, `apply_preset()`, `profiles()`
+- `/tmp/opencode/lightcraft-android/apps/lightcraft-android/src/lib.rs:1106-1164` — `upright_guides()`, `guide_point()`, `crop_frame()`, `view_geometry()`
+- `/tmp/opencode/lightcraft-android/apps/lightcraft-android/src/lib.rs:1167-1225` — `spots()`, `masks()`, `selected_mask()`, `tone_curve()`, `selected_spot()`
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/curves.rs` — `all_presets()`, `matching_preset()`, `ParametricCurve`
+- `/tmp/opencode/lightcraft-android/crates/develop/src/controls.rs` — `CONTROLS`, `ControlSpec`, `Section`, `Track`
+
+### Red — Write failing tests first
+
+**Rust test:** extend `app/rust/src/api/query_test.rs` (the file already exists)
+
+```rust
+// test: crop_frame_reflects_the_session_geometry
+let session = session_with_crop(0.1, 0.2, 0.8, 0.9);
+let frame = crop_frame(session.active_photo.unwrap());
+assert!((frame.width_norm - 0.7).abs() < 1e-3, "{frame:?}");
+```
+
+```rust
+// test: view_geometry_reports_the_applied_transform
+// a 90° rotation must swap the reported aspect
+let session = session_with_geometry(GeometrySpec { turns: 1, ..Default::default() });
+let geo = view_geometry(session.active_photo.unwrap());
+assert!(geo.width < geo.height, "{geo:?}");
+```
+
+```rust
+// test: masks_and_spots_return_the_session_state
+let session = session_with_mask_and_spot();
+assert_eq!(masks(session.active_photo.unwrap()).len(), 1);
+assert_eq!(spots(session.active_photo.unwrap()).len(), 1);
+assert!(selected_mask().is_some());
+```
+
+```rust
+// test: library_overview_reports_facets
+let session = session_with_catalogue();
+let overview = library_overview();
+assert!(overview.total > 0);
+assert!(!overview.albums.is_empty(), "album facet must not be empty");
+```
+
+```rust
+// test: apply_preset_applies_resolved_parameters
+let before = session.controls.get("light.exposure").copied();
+apply_preset(r#"{"light.exposure":1.0}"#.into(), 0.5).expect("preset applies");
+let after = session.controls.get("light.exposure").copied().unwrap_or(0.0);
+assert!((after - 0.5).abs() < 1e-3, "preset must blend at the requested amount: {after}");
+```
+
+**Dart test:** create `app/test/query/query_api_test.dart`
+
+```dart
+test('cropFrame mirrors the active photo crop', () async {
+  // Given: a session with a known crop
+  // When: cropFrame is queried
+  // Then: the normalised frame matches the crop
+});
+
+test('preset browser reads the real catalogue', () async {
+  expect(PresetCatalog.all, isNotEmpty);
+});
+```
+
+### Green — Implement
+1. **Rust — the session is the source of truth.** Extend `EngineSession` (`session.rs:7-20`) with the per-photo state the queries need: `photos: Vec<CatalogPhoto>`, `active_photo`, `crop`, `geometry`, `masks`, `spots`, `selected_mask`, `selected_spot`, `controls`. Every mutating command updates it (the command registry in `api/engine.rs` already funnels edits through `engine_execute`).
+2. **Rust — implement the geometry queries.** `crop_frame` and `view_geometry` read the session's crop + `GeometrySpec` and report the post-transform frame; `upright_guides` / `guide_point` read the upright solver state (`upright.rs`, `geometry.rs:287-320`).
+3. **Rust — implement the mask/retouch queries.** `masks`, `spots`, `selected_mask`, `selected_spot` project the session state into `MaskInfo` / `SpotInfo` (same shape the Dart panels already consume).
+4. **Rust — implement the library queries.** `library_overview` reports counts (all / edited / unedited / recently added / deleted) and the album, camera and keyword facets from the Rust catalogue that `api/import.rs` already mutates.
+5. **Rust — make `apply_preset` real.** Change the contract to `apply_preset(params_json: String, amount: f32)`: the engine blends a **resolved** parameter set into the current controls at `amount`. Dart resolves `preset id → parameters` from `preset_catalog.dart` and calls the engine. The Rust `presets()` list is deprecated in favour of the Dart catalogue (the catalogue is UI data; the engine is the applier).
+6. **Rust — real `profiles()`** reports the camera/ICC profiles the engine actually knows (including imported `.cube` LUTs).
+7. **Dart — panels read the engine.** The crop tool reads `cropFrame` / `viewGeometry`; the masking panel reads `masks()`; the retouch panel reads `spots()`; the library reads `libraryOverview()`; the preset browser uses `preset_catalog.dart` and applies through `applyPreset`.
+8. **Dart — one catalogue owner.** `library_catalog.dart` becomes a read-through cache over the Rust catalogue (or is deleted); ratings, flags, albums and keywords stop being stored twice.
+
+### Refactor
+- Queries are **read-only projections** of the session; a query never mutates state and never reaches the filesystem.
+- The preset catalogue lives in Dart (it is UI data with copy/paste semantics); the engine applies values. One direction of flow only.
+- The catalogue has exactly one owner (Rust) — the Dart copy is a cache with an invalidation signal.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test crop_frame
+cargo test view_geometry
+cargo test library_overview
+cargo test apply_preset
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/query/
+flutter analyze
+```
+
+### Definition of Done
+- `crop_frame`, `view_geometry`, `upright_guides`, `guide_point` return the session's real geometry.
+- `masks`, `spots`, `selected_mask`, `selected_spot` return the session's real state.
+- `library_overview` reports counts and non-empty facets.
+- `apply_preset` changes the session controls at the requested amount.
+- The crop, masking, retouch, library and preset panels consume these APIs (no panel-local guesses).
+- `flutter analyze` clean.
+
+## Phase 17: Wire the Built Engine — Dead Capability → Live Feature
+
+### Goal
+Eighteen capabilities already exist in the Rust engine and are never called. This phase converts them into features: region/quick/prefetch preview, the decode pyramid, joint colour NR, mask-effect presets, before/after and copy/paste, point colour, camera calibration, manual transform, red-eye, the bridge surface for `advanced.rs` / `export_options.rs` / `session.rs`, and memory-budget enforcement. Nothing here is new engine work — it is wiring, contracts and ownership.
+
+### Gap IDs
+B1, B3, B4, B6, B7, B8, B10, B11, D4, D5.
+
+### Context files to read
+- `/home/prit_vasani/projects/adobe/app/lib/engine/engine.dart:1419-1456` — `previewRenderWindow`, `previewQuickView`, `previewPrefetch` (facade only, no callers)
+- `/home/prit_vasani/projects/adobe/app/lib/engine/engine.dart:2257-2260` — `decodeJpegLevel` (facade only)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/preview.rs:262-298` — `preview_render_window`, `preview_quick_view`, `preview_prefetch`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/decode.rs:59-77` — `decode_jpeg_level`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/spatial.rs:146-170` — `spatial_apply_joint_nr`
+- `/home/prit_vasani/projects/adobe/app/lib/viewport/image_canvas.dart:1334-1367` — `_scheduleBake` (base vs grade split, 16 ms base throttle)
+- `/home/prit_vasani/projects/adobe/app/lib/viewport/image_canvas.dart:1505-1544` — `_rebuildBase`
+- `/home/prit_vasani/projects/adobe/app/lib/viewport/image_canvas.dart:1635-1682` — `_rebuildTexture` (the zero-copy path)
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/engine.rs:259-299` — `develop.before.*`, `develop.copySettings`, `develop.pasteSettings`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/engine.rs:311-429` — the ten `mask.*Effect*` commands
+- `/home/prit_vasani/projects/adobe/app/rust/src/mask_effects.rs:85-198` — `MaskEffect`, `BrushSettings`, per-tool effect slotting
+- `/home/prit_vasani/projects/adobe/app/lib/edit/mask_effect.dart:39` — the Dart-local preset list that shadows the engine
+- `/home/prit_vasani/projects/adobe/app/rust/src/color.rs:508-560` — `PointColor`, `apply_point_color`
+- `/home/prit_vasani/projects/adobe/app/rust/src/color.rs:673-712` — `apply_point_colors`, `apply_camera_calibration`
+- `/home/prit_vasani/projects/adobe/app/lib/ui/snapseed/snapseed_tools_sheet.dart:285-330` — the point-colour and calibration controls that never call the engine
+- `/home/prit_vasani/projects/adobe/app/rust/src/geometry.rs:229-245` — `GeometrySpec` (manual transform fields)
+- `/home/prit_vasani/projects/adobe/app/rust/src/transform.rs` — `manual(...)` homography
+- `/home/prit_vasani/projects/adobe/app/lib/edit/geometry_spec.dart:21-31` — `GeometrySpec.fromRecipe` (the mapping that drops the fields)
+- `/home/prit_vasani/projects/adobe/app/rust/src/advanced.rs:178-216` — `SettingsGroup` (the 15 copy/paste groups)
+- `/home/prit_vasani/projects/adobe/app/rust/src/advanced.rs:391` — `settings_hash64` (never called)
+- `/home/prit_vasani/projects/adobe/app/rust/src/preview.rs:314-348` — `lock_store` + `enforce_memory_budget`
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/previews.rs:484-996` — `library.buildPreviews`, `library.smartPreviews`, `photo.smartPreview`, progress + cancel
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/mask_effects.rs` — the effect CRUD command set and `FIELDS` filtering
+
+### Red — Write failing tests first
+
+**Rust test:** in `app/rust/src/api/engine.rs` test module
+
+```rust
+// test: engine_execute_mask_effects_round_trip
+engine_execute("mask.saveEffect".into(), r#"{"name":"Warm","adjust":{}}"#.into()).expect("save");
+let list = engine_execute("mask.effects".into(), "{}".into()).expect("list");
+assert!(list.contains("Warm"));
+engine_execute("mask.deleteEffect".into(), r#"{"name":"Warm"}"#.into()).expect("delete");
+```
+
+```rust
+// test: engine_execute_paste_settings_applies_requested_groups_only
+engine_execute("develop.copySettings".into(), "{}".into()).expect("copy");
+engine_execute("develop.pasteSettings".into(), r#"{"groups":["light"]}"#.into()).expect("paste");
+```
+
+**Rust test:** in `app/rust/src/api/color.rs` test module
+
+```rust
+// test: apply_point_colors_moves_only_the_sampled_range
+// a saturated orange pixel inside the sample range shifts; a blue pixel does not
+```
+
+```rust
+// test: apply_camera_calibration_shifts_the_shadows
+```
+
+**Dart test:** extend `app/test/edit/command_registry_test.dart`
+
+```dart
+test('mask effect CRUD round-trips through the engine', () async {
+  // save → list → apply → delete, all through engineExecute
+});
+
+test('paste settings mutates the Dart recipe, not only the engine map', () async {
+  // Given: a recipe with exposure 0 and a copied source recipe
+  // When: pasteSettings(groups: ['light']) runs
+  // Then: the visible recipe's exposure changed
+});
+```
+
+**Dart test:** create `app/test/geometry/manual_transform_test.dart`
+
+```dart
+test('geometrySpecFromRecipe carries the manual transform fields', () {
+  final recipe = EditRecipe.neutral.copyWith(vertical: 0.2, scale: 1.1);
+  final spec = GeometrySpec.fromRecipe(recipe);
+  expect(spec.vertical, 0.2);
+  expect(spec.scale, 1.1);
+});
+```
+
+**Dart test:** create `app/test/color/point_color_test.dart`
+
+```dart
+test('point colour controls reach the engine', () async {
+  // Given: a recipe with a point-colour sample
+  // When: the sample is changed
+  // Then: the engine received applyPointColors
+});
+```
+
+### Green — Implement
+1. **Viewport — use the preview capabilities that exist.**
+   - During an active scrub, show `previewQuickView` (cheap placeholder) instead of re-baking the full proxy (`image_canvas.dart:1334-1367`).
+   - After the settle window, run the full bake; call `previewPrefetch` for the next gallery item so the next open is instant.
+   - Use `previewRenderWindow` to render only the visible crop region when the viewport is zoomed in (region render, same idea as LightCraft's `render_view_window`).
+2. **Gallery — use the decode pyramid.** Thumbnails and grid cells call `decodeJpegLevel` with the target long edge instead of decoding full frames; the resident store keeps one level per photo (bounded by the memory budget).
+3. **Dart — joint colour NR.** When the process version is V6+ and chroma NR is engaged, call `spatialApplyJointNr` instead of the classical chroma blur; the preview and the export must use the same switch.
+4. **Dart — mask effects.** The masking panel calls `mask.effects` / `mask.saveEffect` / `mask.applyEffect` / `mask.deleteEffect` / `mask.favoriteEffect` / `mask.setEffectGroup` / `mask.toolEffect`; `edit/mask_effect.dart:39` becomes a cache seeded by the engine list, not a parallel source.
+5. **Dart — before/after and copy/paste mutate the recipe.** `RecipeController` owns the visible state: `develop.before.capture` snapshots the **Dart** recipe, `develop.copySettings` copies it, `develop.pasteSettings` blends the requested `SettingsGroup`s into the current recipe and then notifies the engine. The engine's `controls` map becomes a mirror for cross-call state only.
+6. **Dart — point colour and calibration.** Wire `applyPointColors` / `applyCameraCalibration` into the preview bake and the export path (Phase 15 folds them into the canonical grade so preview == export).
+7. **Dart — manual transform.** `GeometrySpec.fromRecipe` maps `vertical`, `horizontal`, `aspect`, `scale`, `offsetX`, `offsetY`; the geometry panel's sliders then change the rendered frame.
+8. **Rust — bridge the internal modules.** Add `api/advanced.rs`, `api/export_options.rs`, `api/session.rs` that re-export the bridge-facing types (`AdvancedGradeSpec`, `ExportOptions`, `SettingsGroup`, `settings_hash64`, session queries) so Dart can reach them without string commands (gap D4).
+9. **Rust — memory budget.** `enforce_memory_budget` (`preview.rs:319-348`) evicts the oldest resident handle over budget and **never** the active photo; expose the current usage and budget through the session query so the settings screen can show it (gap D5).
+10. **Rust — red-eye.** `develop.redeye.apply` applies the real correction (Phase 15), and the recipe stores the spots.
+
+### Refactor
+- **Ownership rule:** Dart owns the recipe (what the user sees); Rust owns the pixels. The engine's control map is a mirror, never the owner of visible state.
+- Every wired capability must be reachable from a UI action — a bridge function with no caller is a gap, not a feature.
+- Preview and export must call the *same* Rust entry point for each stage (joint NR, point colour, calibration, treatment) so the two paths cannot diverge.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test mask_effects
+cargo test apply_point_colors
+cargo test apply_camera_calibration
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/edit/command_registry_test.dart
+flutter test test/geometry/manual_transform_test.dart
+flutter test test/color/point_color_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Quick view, prefetch, region render and the decode pyramid have live call sites in the viewport/gallery.
+- Joint NR is reachable and matches the export path.
+- Mask-effect CRUD, before/after and copy/paste run through the engine **and** update the visible recipe.
+- Point colour, calibration and manual transform change rendered pixels.
+- `advanced.rs` / `export_options.rs` / `session.rs` are reachable from Dart.
+- The memory budget is enforced and never evicts the active photo.
+- `flutter analyze` clean.
+
+## Phase 18: Export Options Enforcement — Make the Sheet's Choices Real
+
+### Goal
+The `ExportOptions` model already describes format, quality, resize modes, ppi, size cap, output sharpening, naming, destination mode, conflict policy, metadata policy, bit depth, HDR transfer, watermark and border — but the export path honours only `quality`, `maxDim` and output sharpening. Every other control in the export sheet is decorative. This phase makes the model the single contract between the sheet and the engine.
+
+### Gap IDs
+A5, A6 (policy half).
+
+### Context files to read
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_options.rs:11-90` — `ExportFormat` + `encode_rgba`
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_options.rs:293-420` — `ResizeMode`, `Resize`, `MetadataPolicy`, `SharpenFor`, `SharpenAmount`, `HdrCurve`, `DestinationMode`, `ConflictPolicy`
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_options.rs:422-669` — `ExportOptions`, `from_params`, `known_keys_only`, `builtin_presets`
+- `/home/prit_vasani/projects/adobe/app/rust/src/export_options.rs:669-780` — `ExportPreset`, `output_sharpen`, `add_border`, `finish_8bit`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:317-355` — `export_options_validate`, `export_size`, `export_builtin_presets`
+- `/home/prit_vasani/projects/adobe/app/rust/src/api/export.rs:203-307` — `ExportSpec` (the bridge struct the options must map onto)
+- `/home/prit_vasani/projects/adobe/app/lib/features/editor/export_screen.dart:470-510` — the sheet's only engine interaction today (validates a *default* options object)
+- `/home/prit_vasani/projects/adobe/app/lib/edit/export_preset.dart:60-120` — the Dart `ExportOptionsModel`
+- `/home/prit_vasani/projects/adobe/app/lib/edit/xmp_writer.dart` — `writeXmp(recipe)`
+- `/home/prit_vasani/projects/adobe/app/lib/gallery/gallery_export.dart:220-340` — the sidecar sink and the gallery export flow
+- `/tmp/opencode/lightcraft-android/crates/engine/src/export.rs:57-178` — the reference `ExportOptions` field set
+- `/tmp/opencode/lightcraft-android/crates/engine/src/export/options.rs:213-243` — `from_params` strict validation, `known_keys_only`, `drop_unfit_depth`
+- `/tmp/opencode/lightcraft-android/crates/engine/src/export/options.rs` `builtin_presets()` — JPEG Small/Large, Original+Settings, DNG, Instagram Feed/Story, Web/Portfolio, Full Resolution Master
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/export.rs:1-120` — preset shadowing/rename (`<name> (mine)`), preset + caller override merge
+- `/tmp/opencode/lightcraft-android/crates/codecs/src/encoding.rs` — `encode_jpeg_with_limit` (binary-searched quality for a size cap)
+
+### Red — Write failing tests first
+
+**Rust test:** extend `app/rust/src/export/options_test.rs`
+
+```rust
+// test: export_options_resize_percent_applies
+let opts = ExportOptions::from_params(&json!({"format":"jpeg","resize":{"mode":"percent","value":50}})).unwrap();
+let (w, h) = opts.resize.apply(4000.0, 3000.0);
+assert_eq!((w, h), (2000, 1500));
+```
+
+```rust
+// test: export_options_limit_kb_binary_searches_quality
+// a JPEG exported with limit_kb=200 must stay under 200 KB and be the largest such image
+let bytes = export_jpeg_with_limit(&src, 4000, 3000, 200 * 1024, 95);
+assert!(bytes.len() <= 200 * 1024);
+```
+
+```rust
+// test: export_options_metadata_policy_none_strips_exif
+let opts = ExportOptions::from_params(&json!({"format":"jpeg","metadata":"none"})).unwrap();
+assert!(opts.metadata == MetadataPolicy::None);
+```
+
+```rust
+// test: export_options_builtin_presets_are_valid
+for preset in ExportOptions::builtin_presets() {
+    assert!(ExportOptions::from_params(&preset.options).is_ok(), "invalid built-in preset: {}", preset.name);
+}
+```
+
+**Dart test:** extend `app/test/export/export_options_test.dart`
+
+```dart
+test('export preset JSON round-trips through the engine validator', () async {
+  final preset = ExportPreset.builtIns.first;
+  await AxEngine.exportOptionsValidate(preset.optionsJson);
+});
+
+test('export sheet previews the resized dimensions', () async {
+  final size = await AxEngine.exportSize(4000, 3000, optionsJson);
+  expect(size.width, 2048);
+});
+```
+
+### Green — Implement
+1. **Rust — options are the contract.** Add `export_options_to_spec(options_json, base_spec) -> ExportSpec` in `api/export.rs`; `ExportSpec` gains the missing knobs: `resize` (mode, value, height, dont_enlarge), `ppi`, `limit_kb`, `sharpen` / `sharpen_amount`, `naming` / `start_number`, `destination_mode` / `subfolder` / `conflict`, `metadata` policy, `remove_location`, `bit_depth`, `hdr_transfer`.
+2. **Rust — resize at the right moment.** Apply `Resize::apply` to the **final graded frame** (after geometry and the grade, before branding/encoding) so the output dimensions match the preview.
+3. **Rust — size cap by quality search.** Implement `encode_jpeg_with_limit` (binary search over JPEG quality, highest quality that fits `limit_kb`); formats without a quality knob report the cap as unsupported instead of ignoring it.
+4. **Rust — metadata policy.** Implement `All` / `AllExceptCamera` / `Copyright` / `None`: strip the EXIF APP1 block, drop the camera/lens tags when asked, drop GPS when `remove_location` is set, and keep the copyright tag only under `Copyright`.
+5. **Rust — naming and destination.** Implement naming templates with `start_number`, `destination_mode` (folder / subfolder), and the conflict policy (overwrite / rename / skip). The engine returns the resolved target name; the Dart side performs the move.
+6. **Rust — watermark and border.** Route the options' watermark/border/sharpen through `export_pipeline::finish_export_frame` (`export_pipeline.rs:316-339`) so the clone-on-demand finish is reused rather than re-implemented.
+7. **Dart — the sheet builds the real options.** `export_screen.dart` assembles the options JSON from the sheet's controls (format, quality, resize mode + value, ppi, size cap, metadata policy, watermark/border, naming), validates it with `exportOptionsValidate`, previews the output size with `exportSize`, and loads the preset dropdown from `exportBuiltinPresets`.
+8. **Dart — presets and overrides.** A chosen preset seeds the sheet; user overrides are merged on top (preset first, caller second) — the same precedence LightCraft uses, with user presets shadowing built-ins as `<name> (mine)`.
+9. **Dart — sidecars follow the policy.** `emitXmpSidecar` runs only when the metadata policy allows it; the embedded XMP in the file is stripped for `None`.
+
+### Refactor
+- One validation entry point (`export_options_validate`) and one conversion (`export_options → ExportSpec`); the Dart sheet never hand-builds an `ExportSpec`.
+- Unknown keys are **rejected** for live input and **dropped** (`known_keys_only`) for stored presets, so an old preset never hard-fails.
+- The size cap is a quality search, never a post-hoc resize.
+- Options are validated once, at the sheet boundary, and the validated JSON is what the worker persists — so a queued export cannot drift from what the user saw.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test export_options
+cargo test limit_kb
+cargo test metadata_policy
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/export/export_options_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- Resize modes (long edge, short edge, width, height, width+height, dimensions, megapixels, percent) all affect the output size.
+- `limit_kb` produces a file under the cap at the highest quality that fits.
+- The metadata policy strips EXIF/camera/location as configured, in the file and in sidecars.
+- Naming, start number, subfolder and conflict policy produce the expected target file.
+- Watermark, border and output sharpening are applied through the shared finish stage.
+- The export sheet drives every control through the validated options JSON.
+- `flutter analyze` clean.
+
+## Phase 19: Persistent Content-Addressed Preview Cache
+
+### Goal
+Make reopening a photo instant and background preparation cheap. Today the preview cache lives only in RAM (`StageCache`), so every cold start re-decodes and re-bakes every image the user opens. This phase adds a **content-addressed disk cache** whose key is the source content hash + the settings hash + the renderer version, with LRU eviction by bytes, staleness expiry, atomic writes and a deduplicating worker pool.
+
+### Gap IDs
+C4, D3, D5 (cache half).
+
+### Context files to read
+- `/tmp/opencode/lightcraft-android/crates/preview/src/lib.rs:46-60` — `PreviewCache`, `Hash128`, `Lru`, `JobPool`
+- `/tmp/opencode/lightcraft-android/crates/preview/src/disk.rs:70-180` — `DiskCache`: key = content hash + settings hash + size + renderer version, LRU prune, 7-day staleness, `CACHEDIR.TAG`, deferred writes capped at 128 MB
+- `/tmp/opencode/lightcraft-android/crates/preview/src/pool.rs:60-140` — worker pool with job dedup and priorities
+- `/tmp/opencode/lightcraft-android/crates/engine/src/cmd/previews.rs:484-996` — `library.buildPreviews`, `library.smartPreviews`, `photo.smartPreview`, progress + cancel
+- `/home/prit_vasani/projects/adobe/app/rust/src/preview.rs:153-245` — `StageCache` (the RAM cache to mirror)
+- `/home/prit_vasani/projects/adobe/app/rust/src/preview.rs:281-348` — `Resident`, `lock_store`, `enforce_memory_budget`
+- `/home/prit_vasani/projects/adobe/app/rust/src/advanced.rs:391` — `settings_hash64` (the settings half of the key)
+- `/home/prit_vasani/projects/adobe/app/rust/src/sha256.rs` — the content hash
+- `/home/prit_vasani/projects/adobe/app/lib/engine/engine.dart:1419-1456` — the facade the new calls join
+- `/home/prit_vasani/projects/adobe/app/lib/gallery/gallery_screen.dart` — the grid that benefits most
+- `AGENTS.md` — the ~512 MB device memory budget and the zero-copy residency rules
+
+### Red — Write failing tests first
+
+**Rust test:** create `app/rust/src/preview/cache_test.rs` (wire with `#[cfg(test)] #[path = "preview/cache_test.rs"] mod cache_test;` in `app/rust/src/preview.rs`)
+
+```rust
+// test: preview_cache_key_changes_with_the_settings_hash
+let a = PreviewCacheKey::new(content_hash, 1, 1024, 1024, RENDERER_VERSION);
+let b = PreviewCacheKey::new(content_hash, 2, 1024, 1024, RENDERER_VERSION);
+assert_ne!(a, b);
+```
+
+```rust
+// test: preview_cache_key_is_stable_for_identical_inputs
+let a = PreviewCacheKey::new(content_hash, 1, 1024, 1024, RENDERER_VERSION);
+let b = PreviewCacheKey::new(content_hash, 1, 1024, 1024, RENDERER_VERSION);
+assert_eq!(a, b);
+```
+
+```rust
+// test: preview_cache_key_changes_with_the_renderer_version
+// an engine upgrade must never serve stale pixels
+let a = PreviewCacheKey::new(content_hash, 1, 1024, 1024, 7);
+let b = PreviewCacheKey::new(content_hash, 1, 1024, 1024, 8);
+assert_ne!(a, b);
+```
+
+```rust
+// test: disk_cache_round_trips_an_entry
+let dir = tempdir();
+let cache = DiskCache::open(dir.path(), 8 * 1024 * 1024).unwrap();
+cache.put(key, &pixels).unwrap();
+assert_eq!(cache.get(key).unwrap(), Some(pixels));
+```
+
+```rust
+// test: disk_cache_evicts_lru_over_the_byte_budget
+// inserting past the budget evicts the least recently used entry first
+```
+
+```rust
+// test: disk_cache_drops_entries_older_than_the_staleness_window
+```
+
+```rust
+// test: job_pool_deduplicates_identical_keys
+// two requests for the same key run the producer once
+```
+
+**Dart test:** create `app/test/viewport/preview_cache_test.dart`
+
+```dart
+test('reopening a photo reuses the cached preview instead of re-baking', () async {
+  // Given: a photo baked once
+  // When: it is closed and reopened
+  // Then: the bake call count does not increase
+});
+```
+
+### Green — Implement
+1. **Rust — new module `app/rust/src/preview_cache.rs`:**
+   - `pub struct PreviewCacheKey { content_hash: [u8; 32], settings_hash: u64, width: u32, height: u32, renderer_version: u32 }` with `Hash`, `Eq`, and a hex encoding for the file name.
+   - `pub struct DiskCache { root: PathBuf, budget_bytes: u64 }` with `open`, `get`, `put`, `evict_to_budget`, `prune_stale(max_age)`, `stats`, `clear`. Writes are atomic (`.part` → rename); the directory carries a `CACHEDIR.TAG`.
+   - `pub const RENDERER_VERSION: u32` — bumped whenever the pixel pipeline changes, so an upgrade invalidates old entries automatically.
+2. **Rust — the key halves.** Content hash = SHA-256 of the decoded source buffer (`rust/src/sha256.rs`); settings hash = `advanced::settings_hash64` (bridged in Phase 17); size = the baked frame dimensions.
+3. **Rust — worker pool.** A small thread pool (`app/rust/src/preview_cache.rs`) with job dedup by key and priorities (active photo > prefetch > background batch). Deferred writes are capped (128 MB queued) so a burst cannot balloon memory.
+4. **Rust — bridge.** `preview_cache_get`, `preview_cache_put`, `preview_cache_stats`, `preview_cache_clear`, and `library_build_previews(paths, target_long, progress_token, cancel_token)` for batch warming with progress and cancel.
+5. **Dart — use it.** The gallery warms the cache for the visible window and prefetches the next page; the editor reuses a cached preview on open and writes the new base when it settles; the settings screen shows the cache size and offers "clear cache".
+6. **Dart — never block the editor.** A cache read/write failure is logged and ignored; the editor falls back to the normal bake path.
+
+### Refactor
+- The cache key always contains the **settings hash** and the **renderer version** — a cache that can serve stale pixels is worse than no cache.
+- Eviction is by bytes (LRU), never by entry count, because preview sizes vary by an order of magnitude.
+- The cache is optional infrastructure: every path must work with it disabled.
+
+### Commands
+```sh
+cd /home/prit_vasani/projects/adobe/app/rust
+cargo test preview_cache
+cargo test disk_cache
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cd ../app
+flutter_rust_bridge_codegen generate
+flutter test test/viewport/preview_cache_test.dart
+flutter analyze
+```
+
+### Definition of Done
+- The cache key includes content hash, settings hash, size and renderer version.
+- Entries round-trip on disk, evict LRU over the byte budget and expire after the staleness window.
+- Identical concurrent requests run the producer once.
+- Reopening a photo reuses the cached preview (no second bake) in the Dart test.
+- The settings screen can show and clear the cache.
+- `flutter analyze` clean.
+
+<!-- PART-II-CURSOR -->
+
 ---
