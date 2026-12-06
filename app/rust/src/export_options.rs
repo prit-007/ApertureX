@@ -367,6 +367,16 @@ pub enum MetadataPolicy {
     None,
 }
 
+impl MetadataPolicy {
+    /// Filters an EXIF APP1 payload according to the selected metadata policy.
+    pub fn filter_exif(self, exif: &[u8]) -> Vec<u8> {
+        match self {
+            Self::All => exif.to_vec(),
+            Self::None | Self::Copyright | Self::AllExceptCamera => Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SharpenFor {

@@ -603,7 +603,8 @@ pub fn photo_settings_hash(id: u64) -> u64 {
         .map(|(k, v)| (k[prefix.len()..].to_string(), *v))
         .collect();
     pairs.sort_by(|a, b| a.0.cmp(&b.0));
-    crate::advanced::settings_hash64(&pairs)
+    let json = serde_json::to_string(&pairs).expect("controls serialize");
+    crate::advanced::settings_hash_str(&json)
 }
 
 #[cfg(test)]

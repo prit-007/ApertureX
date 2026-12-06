@@ -106,6 +106,40 @@ pub fn encode_jpeg(
     Ok(crate::exif::inject_app1(out, &final_exif))
 }
 
+/// Encodes an RGBA8 buffer as JPEG, binary-searching quality (`10..=max_quality`)
+/// to pick the highest quality whose encoded byte length fits within `max_bytes`.
+pub fn encode_jpeg_with_limit(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    max_bytes: usize,
+    max_quality: u8,
+    exif: &[u8],
+) -> Result<Vec<u8>, String> {
+    let hi_init = max_quality.clamp(10, 100);
+    let at_max = encode_jpeg(rgba, width, height, hi_init, exif)?;
+    if max_bytes == 0 || at_max.len() <= max_bytes {
+        return Ok(at_max);
+    }
+    let mut lo: u8 = 10;
+    let mut hi: u8 = hi_init;
+    let mut best = encode_jpeg(rgba, width, height, lo, exif)?;
+    if best.len() > max_bytes {
+        return Ok(best);
+    }
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        let candidate = encode_jpeg(rgba, width, height, mid, exif)?;
+        if candidate.len() <= max_bytes {
+            best = candidate;
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Ok(best)
+}
+
 #[cfg(test)]
 #[path = "export/options_test.rs"]
 mod options_test;

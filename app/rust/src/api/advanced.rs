@@ -2,12 +2,9 @@
 
 /// Returns the deterministic 64-bit hash for key develop controls.
 pub fn settings_hash64(exposure: f32, contrast: f32, treatment: String) -> u64 {
-    let pairs = [
-        ("exposure".to_string(), exposure as f64),
-        ("contrast".to_string(), contrast as f64),
-        ("bw".to_string(), if treatment == "bw" { 1.0 } else { 0.0 }),
-    ];
-    crate::advanced::settings_hash64(&pairs)
+    let json =
+        format!(r#"{{"exposure":{exposure},"contrast":{contrast},"treatment":"{treatment}"}}"#);
+    crate::advanced::settings_hash64(json)
 }
 
 /// Computes an 8-band auto black-and-white mix for an RGBA8 frame.

@@ -31,8 +31,18 @@ fn hdr_edit_tone_maps_headroom() {
 
 #[test]
 fn process_version_migrates_v1_to_v7() {
-    let migrated = migrate_process(ProcessVersion::V1, ProcessVersion::V7);
+    let mut controls = std::collections::HashMap::new();
+    controls.insert("recovery".into(), 0.8);
+    controls.insert("fillLight".into(), 0.6);
+    controls.insert("brightness".into(), 0.4);
+    let migrated = migrate_process(ProcessVersion::V1, ProcessVersion::V7, &mut controls);
     assert_eq!(migrated, ProcessVersion::V7);
+    assert!((controls.get("highlights").copied().unwrap_or(-1.0) + 0.8).abs() < 1e-6);
+    assert!((controls.get("shadows").copied().unwrap_or(-1.0) - 0.6).abs() < 1e-6);
+    assert!((controls.get("exposure").copied().unwrap_or(-1.0) - 0.2).abs() < 1e-6);
+    assert!(!controls.contains_key("recovery"));
+    assert!(!controls.contains_key("fillLight"));
+    assert!(!controls.contains_key("brightness"));
 }
 
 #[test]

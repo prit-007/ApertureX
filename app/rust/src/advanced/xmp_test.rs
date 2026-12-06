@@ -31,9 +31,9 @@ fn camera_profile_cube_parse() {
 
 #[test]
 fn settings_hash_changes_on_edit() {
-    let h1 = settings_hash64("[\"exposure\",0.0]");
-    let h2 = settings_hash64("[\"exposure\",1.0]");
+    let h1 = settings_hash_str("[\"exposure\",0.0]");
+    let h2 = settings_hash_str("[\"exposure\",1.0]");
     assert_ne!(h1, h2, "changing any setting must change the hash");
-    let h3 = settings_hash64("[\"contrast\",0.0]");
+    let h3 = settings_hash_str("[\"contrast\",0.0]");
     assert_ne!(h1, h3, "a different setting must change the hash");
 }
