@@ -118,6 +118,10 @@ mod sharpen_test;
 #[path = "export/codec_test.rs"]
 mod codec_test;
 
+#[cfg(test)]
+#[path = "export/fidelity_test.rs"]
+mod fidelity_test;
+
 const CRC_TABLE: [u32; 256] = {
     let mut table = [0u32; 256];
     let mut i = 0;

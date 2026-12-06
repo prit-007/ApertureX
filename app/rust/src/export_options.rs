@@ -13,9 +13,11 @@ pub enum ExportFormat {
     Jpeg,
     Png,
     Tiff,
+    Tiff16,
     Psd,
     Webp,
     Avif,
+    Heic,
     Jxl,
     Original,
     Dng,
@@ -28,9 +30,11 @@ impl ExportFormat {
             "jpeg" | "jpg" => Self::Jpeg,
             "png" => Self::Png,
             "tiff" | "tif" => Self::Tiff,
+            "tiff16" | "tif16" => Self::Tiff16,
             "psd" => Self::Psd,
             "webp" => Self::Webp,
             "avif" => Self::Avif,
+            "heic" | "heif" => Self::Heic,
             "jxl" | "jpegxl" | "jpeg-xl" | "jpeg_xl" => Self::Jxl,
             "original" => Self::Original,
             "dng" => Self::Dng,
@@ -43,13 +47,29 @@ impl ExportFormat {
         match self {
             Self::Jpeg => "jpg",
             Self::Png => "png",
-            Self::Tiff => "tif",
+            Self::Tiff | Self::Tiff16 => "tif",
             Self::Psd => "psd",
             Self::Webp => "webp",
             Self::Avif => "avif",
+            Self::Heic => "heic",
             Self::Jxl => "jxl",
             Self::Original => "",
             Self::Dng | Self::RenderedDng => "dng",
+        }
+    }
+
+    pub fn mime_type(self) -> &'static str {
+        match self {
+            Self::Jpeg => "image/jpeg",
+            Self::Png => "image/png",
+            Self::Tiff | Self::Tiff16 => "image/tiff",
+            Self::Psd => "image/vnd.adobe.photoshop",
+            Self::Webp => "image/webp",
+            Self::Avif => "image/avif",
+            Self::Heic => "image/heic",
+            Self::Jxl => "image/jxl",
+            Self::Dng | Self::RenderedDng => "image/x-adobe-dng",
+            Self::Original => "application/octet-stream",
         }
     }
 
@@ -63,9 +83,11 @@ impl ExportFormat {
             Self::Jpeg
             | Self::Png
             | Self::Tiff
+            | Self::Tiff16
             | Self::Dng
             | Self::Original
             | Self::Avif
+            | Self::Heic
             | Self::Psd
             | Self::Webp
             | Self::Jxl
@@ -80,14 +102,23 @@ impl ExportFormat {
             return Err("invalid rgba dimensions for export".to_string());
         }
         match self {
-            Self::Jpeg | Self::Original => crate::export::encode_jpeg(rgba, w, h, quality, &[]),
+            Self::Jpeg => crate::export::encode_jpeg(rgba, w, h, quality, &[]),
             Self::Png => crate::export::encode_png(rgba, w, h),
-            Self::Tiff | Self::Dng => encode_tiff_rgb8(rgba, w, h),
+            Self::Tiff => encode_tiff_rgb8(rgba, w, h),
+            Self::Tiff16 => crate::raw::export_tiff16(rgba, w, h, ""),
             Self::RenderedDng => Ok(encode_rendered_dng16(rgba, w, h)),
             Self::Avif => encode_avif_container(rgba, w, h, quality),
+            Self::Heic => crate::export::encode_heic(rgba, w, h, quality),
             Self::Psd => Ok(encode_psd_rgb8_rle(rgba, w, h)),
             Self::Webp => crate::export::encode_webp(rgba, w, h, quality),
             Self::Jxl => crate::export::encode_jxl(rgba, w, h),
+            Self::Dng => Err(
+                "format 'dng' requires the original RAW file, not rendered RGBA pixels".to_string(),
+            ),
+            Self::Original => Err(
+                "format 'original' requires the original file, not rendered RGBA pixels"
+                    .to_string(),
+            ),
         }
     }
 }

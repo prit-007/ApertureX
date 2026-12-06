@@ -1633,6 +1633,7 @@ class AxEngine {
     Uint8List? lutAtlas,
     int lutSize = 0,
     int quality = 90,
+    String formatName = 'jpeg',
     int? maxDim,
     int cancelToken = 0,
     int colorSpace = 0,
@@ -1643,7 +1644,7 @@ class AxEngine {
     int? bandRows,
   }) async {
     final exportSpec = rust_export.ExportSpec(
-      formatName: 'jpeg',
+      formatName: formatName,
       flipH: geometry.flipH,
       flipV: geometry.flipV,
       turns: geometry.rotation,
@@ -1791,11 +1792,15 @@ class AxEngine {
     }
   }
 
-  /// Runs the export recipe directly from Rust resident memory for [handle] (P1).
-  /// Avoids multi-megapixel RGBA bridge copies and reuses any cached depth map (P4).
-  static Future<Uint8List?> exportJpegFullFromHandle({
-    required int handle,
+  /// Renders the full non-destructive edit pipeline once and encodes to [format]
+  /// (`png`, `tiff`, `tiff16`, `heic`, `avif`, `psd`, `webp`, `jxl`, `jpeg`).
+  /// Returns `null` if cancelled.
+  static Future<Uint8List?> exportEncoded({
+    required Uint8List rgba,
+    required int width,
+    required int height,
     required GradeSpec spec,
+    required String format,
     SpatialSpec spatial = const SpatialSpec(),
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
@@ -1820,7 +1825,173 @@ class AxEngine {
     int? bandRows,
   }) async {
     final exportSpec = rust_export.ExportSpec(
-      formatName: 'jpeg',
+      formatName: format,
+      flipH: geometry.flipH,
+      flipV: geometry.flipV,
+      turns: geometry.rotation,
+      angle: geometry.straighten,
+      cropL: geometry.crop[0],
+      cropT: geometry.crop[1],
+      cropR: geometry.crop[2],
+      cropB: geometry.crop[3],
+      perspectiveX: geometry.perspectiveX,
+      perspectiveY: geometry.perspectiveY,
+      skewX: geometry.skewX,
+      skewY: geometry.skewY,
+      vertical: geometry.vertical,
+      horizontal: geometry.horizontal,
+      aspect: geometry.aspect,
+      scale: geometry.scale,
+      offsetX: geometry.offsetX,
+      offsetY: geometry.offsetY,
+      shadows: spatial.shadows,
+      highlights: spatial.highlights,
+      clarity: spatial.clarity,
+      texture: spatial.texture,
+      sharpen: spatial.sharpen,
+      sharpenRadius: spatial.sharpenRadius,
+      sharpenDetail: spatial.sharpenDetail,
+      sharpenMasking: spatial.sharpenMasking,
+      outputSharpenMedia: outputSharpenMedia ?? spatial.outputSharpenMedia,
+      outputSharpen: outputSharpen ?? spatial.outputSharpen,
+      denoiseLuma: spatial.denoiseLuma,
+      denoiseChroma: spatial.denoiseChroma,
+      aiDenoise: spatial.aiDenoise,
+      dehaze: spatial.dehaze,
+      vignette: spatial.vignette,
+      vignetteMidpoint: spatial.vignetteMidpoint,
+      vignetteFeather: spatial.vignetteFeather,
+      vignetteRoundness: spatial.vignetteRoundness,
+      vignetteHighlights: spatial.vignetteHighlights,
+      grain: spatial.grain,
+      grainSize: spatial.grainSize,
+      grainRoughness: spatial.grainRoughness,
+      removeChromaticAberration: optics.removeChromaticAberration,
+      defringePurpleAmount: optics.defringePurpleAmount,
+      defringePurpleHueMin: optics.defringePurpleHueMin,
+      defringePurpleHueMax: optics.defringePurpleHueMax,
+      defringeGreenAmount: optics.defringeGreenAmount,
+      defringeGreenHueMin: optics.defringeGreenHueMin,
+      defringeGreenHueMax: optics.defringeGreenHueMax,
+      profileCorrections: optics.profileCorrections,
+      profileDistortion: optics.profileDistortion,
+      profileVignetting: optics.profileVignetting,
+      filmBloom: spatial.filmBloom,
+      filmBloomRadius: spatial.filmBloomRadius,
+      filmBloomThreshold: spatial.filmBloomThreshold,
+      filmDust: spatial.filmDust,
+      filmHalation: spatial.filmHalation,
+      filmHalationRadius: spatial.filmHalationRadius,
+      filmHalationThreshold: spatial.filmHalationThreshold,
+      filmScratches: spatial.filmScratches,
+      shaderLabPreset: spatial.shaderLabPreset,
+      shaderParam1: spatial.shaderParam1,
+      shaderParam2: spatial.shaderParam2,
+      shaderParam3: spatial.shaderParam3,
+      blurEnabled: blur.enabled,
+      blurAmount: blur.amount,
+      blurFocalPoint: blur.focalPoint,
+      blurFocalRange: blur.focalRange,
+      blurBokehShape: blur.bokehShape.index,
+      blurBokehBoost: blur.bokehBoost,
+      blurBackgroundBlur: blur.blurBackgroundBlur,
+      blurSampleCount: blur.blurSampleCount,
+      quality: quality,
+      maxDim: maxDim ?? 0,
+      bandRows: bandRows ?? 0,
+      cancelToken: BigInt.from(cancelToken),
+      colorSpace: colorSpace,
+      ultraHdr: ultraHdr,
+      hdrHeadroom: hdrHeadroom,
+      lutAtlas: lutAtlas ?? Uint8List(0),
+      lutSize: lutSize,
+      treatment: advanced.treatmentIndex,
+      bwMix: Float32List.fromList(advanced.bwMix),
+      hdrMaxEv: advanced.hdrMaxEv,
+      hdrSdrBrightness: advanced.sdrBrightness,
+      hdrSdrContrast: advanced.sdrContrast,
+      hdrSdrHighlights: advanced.sdrHighlights,
+      hdrSdrShadows: advanced.sdrShadows,
+      hdrSdrWhites: advanced.sdrWhites,
+      hdrSdrClarity: advanced.sdrClarity,
+      redeyeSpots: [
+        for (final spot in advanced.redeyeSpots)
+          rust_export.RedeyeSpot(
+            x: spot.x,
+            y: spot.y,
+            radius: spot.radius,
+            darken: spot.darken,
+          ),
+      ],
+    );
+
+    final mappedLayers = _mapLayers(layers, maskGroups);
+    final mappedPatches = _mapRetouchPatches(retouchPatches);
+    final colorP = _colorParams(spec);
+    final curveP = _curveParams(spec);
+
+    try {
+      final result = await rust_export.exportFullEncoded(
+        rgba: rgba,
+        width: width,
+        height: height,
+        spec: exportSpec,
+        layers: mappedLayers,
+        retouchPatches: mappedPatches,
+        params: colorP,
+        curves: curveP,
+        hsl: spec.hsl,
+        exif: exif,
+        branding: branding ??
+            const ExportBrandingSettings().toRustBrandingSpec(),
+        c2Pa: c2pa ??
+            rust_export.C2paExportSpec(
+              enableC2Pa: false,
+              devicePrivateKey: Uint8List(0),
+              recipeJson: '',
+              exifSummary: '',
+            ),
+        format: format,
+        quality: quality,
+      );
+      return result.cancelled ? null : result.bytes;
+    } catch (e) {
+      axLog(LogDomain.export, 'exportEncoded($format) failed: $e', level: LogLevel.error);
+      rethrow;
+    }
+  }
+
+  /// Runs the export recipe directly from Rust resident memory for [handle] (P1).
+  /// Avoids multi-megapixel RGBA bridge copies and reuses any cached depth map (P4).
+  static Future<Uint8List?> exportJpegFullFromHandle({
+    required int handle,
+    required GradeSpec spec,
+    SpatialSpec spatial = const SpatialSpec(),
+    OpticsSpec optics = const OpticsSpec(),
+    GeometrySpec geometry = const GeometrySpec(),
+    LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
+    List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
+    List<MaskGroup> maskGroups = const <MaskGroup>[],
+    List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
+    List<int> exif = const <int>[],
+    rust_export.ExportBrandingSpec? branding,
+    rust_export.C2paExportSpec? c2pa,
+    Uint8List? lutAtlas,
+    int lutSize = 0,
+    int quality = 90,
+    String formatName = 'jpeg',
+    int? maxDim,
+    int cancelToken = 0,
+    int colorSpace = 0,
+    bool ultraHdr = false,
+    double hdrHeadroom = 2.0,
+    int? outputSharpenMedia,
+    double? outputSharpen,
+    int? bandRows,
+  }) async {
+    final exportSpec = rust_export.ExportSpec(
+      formatName: formatName,
       flipH: geometry.flipH,
       flipV: geometry.flipV,
       turns: geometry.rotation,

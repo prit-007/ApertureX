@@ -527,6 +527,14 @@ pub struct ExportResult {
     pub jpeg: Vec<u8>,
 }
 
+/// Format-parameterized export result returned by [`export_full_encoded`].
+#[derive(Debug)]
+pub struct ExportBytes {
+    pub cancelled: bool,
+    pub bytes: Vec<u8>,
+    pub mime: String,
+}
+
 /// Specifications for watermark, signature, museum frame, tiled proof, and FOSS badge.
 #[derive(Debug, Clone)]
 pub struct ExportBrandingSpec {
@@ -798,6 +806,59 @@ pub fn export_full_with_branding(
         None,
         None,
     )
+}
+
+/// Renders the full non-destructive edit pipeline once and encodes to [format]
+/// (`png`, `tiff`, `tiff16`, `heic`, `avif`, `psd`, `webp`, `jxl`, `jpeg`, `rendereddng`).
+/// Refuses `dng` and `original` because they require the original source file.
+#[allow(clippy::too_many_arguments)]
+pub fn export_full_encoded(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    mut spec: ExportSpec,
+    layers: Vec<MaskLayer>,
+    retouch_patches: Vec<ApiRetouchPatch>,
+    params: ColorParams,
+    curves: CurveParams,
+    hsl: Vec<f32>,
+    exif: Vec<u8>,
+    branding: ExportBrandingSpec,
+    c2pa: C2paExportSpec,
+    format: String,
+    quality: u8,
+) -> Result<ExportBytes, String> {
+    crate::validate::validate_rgba(&rgba, width, height)?;
+    let fmt = crate::export_options::ExportFormat::parse(&format)
+        .ok_or_else(|| format!("unknown export format: {format}"))?;
+    if !fmt.is_rendered() {
+        return Err(format!(
+            "format '{format}' requires the original source file, not rendered RGBA pixels"
+        ));
+    }
+    spec.format_name = format;
+    spec.quality = quality;
+    let res = export_full_with_branding_inner(
+        &rgba,
+        width,
+        height,
+        spec,
+        layers,
+        retouch_patches,
+        params,
+        curves,
+        hsl,
+        exif,
+        branding,
+        c2pa,
+        None,
+        None,
+    )?;
+    Ok(ExportBytes {
+        cancelled: res.cancelled,
+        bytes: res.jpeg,
+        mime: fmt.mime_type().to_string(),
+    })
 }
 
 /// Runs the complete export recipe using image memory already resident in Rust

@@ -18,6 +18,8 @@ enum ExportAction {
   saveDngWithXmp,
   saveTiff16,
   saveHeic,
+  saveWebp,
+  saveJxl,
   share,
   sharePresetCard,
   backgroundExport,
@@ -240,6 +242,28 @@ class _ExportOptionsSheetContentState
                   trailing: _formatBadge('16-BIT', theme),
                   onTap: () =>
                       Navigator.of(context).pop(ExportAction.saveTiff16),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.save_alt_outlined),
+                  title: Text(AppStrings.of(context).exportWebpOption, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportWebpOptionDesc,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: _formatBadge('WEBP', theme),
+                  onTap: () =>
+                      Navigator.of(context).pop(ExportAction.saveWebp),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.save_alt_outlined),
+                  title: Text(AppStrings.of(context).exportJxlOption, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    AppStrings.of(context).exportJxlOptionDesc,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: _formatBadge('JXL', theme),
+                  onTap: () =>
+                      Navigator.of(context).pop(ExportAction.saveJxl),
                 ),
                 ListTile(
                   leading: const Icon(Icons.schedule_send_outlined),

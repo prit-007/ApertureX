@@ -2235,6 +2235,22 @@ class AppStrings {
         'zh': 'RAW DNG',
       }, 'RAW DNG');
 
+  String get exportFormatWebp => _t({
+        'es': 'WebP',
+        'de': 'WebP',
+        'fr': 'WebP',
+        'ja': 'WebP',
+        'zh': 'WebP',
+      }, 'WebP');
+
+  String get exportFormatJxl => _t({
+        'es': 'JPEG XL',
+        'de': 'JPEG XL',
+        'fr': 'JPEG XL',
+        'ja': 'JPEG XL',
+        'zh': 'JPEG XL',
+      }, 'JPEG XL');
+
   String get exportColorSpaceSrgbWeb => _t({
         'es': 'sRGB (Web)',
         'de': 'sRGB (Web)',
@@ -3058,6 +3074,38 @@ class AppStrings {
         'ja': '印刷・Web・アーカイブ向けの無損失圧縮 PNG',
         'zh': '用于印刷、网页与归档的无损压缩 PNG',
       }, 'Lossless compressed PNG for print, web & archival');
+
+  String get exportWebpOption => _t({
+        'es': 'Exportar WebP',
+        'de': 'WebP exportieren',
+        'fr': 'Exporter en WebP',
+        'ja': 'WebP を書き出し',
+        'zh': '导出 WebP',
+      }, 'Export WebP');
+
+  String get exportWebpOptionDesc => _t({
+        'es': 'WebP con o sin pérdida para web y uso en redes sociales',
+        'de': 'WebP mit oder ohne Kompression für Web und soziale Medien',
+        'fr': 'WebP avec ou sans perte pour le web et les réseaux sociaux',
+        'ja': 'Web およびソーシャルメディア向けの可逆／非可逆 WebP',
+        'zh': '用于网页与社交媒体的有损/无损 WebP',
+      }, 'Lossless or lossy WebP for web & social media');
+
+  String get exportJxlOption => _t({
+        'es': 'Exportar JPEG XL',
+        'de': 'JPEG XL exportieren',
+        'fr': 'Exporter en JPEG XL',
+        'ja': 'JPEG XL を書き出し',
+        'zh': '导出 JPEG XL',
+      }, 'Export JPEG XL');
+
+  String get exportJxlOptionDesc => _t({
+        'es': 'JPEG XL con alta eficiencia para web y archivo',
+        'de': 'Hocheffizientes JPEG XL für Web und Archiv',
+        'fr': 'JPEG XL à haute efficience pour le web et l’archivage',
+        'ja': 'Web およびアーカイブ向けの高効率 JPEG XL',
+        'zh': '用于网页与归档的高效率 JPEG XL',
+      }, 'High-efficiency JPEG XL for web & archival');
 
   String get exportDngOption => _t({
         'es': 'Exportar DNG (sin pérdida + ediciones)',

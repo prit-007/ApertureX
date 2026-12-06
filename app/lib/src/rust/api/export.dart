@@ -15,7 +15,7 @@ import 'retouch.dart';
 
 // These functions are ignored because they are not marked as `pub`: `cancel_flag`, `export_full_with_branding_inner`, `lock_cancels`, `optics_params`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CancelStore`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Encodes an RGBA8 buffer as a JPEG (alpha dropped). [exif] (a full APP1
 /// segment from the source, or empty) is injected to preserve metadata.
@@ -256,6 +256,41 @@ Future<ExportResult> exportFullWithBranding({
   exif: exif,
   branding: branding,
   c2Pa: c2Pa,
+);
+
+/// Renders the full non-destructive edit pipeline once and encodes to [format]
+/// (`png`, `tiff`, `tiff16`, `heic`, `avif`, `psd`, `webp`, `jxl`, `jpeg`, `rendereddng`).
+/// Refuses `dng` and `original` because they require the original source file.
+Future<ExportBytes> exportFullEncoded({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required ExportSpec spec,
+  required List<MaskLayer> layers,
+  required List<ApiRetouchPatch> retouchPatches,
+  required ColorParams params,
+  required CurveParams curves,
+  required List<double> hsl,
+  required List<int> exif,
+  required ExportBrandingSpec branding,
+  required C2paExportSpec c2Pa,
+  required String format,
+  required int quality,
+}) => RustLib.instance.api.crateApiExportExportFullEncoded(
+  rgba: rgba,
+  width: width,
+  height: height,
+  spec: spec,
+  layers: layers,
+  retouchPatches: retouchPatches,
+  params: params,
+  curves: curves,
+  hsl: hsl,
+  exif: exif,
+  branding: branding,
+  c2Pa: c2Pa,
+  format: format,
+  quality: quality,
 );
 
 /// Runs the complete export recipe using image memory already resident in Rust
@@ -525,6 +560,31 @@ class ExportBrandingSpec {
           tiledSizePct == other.tiledSizePct &&
           tiledSpacingPct == other.tiledSpacingPct &&
           enableFossBadge == other.enableFossBadge;
+}
+
+/// Format-parameterized export result returned by [`export_full_encoded`].
+class ExportBytes {
+  final bool cancelled;
+  final Uint8List bytes;
+  final String mime;
+
+  const ExportBytes({
+    required this.cancelled,
+    required this.bytes,
+    required this.mime,
+  });
+
+  @override
+  int get hashCode => cancelled.hashCode ^ bytes.hashCode ^ mime.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportBytes &&
+          runtimeType == other.runtimeType &&
+          cancelled == other.cancelled &&
+          bytes == other.bytes &&
+          mime == other.mime;
 }
 
 class ExportDimensions {

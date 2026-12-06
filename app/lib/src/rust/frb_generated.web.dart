@@ -219,6 +219,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExportBrandingSpec dco_decode_export_branding_spec(dynamic raw);
 
   @protected
+  ExportBytes dco_decode_export_bytes(dynamic raw);
+
+  @protected
   ExportDimensions dco_decode_export_dimensions(dynamic raw);
 
   @protected
@@ -715,6 +718,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExportBrandingSpec sse_decode_export_branding_spec(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ExportBytes sse_decode_export_bytes(SseDeserializer deserializer);
 
   @protected
   ExportDimensions sse_decode_export_dimensions(SseDeserializer deserializer);
@@ -1315,6 +1321,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ExportBrandingSpec self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_export_bytes(ExportBytes self, SseSerializer serializer);
 
   @protected
   void sse_encode_export_dimensions(

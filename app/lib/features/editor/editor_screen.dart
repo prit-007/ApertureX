@@ -328,6 +328,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       case ExportAction.saveTiff16:
         await _exportTiff16ToPhotos();
         break;
+      case ExportAction.saveWebp:
+        await _exportWebpJxlToPhotos('webp', 'webp');
+        break;
+      case ExportAction.saveJxl:
+        await _exportWebpJxlToPhotos('jxl', 'jxl');
+        break;
       case ExportAction.share:
         await _exportAndShare();
         break;
@@ -788,6 +794,109 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             ),
           ),
         );
+      },
+    );
+  }
+
+  Future<void> _exportWebpJxlToPhotos(
+    String formatName, String extension,
+  ) async {
+    await _runJpegExportPipeline(
+      exportJpeg: (decoded, exif, token, bytes, recipe, residentHandle) async {
+        final settings = ref.read(exportSettingsProvider);
+        final exportCustoms = await _buildExportBrandingAndC2pa(
+          bytes: bytes,
+          recipe: recipe,
+          exif: exif,
+        );
+        return await AxEngine.exportJpegFullFromHandle(
+          handle: residentHandle,
+          spec: GradeSpec.fromRecipe(recipe),
+          spatial: SpatialSpec.fromRecipe(recipe),
+          geometry: GeometrySpec.fromRecipe(recipe),
+          optics: OpticsSpec.fromRecipe(recipe),
+          blur: LensBlurSpec.fromRecipe(recipe),
+          advanced: AdvancedSpec.fromRecipe(recipe),
+          layers: recipe.layers,
+          maskGroups: recipe.maskGroups,
+          retouchPatches: recipe.retouchPatches,
+          lutAtlas: ref.read(importedLutProvider)?.rgba,
+          lutSize: ref.read(importedLutProvider)?.size ?? 0,
+          exif: exif,
+          branding: exportCustoms.branding,
+          c2pa: exportCustoms.c2pa,
+          quality: settings.quality,
+          formatName: formatName,
+          maxDim: settings.maxDim == 0 ? null : settings.maxDim,
+          cancelToken: token,
+          colorSpace: settings.colorSpace,
+          ultraHdr: false,
+          hdrHeadroom: settings.hdrHeadroom,
+          outputSharpenMedia: settings.outputSharpenMedia,
+          outputSharpen: settings.outputSharpen,
+        );
+      },
+      onSaveResult: (encoded, recipe, exif, rgba, width, height) async {
+        if (!mounted) return;
+        setState(() => _exportPhase = ExportPhase.saving);
+        final outName = 'aperturex_${DateTime.now().millisecondsSinceEpoch}';
+        final saver = ref.read(photoSaverProvider);
+        final outcome = await saver.saveFile(
+          encoded,
+          name: outName,
+          extension: extension,
+        );
+        if (outcome == null) {
+          axLog(LogDomain.export, 'Save cancelled at the file dialog');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Save cancelled')),
+            );
+          }
+          return;
+        }
+        if (ref.read(xmpSidecarPreferenceProvider)) {
+          await emitXmpSidecar(
+            ref.read(exportSidecarSinkProvider),
+            outName,
+            recipe,
+          );
+        }
+        axLog(LogDomain.export,
+            'Exported $width×$height $formatName (${encoded.length} bytes)');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: switch (outcome) {
+              SavedToFile(:final file) => Text('Saved to ${file.path}'),
+              SavedToGallery() => const Text('Saved to your photos'),
+              _ => const Text('Saved'),
+            },
+          ),
+        );
+      },
+      onCancelled: () {
+        axLog(LogDomain.export, '$formatName export cancelled');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Export cancelled')),
+          );
+        }
+      },
+      onError: (e) {
+        axLog(LogDomain.export, '$formatName export failed: $e',
+            level: LogLevel.error);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('$formatName export failed: $e'),
+              action: SnackBarAction(
+                label: 'Retry',
+                onPressed: () => _exportWebpJxlToPhotos(formatName, extension),
+              ),
+            ),
+          );
+        }
       },
     );
   }
