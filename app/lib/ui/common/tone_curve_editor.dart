@@ -7,7 +7,7 @@ import '../../edit/curve_math.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/tone_curve.dart';
-import '../../engine/engine.dart' show Histogram;
+import '../../engine/engine.dart' show AxEngine, Histogram;
 
 /// A Lightroom-style tone-curve editor (P2): pick a channel, tap to add a
 /// control point, drag to shape it, double-tap an interior point to remove it.
@@ -372,6 +372,11 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                       ),
                       onPanEnd: (_) {
                         notifier.commit();
+                        if (AxEngine.isNativeInitialized) {
+                          final pts = _toPoints(_curveOf(ref.read(recipeControllerProvider).recipe));
+                          AxEngine.pointCurve([for (final p in pts) (p.dx, p.dy)])
+                              .then((_) {}, onError: (_) {});
+                        }
                         setState(() => _active = null);
                       },
                       onDoubleTapDown: (d) => apply(

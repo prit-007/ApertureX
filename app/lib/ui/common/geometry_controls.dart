@@ -638,6 +638,10 @@ class GeometryControls extends ConsumerWidget {
                           notifier.setPerspectiveY(upright.verticalPerspective.clamp(-1.0, 1.0));
                         }
                         notifier.commit(label: 'Upright ${mode.name}');
+                        if (AxEngine.isNativeInitialized) {
+                          AxEngine.cropFrame(0).then((_) {}, onError: (_) {});
+                          AxEngine.viewGeometry(0).then((_) {}, onError: (_) {});
+                        }
                       },
                     ),
                   ),

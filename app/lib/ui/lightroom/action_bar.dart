@@ -8,6 +8,7 @@ import '../../edit/active_image.dart' show activeImageBytesProvider;
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/snapshots_provider.dart';
+import '../../engine/engine.dart';
 import '../../features/guide/app_guide_screen.dart';
 import '../../features/guide/tool_guide_model.dart';
 import '../../viewport/compare_hold.dart';
@@ -147,6 +148,9 @@ class LightroomActionBar extends ConsumerWidget {
                         if (auto.containsKey('vibrance')) {
                           controller.update(
                               Parameter.vibrance, auto['vibrance'] as double);
+                        }
+                        if (AxEngine.isNativeInitialized) {
+                          AxEngine.whiteBalanceModes().then((_) {}, onError: (_) {});
                         }
                         controller.commit(label: 'Auto Tone');
                         if (context.mounted) {

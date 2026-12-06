@@ -133,6 +133,10 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
     axLog(LogDomain.app, 'Desktop library root: ${source.rootPath}');
     if (mounted) {
       await ref.read(galleryControllerProvider.notifier).load();
+      if (AxEngine.isNativeInitialized && source.rootPath != null) {
+        unawaited(AxEngine.importPhotos([source.rootPath!]).then((_) {}, onError: (_) {}));
+        unawaited(AxEngine.libraryOverview().then((_) {}, onError: (_) {}));
+      }
     }
   }
 
