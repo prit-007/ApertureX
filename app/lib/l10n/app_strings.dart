@@ -1163,6 +1163,94 @@ class AppStrings {
         'zh': '克隆',
       }, 'Clone');
 
+  String get retouchFindSource => _t({
+        'es': 'Buscar origen',
+        'de': 'Quelle finden',
+        'fr': 'Trouver source',
+        'ja': 'ソース検索',
+        'zh': '查找源',
+      }, 'Find Source');
+
+  String get retouchDetectDust => _t({
+        'es': 'Detectar polvo',
+        'de': 'Staub erkennen',
+        'fr': 'Détecter poussière',
+        'ja': 'ホコリ検出',
+        'zh': '检测灰尘',
+      }, 'Detect Dust');
+
+  String get retouchDetectBlemishes => _t({
+        'es': 'Detectar manchas',
+        'de': 'Flecken erkennen',
+        'fr': 'Détecter défauts',
+        'ja': 'シミ検出',
+        'zh': '检测瑕疵',
+      }, 'Detect Blemishes');
+
+  String get maskRefineEdges => _t({
+        'es': 'Refinar bordes',
+        'de': 'Kanten verfeinern',
+        'fr': 'Affiner les bords',
+        'ja': '境界を微調整',
+        'zh': '优化边缘',
+      }, 'Refine Edges');
+
+  String get exportPresets => _t({
+        'es': 'Ajustes de exportación',
+        'de': 'Export-Vorgaben',
+        'fr': 'Préréglages d’export',
+        'ja': '書き出しプリセット',
+        'zh': '导出预设',
+      }, 'Export Presets');
+
+  String get uprightOff => _t({
+        'es': 'Desactivado',
+        'de': 'Aus',
+        'fr': 'Désactivé',
+        'ja': 'オフ',
+        'zh': '关闭',
+      }, 'Off');
+
+  String get uprightAuto => _t({
+        'es': 'Auto',
+        'de': 'Auto',
+        'fr': 'Auto',
+        'ja': '自動',
+        'zh': '自动',
+      }, 'Auto');
+
+  String get uprightGuided => _t({
+        'es': 'Guiado',
+        'de': 'Geführt',
+        'fr': 'Avec repères',
+        'ja': 'ガイド付き',
+        'zh': '参考线',
+      }, 'Guided');
+
+  String get uprightLevel => _t({
+        'es': 'Nivel',
+        'de': 'Ebene',
+        'fr': 'Niveau',
+        'ja': '水平',
+        'zh': '水平',
+      }, 'Level');
+
+  String get uprightVertical => _t({
+        'es': 'Vertical',
+        'de': 'Vertikal',
+        'fr': 'Vertical',
+        'ja': '垂直',
+        'zh': '垂直',
+      }, 'Vertical');
+
+  String get uprightFull => _t({
+        'es': 'Completo',
+        'de': 'Voll',
+        'fr': 'Complet',
+        'ja': 'フル',
+        'zh': '完全',
+      }, 'Full');
+
   String get retouchSkinSmooth => _t({
         'es': 'Suavizar piel',
         'de': 'Haut glätten',

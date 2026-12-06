@@ -8,6 +8,7 @@ import '../../edit/active_image.dart';
 import '../../edit/crop_math.dart';
 import '../../edit/recipe.dart' show fullCrop;
 import '../../edit/recipe_controller.dart';
+import '../../edit/upright_mode.dart';
 import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
 import 'precision_rotation_dial.dart';
@@ -578,6 +579,67 @@ class GeometryControls extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
         children: [
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final mode in UprightMode.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ActionChip(
+                      key: Key('geometry-upright-${mode.name}'),
+                      label: Text(
+                        switch (mode) {
+                          UprightMode.off => AppStrings.of(context).uprightOff,
+                          UprightMode.auto => AppStrings.of(context).uprightAuto,
+                          UprightMode.guided => AppStrings.of(context).uprightGuided,
+                          UprightMode.level => AppStrings.of(context).uprightLevel,
+                          UprightMode.vertical => AppStrings.of(context).uprightVertical,
+                          UprightMode.full => AppStrings.of(context).uprightFull,
+                        },
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () async {
+                        HapticFeedback.selectionClick();
+                        if (mode == UprightMode.off) {
+                          notifier.setStraighten(0.0);
+                          notifier.setPerspectiveX(0.0);
+                          notifier.setPerspectiveY(0.0);
+                          notifier.commit(label: 'Upright Off');
+                          return;
+                        }
+                        final bytes = ref.read(activeImageBytesProvider);
+                        if (bytes == null) return;
+                        final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+                        final upright = await AxEngine.detectUpright(
+                          decoded.rgba,
+                          width: decoded.width,
+                          height: decoded.height,
+                        );
+                        await AxEngine.composeUprightManual(
+                          mode: mode.index,
+                          width: decoded.width,
+                          height: decoded.height,
+                          rotateDeg: upright.straightenAngle,
+                          vertical: upright.verticalPerspective,
+                          horizontal: upright.horizontalPerspective,
+                        );
+                        if (mode == UprightMode.level || mode == UprightMode.auto || mode == UprightMode.full) {
+                          notifier.setStraighten(upright.straightenAngle.clamp(-45.0, 45.0));
+                        }
+                        if (mode == UprightMode.vertical || mode == UprightMode.auto || mode == UprightMode.full) {
+                          notifier.setPerspectiveY(upright.verticalPerspective.clamp(-1.0, 1.0));
+                        }
+                        notifier.commit(label: 'Upright ${mode.name}');
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
           geoSliderRow(
             label: 'Perspective X',
             value: geo.perspectiveX,

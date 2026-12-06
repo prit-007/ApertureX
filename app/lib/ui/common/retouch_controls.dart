@@ -3,8 +3,10 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../edit/active_image.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/retouch_patch.dart';
+import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
 import '../../viewport/canvas_transform.dart';
 import 'parameter_slider_row.dart';
@@ -217,19 +219,98 @@ class RetouchControls extends ConsumerWidget {
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
                           HapticFeedback.selectionClick();
                           final p = selectedPatch;
-                          final sx = (p.targetX > 0.5 ? p.targetX - 0.08 : p.targetX + 0.08).clamp(0.05, 0.95);
-                          final sy = (p.targetY > 0.5 ? p.targetY - 0.08 : p.targetY + 0.08).clamp(0.05, 0.95);
+                          double sx = (p.targetX > 0.5 ? p.targetX - 0.08 : p.targetX + 0.08).clamp(0.05, 0.95);
+                          double sy = (p.targetY > 0.5 ? p.targetY - 0.08 : p.targetY + 0.08).clamp(0.05, 0.95);
+                          final bytes = ref.read(activeImageBytesProvider);
+                          if (bytes != null) {
+                            try {
+                              final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+                              final autoSrc = await AxEngine.retouchAutoSource(
+                                decoded.rgba,
+                                decoded.width,
+                                decoded.height,
+                                targetX: p.targetX,
+                                targetY: p.targetY,
+                                radius: p.radius,
+                              );
+                              if (autoSrc != null) {
+                                sx = autoSrc.x.clamp(0.05, 0.95);
+                                sy = autoSrc.y.clamp(0.05, 0.95);
+                              }
+                            } catch (_) {}
+                          }
                           notifier.updateRetouchPatchAt(
                             selectedIndex,
                             p.copyWith(sourceX: sx, sourceY: sy),
                           );
                         },
                         icon: const Icon(Icons.replay, size: 16),
-                        label: Text(AppStrings.of(context).retouchResetSource),
+                        label: Text(AppStrings.of(context).retouchFindSource),
                       ),
+                    OutlinedButton.icon(
+                      key: const Key('retouch-detect-dust'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
+                      ),
+                      onPressed: () async {
+                        final bytes = ref.read(activeImageBytesProvider);
+                        if (bytes == null) return;
+                        HapticFeedback.selectionClick();
+                        final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+                        final spots = await AxEngine.retouchDetectDust(
+                          decoded.rgba,
+                          decoded.width,
+                          decoded.height,
+                        );
+                        for (final s in spots.take(20)) {
+                          notifier.addRetouchPatch(RetouchPatch(
+                            targetX: s.x,
+                            targetY: s.y,
+                            sourceX: (s.x > 0.5 ? s.x - 0.06 : s.x + 0.06).clamp(0.05, 0.95),
+                            sourceY: (s.y > 0.5 ? s.y - 0.06 : s.y + 0.06).clamp(0.05, 0.95),
+                            radius: s.radius.clamp(0.01, 0.15),
+                            mode: RetouchMode.remove,
+                          ));
+                        }
+                      },
+                      icon: const Icon(Icons.grain, size: 16),
+                      label: Text(AppStrings.of(context).retouchDetectDust),
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('retouch-detect-blemishes'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
+                      ),
+                      onPressed: () async {
+                        final bytes = ref.read(activeImageBytesProvider);
+                        if (bytes == null) return;
+                        HapticFeedback.selectionClick();
+                        final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+                        final spots = await AxEngine.retouchDetectBlemishes(
+                          decoded.rgba,
+                          decoded.width,
+                          decoded.height,
+                          const [],
+                        );
+                        for (final s in spots.take(20)) {
+                          notifier.addRetouchPatch(RetouchPatch(
+                            targetX: s.x,
+                            targetY: s.y,
+                            sourceX: (s.x > 0.5 ? s.x - 0.06 : s.x + 0.06).clamp(0.05, 0.95),
+                            sourceY: (s.y > 0.5 ? s.y - 0.06 : s.y + 0.06).clamp(0.05, 0.95),
+                            radius: s.radius.clamp(0.01, 0.15),
+                            mode: RetouchMode.heal,
+                          ));
+                        }
+                      },
+                      icon: const Icon(Icons.face_retouching_off, size: 16),
+                      label: Text(AppStrings.of(context).retouchDetectBlemishes),
+                    ),
                   ],
                 ),
                 const SizedBox(height: Insets.xs),
@@ -268,6 +349,16 @@ class RetouchControls extends ConsumerWidget {
                           value: RetouchMode.teethWhiten,
                           label: Text(AppStrings.of(context).retouchTeethWhiten),
                           icon: const Icon(Icons.sentiment_very_satisfied, size: 16),
+                        ),
+                        ButtonSegment<RetouchMode>(
+                          value: RetouchMode.remove,
+                          label: Text(AppStrings.of(context).retouchRemove),
+                          icon: const Icon(Icons.auto_fix_off_outlined, size: 16),
+                        ),
+                        ButtonSegment<RetouchMode>(
+                          value: RetouchMode.fill,
+                          label: Text(AppStrings.of(context).retouchFill),
+                          icon: const Icon(Icons.format_color_fill, size: 16),
                         ),
                       ],
                       selected: {currentMode},

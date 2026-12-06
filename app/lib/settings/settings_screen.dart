@@ -6,6 +6,7 @@ import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 import '../core/theme/design_tokens.dart';
 import '../core/updater/update_dialog.dart';
+import '../engine/engine.dart';
 import '../features/ai_plugins/ai_plugin_store.dart';
 import '../features/ai_plugins/ai_plugins_screen.dart';
 import '../features/guide/app_guide_screen.dart';
@@ -224,8 +225,10 @@ class SettingsScreen extends ConsumerWidget {
                         const ButtonSegment(value: 1024, label: Text('1024 MB')),
                       ],
                       selected: {tileLimit},
-                      onSelectionChanged: (s) =>
-                          ref.read(tileCacheSettingsProvider.notifier).setLimitMb(s.first),
+                      onSelectionChanged: (s) {
+                        ref.read(tileCacheSettingsProvider.notifier).setLimitMb(s.first);
+                        AxEngine.setMemoryBudget(s.first).catchError((_) => 0);
+                      },
                     ),
                   ],
                 ),

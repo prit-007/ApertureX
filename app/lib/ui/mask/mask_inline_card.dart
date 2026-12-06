@@ -231,6 +231,15 @@ class MaskInlineCard extends ConsumerWidget {
                   onChanged: (val) => notifier.updateLayerAt(i, layer.copyWith(amount: val)),
                 ),
               ],
+              MaskSlider(
+                label: AppStrings.of(context).maskRefineEdges,
+                sliderKey: const Key('mask-inline-refine-slider'),
+                value: layer.refine.clamp(0.0, 1.0),
+                min: 0.0,
+                max: 1.0,
+                displayValue: '${(layer.refine.clamp(0.0, 1.0) * 100).round()}%',
+                onChanged: (val) => notifier.updateLayerAt(i, layer.copyWith(refine: val)),
+              ),
               if (layer.maskKind == MaskKind.sky) ...[
                 MaskSlider(
                   label: 'Horizon',
