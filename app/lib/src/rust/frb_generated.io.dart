@@ -468,6 +468,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PreviewBaseSpec dco_decode_preview_base_spec(dynamic raw);
 
   @protected
+  PreviewCacheStatsInfo dco_decode_preview_cache_stats_info(dynamic raw);
+
+  @protected
   ProfileEntry dco_decode_profile_entry(dynamic raw);
 
   @protected
@@ -1026,6 +1029,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreviewBaseSpec sse_decode_preview_base_spec(SseDeserializer deserializer);
+
+  @protected
+  PreviewCacheStatsInfo sse_decode_preview_cache_stats_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ProfileEntry sse_decode_profile_entry(SseDeserializer deserializer);
@@ -1738,6 +1746,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_preview_base_spec(
     PreviewBaseSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_preview_cache_stats_info(
+    PreviewCacheStatsInfo self,
     SseSerializer serializer,
   );
 

@@ -2711,4 +2711,50 @@ class AxEngine {
   static Future<rust_advanced.ParsedDcpProfile> parseDcpProfile(
     Uint8List bytes,
   ) => rust_advanced.parseDcpProfile(bytes: bytes);
+
+  /// Reads a persistent content-addressed preview cache entry if present.
+  static Future<Uint8List?> previewCacheGet({
+    required Uint8List contentHash,
+    required int settingsHash,
+    required int width,
+    required int height,
+  }) => rust_preview.previewCacheGet(
+    contentHash: contentHash,
+    settingsHash: BigInt.from(settingsHash),
+    width: width,
+    height: height,
+  );
+
+  /// Stores a persistent content-addressed preview cache entry.
+  static Future<void> previewCachePut({
+    required Uint8List contentHash,
+    required int settingsHash,
+    required int width,
+    required int height,
+    required Uint8List rgba,
+  }) => rust_preview.previewCachePut(
+    contentHash: contentHash,
+    settingsHash: BigInt.from(settingsHash),
+    width: width,
+    height: height,
+    rgba: rgba,
+  );
+
+  /// Returns persistent preview cache entry count, total bytes, and byte budget.
+  static Future<rust_preview.PreviewCacheStatsInfo> previewCacheStats() =>
+      rust_preview.previewCacheStats();
+
+  /// Clears all entries in the persistent preview cache.
+  static Future<void> previewCacheClear() => rust_preview.previewCacheClear();
+
+  /// Batch-warms the persistent preview cache for [paths] at [targetLong].
+  static Future<int> libraryBuildPreviews({
+    required List<String> paths,
+    int targetLong = 1024,
+    int cancelToken = 0,
+  }) => rust_preview.libraryBuildPreviews(
+    paths: paths,
+    targetLong: targetLong,
+    cancelToken: BigInt.from(cancelToken),
+  );
 }

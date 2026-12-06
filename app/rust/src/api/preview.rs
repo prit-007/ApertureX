@@ -306,6 +306,119 @@ pub fn preview_prefetch(
     crate::preview::prefetch(handle, spec, layers, patches)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreviewCacheStatsInfo {
+    pub entry_count: u32,
+    pub total_bytes: u64,
+    pub budget_bytes: u64,
+}
+
+fn global_preview_cache() -> Result<crate::preview_cache::PreviewDiskCache, String> {
+    let dir = std::env::temp_dir().join("aperturex_preview_cache");
+    crate::preview_cache::PreviewDiskCache::open(dir, 256 * 1024 * 1024)
+        .map_err(|e| format!("preview cache open failed: {e}"))
+}
+
+fn hash_slice_to_32(bytes: &[u8]) -> Result<[u8; 32], String> {
+    if bytes.len() != 32 {
+        return Err(format!(
+            "expected 32-byte content hash, got {}",
+            bytes.len()
+        ));
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(bytes);
+    Ok(out)
+}
+
+pub fn preview_cache_get(
+    content_hash: Vec<u8>,
+    settings_hash: u64,
+    width: u32,
+    height: u32,
+) -> Result<Option<Vec<u8>>, String> {
+    let key = crate::preview_cache::PreviewCacheKey::new(
+        hash_slice_to_32(&content_hash)?,
+        settings_hash,
+        width,
+        height,
+        crate::preview_cache::RENDERER_VERSION,
+    );
+    global_preview_cache()?
+        .get(&key)
+        .map_err(|e| format!("preview cache get failed: {e}"))
+}
+
+pub fn preview_cache_put(
+    content_hash: Vec<u8>,
+    settings_hash: u64,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+) -> Result<(), String> {
+    let key = crate::preview_cache::PreviewCacheKey::new(
+        hash_slice_to_32(&content_hash)?,
+        settings_hash,
+        width,
+        height,
+        crate::preview_cache::RENDERER_VERSION,
+    );
+    global_preview_cache()?
+        .put(&key, &rgba)
+        .map_err(|e| format!("preview cache put failed: {e}"))
+}
+
+pub fn preview_cache_stats() -> Result<PreviewCacheStatsInfo, String> {
+    let s = global_preview_cache()?
+        .stats()
+        .map_err(|e| format!("preview cache stats failed: {e}"))?;
+    Ok(PreviewCacheStatsInfo {
+        entry_count: s.entry_count,
+        total_bytes: s.total_bytes,
+        budget_bytes: s.budget_bytes,
+    })
+}
+
+pub fn preview_cache_clear() -> Result<(), String> {
+    global_preview_cache()?
+        .clear()
+        .map_err(|e| format!("preview cache clear failed: {e}"))
+}
+
+/// Batch-warms the persistent preview cache for [paths] at [target_long].
+pub fn library_build_previews(
+    paths: Vec<String>,
+    target_long: u32,
+    cancel_token: u64,
+) -> Result<u32, String> {
+    let cache = global_preview_cache()?;
+    let mut built = 0u32;
+    for path in paths {
+        if cancel_token == u64::MAX {
+            break;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok((img, _)) = crate::decode::decode_level(&bytes, Some(&path), None, target_long)
+        else {
+            continue;
+        };
+        let content_hash = crate::sha256::sha256(&bytes);
+        let key = crate::preview_cache::PreviewCacheKey::new(
+            content_hash,
+            0,
+            img.width as u32,
+            img.height as u32,
+            crate::preview_cache::RENDERER_VERSION,
+        );
+        if cache.get(&key).ok().flatten().is_none() && cache.put(&key, &img.rgba).is_ok() {
+            built += 1;
+        }
+    }
+    Ok(built)
+}
+
 /// Bins the **cached base** (after geometry/spatial/masks) through the
 /// colour pipeline. No pixels cross the bridge — only params in, four
 /// 256-bin `Vec<u32>` channels out. Errors if no base has been baked yet.

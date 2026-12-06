@@ -12,7 +12,8 @@ import 'mask.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'retouch.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`
+// These functions are ignored because they are not marked as `pub`: `global_preview_cache`, `hash_slice_to_32`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`
 
 /// Uploads a decoded RGBA proxy into the resident store; returns a handle.
 ///
@@ -147,6 +148,49 @@ Future<void> previewPrefetch({
   spec: spec,
   layers: layers,
   retouchPatches: retouchPatches,
+);
+
+Future<Uint8List?> previewCacheGet({
+  required List<int> contentHash,
+  required BigInt settingsHash,
+  required int width,
+  required int height,
+}) => RustLib.instance.api.crateApiPreviewPreviewCacheGet(
+  contentHash: contentHash,
+  settingsHash: settingsHash,
+  width: width,
+  height: height,
+);
+
+Future<void> previewCachePut({
+  required List<int> contentHash,
+  required BigInt settingsHash,
+  required int width,
+  required int height,
+  required List<int> rgba,
+}) => RustLib.instance.api.crateApiPreviewPreviewCachePut(
+  contentHash: contentHash,
+  settingsHash: settingsHash,
+  width: width,
+  height: height,
+  rgba: rgba,
+);
+
+Future<PreviewCacheStatsInfo> previewCacheStats() =>
+    RustLib.instance.api.crateApiPreviewPreviewCacheStats();
+
+Future<void> previewCacheClear() =>
+    RustLib.instance.api.crateApiPreviewPreviewCacheClear();
+
+/// Batch-warms the persistent preview cache for [paths] at [target_long].
+Future<int> libraryBuildPreviews({
+  required List<String> paths,
+  required int targetLong,
+  required BigInt cancelToken,
+}) => RustLib.instance.api.crateApiPreviewLibraryBuildPreviews(
+  paths: paths,
+  targetLong: targetLong,
+  cancelToken: cancelToken,
 );
 
 /// Bins the **cached base** (after geometry/spatial/masks) through the
@@ -497,6 +541,31 @@ class PreviewBaseSpec {
           scale == other.scale &&
           offsetX == other.offsetX &&
           offsetY == other.offsetY;
+}
+
+class PreviewCacheStatsInfo {
+  final int entryCount;
+  final BigInt totalBytes;
+  final BigInt budgetBytes;
+
+  const PreviewCacheStatsInfo({
+    required this.entryCount,
+    required this.totalBytes,
+    required this.budgetBytes,
+  });
+
+  @override
+  int get hashCode =>
+      entryCount.hashCode ^ totalBytes.hashCode ^ budgetBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreviewCacheStatsInfo &&
+          runtimeType == other.runtimeType &&
+          entryCount == other.entryCount &&
+          totalBytes == other.totalBytes &&
+          budgetBytes == other.budgetBytes;
 }
 
 /// Dimensions of the frame a [`preview_render`] just wrote into the bound

@@ -29,6 +29,7 @@ pub mod optics;
 pub mod ort_runtime;
 pub mod panorama;
 pub mod preview;
+pub mod preview_cache;
 pub mod raw;
 pub mod retouch;
 pub mod session;

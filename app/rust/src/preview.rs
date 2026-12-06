@@ -320,6 +320,10 @@ static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::defaul
 #[cfg(test)]
 #[path = "preview/stage_cache_test.rs"]
 mod stage_cache_test;
+
+#[cfg(test)]
+#[path = "preview/cache_test.rs"]
+mod cache_test;
 static DEPTH_COMPUTE_LOCKS: LazyLock<Mutex<HashMap<u64, Arc<Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
