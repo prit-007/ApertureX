@@ -379,8 +379,30 @@ class RecipeController extends Notifier<RecipeState> {
     });
   }
 
-  void captureBefore() => _sendCommand('develop.before.capture', const {});
-  void applyBefore() => _sendCommand('develop.before.apply', const {});
+  /// Captures the current settings as this photo's "before" state.
+  ///
+  /// The capture is per-photo (it lives in the recipe state), so switching
+  /// photos never leaks one photo's before state into the next.
+  void captureBefore() {
+    state = state.copyWith(beforeRecipe: state.recipe);
+    _sendCommand('develop.before.capture', const {});
+  }
+
+  /// Restores the captured "before" settings.
+  void applyBefore() {
+    final before = state.beforeRecipe;
+    if (before == null) {
+      _sendCommand('develop.before.apply', const {});
+      return;
+    }
+    state = state.copyWith(recipe: before);
+    _sendCommand('develop.before.apply', const {});
+  }
+
+  /// Clears the captured "before" settings.
+  void clearBefore() {
+    state = state.copyWith(beforeRecipe: null);
+  }
   void copySettings({List<String>? groups}) => _sendCommand('develop.copySettings', {'groups': groups ?? []});
   void pasteSettings({List<String>? groups}) => _sendCommand('develop.pasteSettings', {'groups': groups ?? []});
 
@@ -559,6 +581,8 @@ class RecipeController extends Notifier<RecipeState> {
       historyTree: tree,
       index: 0,
     );
+    // A new photo starts without a captured "before" state.
+    state = state.copyWith(beforeRecipe: null);
     axLog(LogDomain.editor, 'Loaded recipe: $label');
   }
 

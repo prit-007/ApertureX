@@ -24,6 +24,7 @@ class RecipeState {
     this.index = 0,
     this.activeParameter,
     this.historyTree,
+    this.beforeRecipe,
   });
 
   /// Live (preview) recipe.
@@ -41,6 +42,10 @@ class RecipeState {
   /// The non-linear Git-style DAG history tree.
   final HistoryTree? historyTree;
 
+  /// The "before" settings captured for this photo (Phase 13 before/after
+  /// view). Null until the user captures them.
+  final EditRecipe? beforeRecipe;
+
   /// The committed recipe at [index].
   EditRecipe get committed => history[index].recipe;
 
@@ -53,6 +58,7 @@ class RecipeState {
     int? index,
     Object? activeParameter = _unset,
     HistoryTree? historyTree,
+    Object? beforeRecipe = _unset,
   }) {
     return RecipeState(
       recipe: recipe ?? this.recipe,
@@ -62,6 +68,9 @@ class RecipeState {
           ? this.activeParameter
           : activeParameter as Parameter?,
       historyTree: historyTree ?? this.historyTree,
+      beforeRecipe: identical(beforeRecipe, _unset)
+          ? this.beforeRecipe
+          : beforeRecipe as EditRecipe?,
     );
   }
 

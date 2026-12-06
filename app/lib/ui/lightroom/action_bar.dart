@@ -18,6 +18,7 @@ import '../../viewport/split_compare.dart';
 import '../../viewport/wiper_compare.dart';
 import '../common/history_tree_sheet.dart';
 import 'lightroom_shell.dart';
+import '../../edit/before_after_provider.dart';
 
 /// The Lightroom shell action bar: Cancel, TAT, Undo, Redo, History,
 /// Compare, Wiper, Split Compare, Exposure Assist, Snapshot Compare,
@@ -266,6 +267,21 @@ class LightroomActionBar extends ConsumerWidget {
                     icon: const Icon(Icons.wb_iridescent_outlined),
                     selectedIcon: Icon(
                       Icons.wb_iridescent,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('tray-before-after'),
+                    tooltip: 'Before / After (captured settings)',
+                    visualDensity: VisualDensity.compact,
+                    isSelected: ref.watch(beforeAfterViewProvider),
+                    onPressed: () {
+                      ref.read(beforeAfterViewProvider.notifier).toggle();
+                      HapticFeedback.selectionClick();
+                    },
+                    icon: const Icon(Icons.history_toggle_off),
+                    selectedIcon: Icon(
+                      Icons.history_toggle_off,
                       color: scheme.primary,
                     ),
                   ),
