@@ -101,6 +101,30 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
             s.controls.insert(control.to_string(), value);
             Ok(serde_json::json!({ "control": control, "value": value }))
         }
+        "develop.setState" => {
+            let section = params["section"].as_str().ok_or_else(|| {
+                EngineError::Command("develop.setState requires `section`".into())
+            })?;
+            let value = params
+                .get("value")
+                .cloned()
+                .ok_or_else(|| EngineError::Command("develop.setState requires `value`".into()))?;
+            let mut s = lock_session();
+            s.state.insert(section.to_string(), value.clone());
+            Ok(serde_json::json!({ "section": section, "value": value }))
+        }
+        "develop.getState" => {
+            let section = params["section"].as_str().ok_or_else(|| {
+                EngineError::Command("develop.getState requires `section`".into())
+            })?;
+            let s = lock_session();
+            let value = s
+                .state
+                .get(section)
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
+            Ok(serde_json::json!({ "section": section, "value": value }))
+        }
         "develop.get" => {
             let control = params["control"]
                 .as_str()
@@ -663,6 +687,30 @@ mod tests {
         assert!((session.bw_mix[1] - (-0.2)).abs() < 1e-6);
         assert_eq!(session.redeye.len(), 1);
         assert_eq!(session.redeye[0].x, 0.25);
+    }
+
+    /// Structured edit state (layers, mask groups, …) must round-trip through
+    /// the engine session.
+    #[test]
+    fn engine_execute_stores_structured_edit_state() {
+        let payload = serde_json::json!({
+            "layers": [{ "kind": 5, "mask": [0.5, 0.5] }],
+            "maskGroups": []
+        });
+        engine_execute(
+            "develop.setState".into(),
+            serde_json::json!({ "section": "layers", "value": payload["layers"] }).to_string(),
+        )
+        .expect("develop.setState");
+
+        let res = engine_execute(
+            "develop.getState".into(),
+            serde_json::json!({ "section": "layers" }).to_string(),
+        )
+        .expect("develop.getState");
+        let parsed: serde_json::Value = serde_json::from_str(&res).expect("valid json");
+        assert_eq!(parsed["value"][0]["kind"], 5);
+        assert_eq!(lock_session().state["layers"][0]["kind"], 5);
     }
 
     /// The sidecar preference must be remembered by the engine session.

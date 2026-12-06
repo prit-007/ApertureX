@@ -106,12 +106,76 @@ class RecipeController extends Notifier<RecipeState> {
   void reset(Parameter parameter) =>
       update(parameter, specOf(parameter).neutral);
 
+  static Map<String, Object?> _gradingPayload(EditRecipe r) => <String, Object?>{
+    'shadowHue': r.gradeShadowHue,
+    'shadowSat': r.gradeShadowSat,
+    'shadowLum': r.gradeShadowLum,
+    'midHue': r.gradeMidHue,
+    'midSat': r.gradeMidSat,
+    'midLum': r.gradeMidLum,
+    'highlightHue': r.gradeHighlightHue,
+    'highlightSat': r.gradeHighlightSat,
+    'highlightLum': r.gradeHighlightLum,
+    'globalHue': r.gradeGlobalHue,
+    'globalSat': r.gradeGlobalSat,
+    'globalLum': r.gradeGlobalLum,
+    'blending': r.gradeBlending,
+    'balance': r.gradeBalance,
+  };
+
+  static Map<String, Object?> _opticsPayload(EditRecipe r) => <String, Object?>{
+    'removeChromaticAberration': r.removeChromaticAberration,
+    'profileCorrections': r.profileCorrections,
+  };
+
+  static Map<String, Object?> _blurPayload(EditRecipe r) => <String, Object?>{
+    'enabled': r.blurEnabled,
+    'amount': r.blurAmount,
+    'bokehShape': r.blurBokehShape,
+  };
+
+  static Map<String, Object?> _geometryPayload(EditRecipe r) => <String, Object?>{
+    'crop': r.crop,
+    'rotation': r.rotation,
+    'flipH': r.flipH,
+    'flipV': r.flipV,
+    'straighten': r.straighten,
+    'perspectiveX': r.perspectiveX,
+    'perspectiveY': r.perspectiveY,
+    'skewX': r.skewX,
+    'skewY': r.skewY,
+  };
+
+  static List<Object?> _layersPayload(EditRecipe r) =>
+      [for (final layer in r.layers) layer.toJson()];
+
+  static List<Object?> _maskGroupsPayload(EditRecipe r) =>
+      [for (final group in r.maskGroups) group.toJson()];
+
+  static List<Object?> _retouchPayload(EditRecipe r) =>
+      [for (final patch in r.retouchPatches) patch.toJson()];
+
+  /// Mirrors a structured part of the recipe (layers, mask groups, retouch
+  /// patches, point colours, …) into the engine session.
+  ///
+  /// Phase 5 asks for a single JSON command protocol: the engine session has
+  /// to know about every edit, not only the scalar sliders.
+  void _sendState(String section, Object? value) {
+    _sendCommand('develop.setState', {'section': section, 'value': value});
+  }
+
   void _sendCommand(String command, Map<String, Object?> params) {
     final payload = jsonEncode(params);
     if (commandSink != null) {
       commandSink!.call(command, payload);
-    } else if (AxEngine.isNativeInitialized) {
+      return;
+    }
+    if (!AxEngine.isNativeInitialized) return;
+    try {
       AxEngine.engineExecute(command, paramsJson: payload).ignore();
+    } catch (_) {
+      // A command the engine does not know (or a bridge that is not wired)
+      // must never break the editor: the recipe stays the source of truth.
     }
   }
 
@@ -187,6 +251,7 @@ class RecipeController extends Notifier<RecipeState> {
       ),
     };
     state = state.copyWith(recipe: recipe);
+    _sendState('grading', _gradingPayload(state.recipe));
   }
 
   /// Applies 2D trackball deltas to a color grading wheel:
@@ -230,6 +295,7 @@ class RecipeController extends Notifier<RecipeState> {
         gradeBalance: balance?.clamp(-1.0, 1.0),
       ),
     );
+    _sendState('grading', _gradingPayload(state.recipe));
   }
 
   /// Updates the global color grading wheel (hue `0..360`, sat `0..1`, lum `-1..1`).
@@ -245,6 +311,7 @@ class RecipeController extends Notifier<RecipeState> {
         gradeGlobalLum: lum?.clamp(-1.0, 1.0),
       ),
     );
+    _sendState('grading', _gradingPayload(state.recipe));
   }
 
   /// Rotates by [delta] quarter turns clockwise.
@@ -307,6 +374,7 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(removeChromaticAberration: value),
     );
+    _sendState('optics', _opticsPayload(state.recipe));
     commit(label: 'Remove CA');
   }
 
@@ -326,6 +394,7 @@ class RecipeController extends Notifier<RecipeState> {
         blurAmount: nextAmount,
       ),
     );
+    _sendState('blur', _blurPayload(state.recipe));
     commit(label: 'Lens Blur');
   }
 
@@ -333,6 +402,7 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(blurBokehShape: shapeIndex),
     );
+    _sendState('blur', _blurPayload(state.recipe));
     commit(label: 'Bokeh Shape');
   }
 
@@ -344,6 +414,11 @@ class RecipeController extends Notifier<RecipeState> {
         depthSidecarPath: sidecarPath ?? state.recipe.depthSidecarPath,
       ),
     );
+    _sendState('depth', <String, Object?>{
+      'sidecar': state.recipe.depthSidecar,
+      'sidecarPath': state.recipe.depthSidecarPath,
+      'depthField': state.recipe.depthField?.toJson(),
+    });
   }
 
   void setShaderLabPreset(int preset) {
@@ -418,6 +493,7 @@ class RecipeController extends Notifier<RecipeState> {
     }
     if (flipH != null) recipe = recipe.copyWith(flipH: flipH);
     state = state.copyWith(recipe: recipe);
+    _sendState('geometry', _geometryPayload(state.recipe));
     commit(label: 'Crop');
   }
 
@@ -427,6 +503,7 @@ class RecipeController extends Notifier<RecipeState> {
   /// Applies a shareable look (tool definition) onto the current recipe with optional [amount] (0.0 to 2.0).
   void applyTool(ToolDefinition tool, {double amount = 1.0}) {
     state = state.copyWith(recipe: tool.applyTo(state.recipe, amount: amount));
+    _sendState('recipe', state.recipe.toJson());
     axLog(LogDomain.preset, 'Applied tool preset: ${tool.name} at ${(amount * 100).round()}%');
   }
 
@@ -437,6 +514,7 @@ class RecipeController extends Notifier<RecipeState> {
         layers: [...state.recipe.layers, layer],
       ),
     );
+    _sendState('layers', _layersPayload(state.recipe));
     axLog(LogDomain.editor, 'Added mask layer: ${layer.maskKind.name}');
   }
 
@@ -446,6 +524,7 @@ class RecipeController extends Notifier<RecipeState> {
     if (index < 0 || index >= layers.length) return;
     final removed = layers.removeAt(index);
     state = state.copyWith(recipe: state.recipe.copyWith(layers: layers));
+    _sendState('layers', _layersPayload(state.recipe));
     axLog(LogDomain.editor, 'Removed mask layer at $index: ${removed.maskKind.name}');
   }
 
@@ -456,11 +535,13 @@ class RecipeController extends Notifier<RecipeState> {
     if (index < 0 || index >= layers.length) return;
     layers[index] = layer;
     state = state.copyWith(recipe: state.recipe.copyWith(layers: layers));
+    _sendState('layers', _layersPayload(state.recipe));
     axLog(LogDomain.editor, 'Updated mask layer at $index: ${layer.maskKind.name}');
   }
 
   void clearLayers() {
     state = state.copyWith(recipe: state.recipe.copyWith(layers: const []));
+    _sendState('layers', _layersPayload(state.recipe));
     axLog(LogDomain.editor, 'Cleared all mask layers');
   }
 
@@ -471,6 +552,7 @@ class RecipeController extends Notifier<RecipeState> {
         maskGroups: [...state.recipe.maskGroups, group],
       ),
     );
+    _sendState('maskGroups', _maskGroupsPayload(state.recipe));
     axLog(LogDomain.editor, 'Added mask group: ${group.name}');
   }
 
@@ -482,6 +564,7 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(maskGroups: groups),
     );
+    _sendState('maskGroups', _maskGroupsPayload(state.recipe));
     axLog(LogDomain.editor, 'Updated mask group: ${group.name}');
   }
 
@@ -497,6 +580,8 @@ class RecipeController extends Notifier<RecipeState> {
         layers: layers,
       ),
     );
+    _sendState('maskGroups', _maskGroupsPayload(state.recipe));
+    _sendState('layers', _layersPayload(state.recipe));
     axLog(LogDomain.editor, 'Removed mask group: $groupId');
   }
 
@@ -512,6 +597,7 @@ class RecipeController extends Notifier<RecipeState> {
         layers: [...state.recipe.layers, member],
       ),
     );
+    _sendState('layers', _layersPayload(state.recipe));
   }
 
   /// Updates join operation of the layer at [index].
@@ -528,6 +614,7 @@ class RecipeController extends Notifier<RecipeState> {
         retouchPatches: [...state.recipe.retouchPatches, patch],
       ),
     );
+    _sendState('retouchPatches', _retouchPayload(state.recipe));
     commit(
       label: switch (patch.mode) {
         RetouchMode.heal => 'Heal',
@@ -549,6 +636,7 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(retouchPatches: patches),
     );
+    _sendState('retouchPatches', _retouchPayload(state.recipe));
   }
 
   /// Removes the retouch patch at [index].
@@ -568,6 +656,7 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(retouchPatches: const []),
     );
+    _sendState('retouchPatches', _retouchPayload(state.recipe));
     commit(label: 'Clear Retouch');
   }
 
@@ -583,6 +672,7 @@ class RecipeController extends Notifier<RecipeState> {
     );
     // A new photo starts without a captured "before" state.
     state = state.copyWith(beforeRecipe: null);
+    _sendState('recipe', recipe.toJson());
     axLog(LogDomain.editor, 'Loaded recipe: $label');
   }
 
@@ -590,6 +680,7 @@ class RecipeController extends Notifier<RecipeState> {
   /// as a new history node on the active branch without wiping previous DAG history.
   void restoreRecipe(EditRecipe recipe, {String label = 'Restore Snapshot'}) {
     state = state.copyWith(recipe: recipe);
+    _sendState('recipe', recipe.toJson());
     commit(label: label);
   }
 
@@ -716,6 +807,9 @@ class RecipeController extends Notifier<RecipeState> {
       list.add(sample);
     }
     state = state.copyWith(recipe: state.recipe.copyWith(pointColors: list));
+    _sendState('pointColors', [
+      for (final point in state.recipe.pointColors) point.toJson(),
+    ]);
   }
 
   /// Dispatches `develop.auto` through the command sink / engine.
@@ -827,6 +921,7 @@ class RecipeController extends Notifier<RecipeState> {
       );
     }
     state = state.copyWith(recipe: next);
+    _sendState('recipe', next.toJson());
     commit(label: 'Paste Previous');
   }
 

@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aperturex/edit/adjustment_layer.dart';
 import 'package:aperturex/edit/parameter.dart';
+import 'package:aperturex/edit/retouch_patch.dart';
 import 'package:aperturex/edit/recipe.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 
@@ -44,6 +46,36 @@ void main() {
     expect(recorded.last.$1, 'develop.redeye.set');
     expect(recorded.last.$2['spots'], hasLength(1));
     expect(container.read(recipeControllerProvider).recipe.redeyeSpots, hasLength(1));
+  });
+
+  test('structured edits are mirrored into the engine state', () {
+    final recorded = <(String, Map<String, dynamic>)>[];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final controller = container.read(recipeControllerProvider.notifier);
+    controller.commandSink = (cmd, paramsJson) {
+      recorded.add((cmd, jsonDecode(paramsJson) as Map<String, dynamic>));
+    };
+
+    controller.addLayer(const AdjustmentLayer(maskKind: MaskKind.sky));
+    expect(recorded.last.$1, 'develop.setState');
+    expect(recorded.last.$2['section'], 'layers');
+    expect(recorded.last.$2['value'], hasLength(1));
+
+    controller.addRetouchPatch(
+      const RetouchPatch(targetX: 0.5, targetY: 0.5, sourceX: 0.4, sourceY: 0.4),
+    );
+    expect(recorded.last.$2['section'], 'retouchPatches');
+    expect(recorded.last.$2['value'], hasLength(1));
+
+    controller.setGradeGlobal(blending: 0.8);
+    expect(recorded.last.$2['section'], 'grading');
+    expect((recorded.last.$2['value'] as Map)['blending'], 0.8);
+
+    controller.applyCrop(crop: const <double>[0.1, 0.1, 0.9, 0.9]);
+    expect(recorded.last.$2['section'], 'geometry');
+    expect((recorded.last.$2['value'] as Map)['crop'], <double>[0.1, 0.1, 0.9, 0.9]);
   });
 
   test('recipeControllerUndoRedoRespectsEditFloor', () {

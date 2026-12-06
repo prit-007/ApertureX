@@ -7,6 +7,10 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 pub struct EngineSession {
     pub active_photo: Option<u64>,
     pub controls: HashMap<String, f64>,
+    /// Structured edit state (layers, mask groups, retouch patches, point
+    /// colours, …) mirrored from the Dart recipe so the engine session is
+    /// the single source of truth for the whole edit.
+    pub state: HashMap<String, serde_json::Value>,
     pub previous_controls: Option<HashMap<String, f64>>,
     pub before_controls: Option<HashMap<String, f64>>,
     pub copied_controls: Option<HashMap<String, f64>>,
@@ -27,6 +31,7 @@ impl Default for EngineSession {
         Self {
             active_photo: None,
             controls: HashMap::new(),
+            state: HashMap::new(),
             previous_controls: None,
             before_controls: None,
             copied_controls: None,
