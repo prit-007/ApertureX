@@ -1,5 +1,4 @@
-import 'dart:convert';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData, HapticFeedback;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +13,7 @@ import '../common/mask_controls.dart'
     show aiMaskInferringProvider, aiMaskStatusMessageProvider, maskRefinerProvider;
 import 'mask_color_grading_section.dart';
 import '../../edit/brush_mask_params.dart';
+import 'mask_effects_sheet.dart';
 
 const List<String> _zoneRomans = [
   '0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'
@@ -285,39 +285,36 @@ class MaskInlineCard extends ConsumerWidget {
                         visualDensity: VisualDensity.compact,
                         onPressed: () {
                           HapticFeedback.selectionClick();
-                          notifier.updateLayerAt(
-                            i,
-                            layer.copyWith(
-                              effectId: eff.id,
-                              exposure: eff.adjust['exposure'] ?? layer.exposure,
-                              contrast: eff.adjust['contrast'] ?? layer.contrast,
-                              highlights: eff.adjust['highlights'] ?? layer.highlights,
-                              shadows: eff.adjust['shadows'] ?? layer.shadows,
-                              saturation: eff.adjust['saturation'] ?? layer.saturation,
-                              temperature: eff.adjust['temperature'] ?? layer.temperature,
-                            ),
-                          );
-                        },
-                      ),
-                    ActionChip(
-                      key: const Key('mask-effect-export-json'),
-                      avatar: const Icon(Icons.upload_file, size: 14),
-                      label: const Text('.lceffect', style: TextStyle(fontSize: 11)),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        final payload = jsonEncode({
-                          'id': layer.effectId ?? 'custom',
-                          'adjust': {
+                          final applied = eff.applyTo(<String, double>{
                             'exposure': layer.exposure,
                             'contrast': layer.contrast,
                             'highlights': layer.highlights,
                             'shadows': layer.shadows,
                             'saturation': layer.saturation,
                             'temperature': layer.temperature,
-                          },
-                        });
-                        Clipboard.setData(ClipboardData(text: payload));
+                          });
+                          notifier.updateLayerAt(
+                            i,
+                            layer.copyWith(
+                              effectId: eff.id,
+                              exposure: applied['exposure'] ?? layer.exposure,
+                              contrast: applied['contrast'] ?? layer.contrast,
+                              highlights: applied['highlights'] ?? layer.highlights,
+                              shadows: applied['shadows'] ?? layer.shadows,
+                              saturation: applied['saturation'] ?? layer.saturation,
+                              temperature: applied['temperature'] ?? layer.temperature,
+                            ),
+                          );
+                        },
+                      ),
+                    ActionChip(
+                      key: const Key('mask-effects-open'),
+                      avatar: const Icon(Icons.bookmarks_outlined, size: 14),
+                      label: const Text('Effects', style: TextStyle(fontSize: 11)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
                         HapticFeedback.selectionClick();
+                        MaskEffectsSheet.show(context, layer: layer);
                       },
                     ),
                   ],
