@@ -62,12 +62,19 @@ pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevel
     type DecodeCacheEntry = (u32, u32, Vec<u8>, u8);
     static DECODE_CACHE: LazyLock<Mutex<HashMap<(u64, u32), DecodeCacheEntry>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
+    static DISK_CACHE: LazyLock<Mutex<Option<crate::disk_cache::DiskCache>>> =
+        LazyLock::new(|| {
+            let dir = std::env::temp_dir().join("aperturex_decode_cache");
+            let cap = crate::decode::default_disk_cache_bytes(64);
+            Mutex::new(crate::disk_cache::DiskCache::new(&dir, cap).ok())
+        });
 
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in &jpeg {
         hash ^= b as u64;
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
+    let disk_key = format!("jpeg_{hash:016x}_{target_long}");
     if let Ok(guard) = DECODE_CACHE.lock() {
         if let Some((w, h, rgba, lvl)) = guard.get(&(hash, target_long)) {
             return Ok(DecodedLevelImage {
@@ -80,6 +87,28 @@ pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevel
             });
         }
     }
+    if let Ok(mut dguard) = DISK_CACHE.lock() {
+        if let Some(dc) = dguard.as_mut() {
+            if let Some(blob) = dc.get(&disk_key) {
+                if blob.len() >= 9 {
+                    let w = u32::from_be_bytes([blob[0], blob[1], blob[2], blob[3]]);
+                    let h = u32::from_be_bytes([blob[4], blob[5], blob[6], blob[7]]);
+                    let lvl = blob[8];
+                    let rgba = blob[9..].to_vec();
+                    if rgba.len() == (w as usize) * (h as usize) * 4 {
+                        return Ok(DecodedLevelImage {
+                            image: RgbaImage {
+                                width: w,
+                                height: h,
+                                rgba,
+                            },
+                            level: lvl,
+                        });
+                    }
+                }
+            }
+        }
+    }
 
     let (img, lvl) = decode::decode_level(&jpeg, target_long)?;
     let w = img.width as u32;
@@ -90,6 +119,16 @@ pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevel
             guard.clear();
         }
         guard.insert((hash, target_long), (w, h, img.rgba.clone(), level));
+    }
+    if let Ok(mut dguard) = DISK_CACHE.lock() {
+        if let Some(dc) = dguard.as_mut() {
+            let mut blob = Vec::with_capacity(9 + img.rgba.len());
+            blob.extend_from_slice(&w.to_be_bytes());
+            blob.extend_from_slice(&h.to_be_bytes());
+            blob.push(level);
+            blob.extend_from_slice(&img.rgba);
+            let _ = dc.put(&disk_key, &blob);
+        }
     }
     Ok(DecodedLevelImage {
         image: RgbaImage {

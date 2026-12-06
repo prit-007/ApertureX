@@ -641,6 +641,97 @@ mod tests {
         let out = apply_dng_opcodes(&src, 8, 8, &ops);
         assert_ne!(out, src);
     }
+
+    #[test]
+    fn lensfun_lookup_and_dng_opcodes_work() {
+        let p = lookup_lensfun_profile("Canon RF 24-70mm f/2.8L IS USM").unwrap();
+        assert_eq!(p.maker, "Canon");
+        assert!(!p.to_dng_opcodes().is_empty());
+        assert!(lookup_lensfun_profile("Unknown Experimental Glass").is_none());
+    }
+}
+
+/// Curated Lensfun-compatible lens calibration profile.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LensfunProfile {
+    pub maker: &'static str,
+    pub model: &'static str,
+    pub crop_factor: f32,
+    pub distortion_a: f32,
+    pub distortion_b: f32,
+    pub distortion_c: f32,
+    pub vignette_k1: f32,
+    pub vignette_k2: f32,
+}
+
+impl LensfunProfile {
+    pub fn to_dng_opcodes(&self) -> Vec<DngOpcode> {
+        vec![
+            DngOpcode::WarpRectilinear([
+                self.distortion_a,
+                self.distortion_b,
+                self.distortion_c,
+                0.0,
+            ]),
+            DngOpcode::FixVignetteRadial([self.vignette_k1, self.vignette_k2, 0.0, 0.0]),
+        ]
+    }
+}
+
+/// Looks up a curated Lensfun profile by case-insensitive substring match on lens model.
+pub fn lookup_lensfun_profile(lens_name: &str) -> Option<LensfunProfile> {
+    const DB: &[LensfunProfile] = &[
+        LensfunProfile {
+            maker: "Canon",
+            model: "RF 24-70mm f/2.8L IS USM",
+            crop_factor: 1.0,
+            distortion_a: 0.008,
+            distortion_b: -0.028,
+            distortion_c: 0.012,
+            vignette_k1: 0.28,
+            vignette_k2: 0.12,
+        },
+        LensfunProfile {
+            maker: "Sony",
+            model: "FE 24-70mm f/2.8 GM II",
+            crop_factor: 1.0,
+            distortion_a: 0.006,
+            distortion_b: -0.024,
+            distortion_c: 0.010,
+            vignette_k1: 0.25,
+            vignette_k2: 0.10,
+        },
+        LensfunProfile {
+            maker: "Nikon",
+            model: "NIKKOR Z 24-70mm f/2.8 S",
+            crop_factor: 1.0,
+            distortion_a: 0.005,
+            distortion_b: -0.020,
+            distortion_c: 0.008,
+            vignette_k1: 0.22,
+            vignette_k2: 0.08,
+        },
+        LensfunProfile {
+            maker: "Fujifilm",
+            model: "XF 18-55mm f/2.8-4 R LM OIS",
+            crop_factor: 1.5,
+            distortion_a: 0.010,
+            distortion_b: -0.035,
+            distortion_c: 0.014,
+            vignette_k1: 0.30,
+            vignette_k2: 0.11,
+        },
+    ];
+    let q = lens_name.trim().to_ascii_lowercase();
+    if q.is_empty() {
+        return None;
+    }
+    DB.iter()
+        .find(|p| {
+            let m = p.model.to_ascii_lowercase();
+            q.contains(&m) || m.contains(&q)
+        })
+        .copied()
 }
 
 /// DNG OpcodeList2/3 subset for embedded lens profile corrections.

@@ -1,5 +1,10 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/log/activity_log.dart' show LogDomain, LogLevel;
+import '../core/log/log_providers.dart' show axLog;
+import '../engine/engine.dart';
 import '../viewport/compare_hold.dart';
 import 'recipe_controller.dart';
 import 'snapshots_provider.dart';
@@ -38,6 +43,7 @@ class BeforeAfterView extends Notifier<bool> {
     }
     ref.read(compareHoldProvider.notifier).set(true);
     state = true;
+    _syncEngine(true);
   }
 
   void _showAfter() {
@@ -47,6 +53,37 @@ class BeforeAfterView extends Notifier<bool> {
     ref.read(snapshotCompareRecipeProvider.notifier).setRecipe(null);
     ref.read(compareHoldProvider.notifier).set(false);
     state = false;
+    _syncEngine(false);
+  }
+
+  void _syncEngine(bool enabled) {
+    try {
+      unawaited(
+        AxEngine.engineExecute(
+          'develop.beforeAfter',
+          paramsJson: '{"enabled":$enabled}',
+        ).then<void>(
+          (_) {},
+          onError: (Object e, StackTrace st) {
+            axLog(
+              LogDomain.engine,
+              'Before/after engine sync failed',
+              level: LogLevel.debug,
+              error: '$e',
+              stack: '$st',
+            );
+          },
+        ),
+      );
+    } catch (e, st) {
+      axLog(
+        LogDomain.engine,
+        'Before/after engine sync skipped (engine unavailable)',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
+    }
   }
 }
 
