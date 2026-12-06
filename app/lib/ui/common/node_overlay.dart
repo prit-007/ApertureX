@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
+import '../../edit/mask_algebra.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../settings/app_settings.dart';
@@ -237,6 +238,7 @@ class NodeOverlayState extends ConsumerState<NodeOverlay> {
                   rubyColor: rubylith.color.color,
                   rubyOpacity: rubylith.opacity,
                   showRubylith: rubylith.showOverlay,
+                  viewMode: rubylith.viewMode,
                 ),
               );
             },
@@ -725,6 +727,7 @@ class _NodesPainter extends CustomPainter {
     this.rubyColor = const Color(0xFFE53935),
     this.rubyOpacity = 0.5,
     this.showRubylith = true,
+    this.viewMode = MaskOverlayView.color,
   });
 
   final List<AdjustmentLayer> layers;
@@ -738,6 +741,7 @@ class _NodesPainter extends CustomPainter {
   final Color rubyColor;
   final double rubyOpacity;
   final bool showRubylith;
+  final MaskOverlayView viewMode;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -905,13 +909,29 @@ class _NodesPainter extends CustomPainter {
           final guideLen = math.max(size.width, size.height);
           if (selected && showRubylith) {
             final washAlpha = (rubyOpacity * 0.55).clamp(0.05, 0.45);
+            final maskedColor = switch (viewMode) {
+              MaskOverlayView.color ||
+              MaskOverlayView.colorOnBw =>
+                rubyColor.withValues(alpha: washAlpha),
+              MaskOverlayView.whiteOnBlack => Colors.white.withValues(alpha: 0.9),
+              MaskOverlayView.imageOnBw ||
+              MaskOverlayView.imageOnBlack ||
+              MaskOverlayView.imageOnWhite =>
+                Colors.transparent,
+            };
+            final unmaskedColor = switch (viewMode) {
+              MaskOverlayView.color => Colors.transparent,
+              MaskOverlayView.colorOnBw => Colors.black.withValues(alpha: 0.25),
+              MaskOverlayView.imageOnBw => Colors.grey.withValues(alpha: 0.35),
+              MaskOverlayView.imageOnBlack ||
+              MaskOverlayView.whiteOnBlack =>
+                Colors.black.withValues(alpha: 0.85),
+              MaskOverlayView.imageOnWhite => Colors.white.withValues(alpha: 0.85),
+            };
             final linearShader = LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                rubyColor.withValues(alpha: washAlpha),
-                Colors.transparent,
-              ],
+              colors: [maskedColor, unmaskedColor],
             ).createShader(Rect.fromPoints(s, e));
             canvas.drawRect(
               Offset.zero & size,
@@ -1244,5 +1264,6 @@ class _NodesPainter extends CustomPainter {
       old.isRefine != isRefine ||
       old.rubyColor != rubyColor ||
       old.rubyOpacity != rubyOpacity ||
-      old.showRubylith != showRubylith;
+      old.showRubylith != showRubylith ||
+      old.viewMode != viewMode;
 }
