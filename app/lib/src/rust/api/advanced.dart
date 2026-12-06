@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_pv`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// Returns the deterministic 64-bit hash for key develop controls.
 Future<BigInt> settingsHash64({
@@ -38,3 +39,49 @@ Future<int> migrateProcessVersion({
   fromVersion: fromVersion,
   toVersion: toVersion,
 );
+
+/// Parses a `.cube` 3D LUT text file into a flattened RGB float list.
+Future<ParsedCubeLut> parseCubeLut({required String text}) =>
+    RustLib.instance.api.crateApiAdvancedParseCubeLut(text: text);
+
+/// Parses a binary `.dcp` camera profile header or JSON descriptor.
+Future<ParsedDcpProfile> parseDcpProfile({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiAdvancedParseDcpProfile(bytes: bytes);
+
+/// Bridge result for a parsed `.cube` 3D LUT file.
+class ParsedCubeLut {
+  final int size;
+  final Float32List rgbTriples;
+
+  const ParsedCubeLut({required this.size, required this.rgbTriples});
+
+  @override
+  int get hashCode => size.hashCode ^ rgbTriples.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ParsedCubeLut &&
+          runtimeType == other.runtimeType &&
+          size == other.size &&
+          rgbTriples == other.rgbTriples;
+}
+
+/// Bridge result for a parsed `.dcp` camera profile.
+class ParsedDcpProfile {
+  final String name;
+  final Float32List colorMatrix;
+
+  const ParsedDcpProfile({required this.name, required this.colorMatrix});
+
+  @override
+  int get hashCode => name.hashCode ^ colorMatrix.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ParsedDcpProfile &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          colorMatrix == other.colorMatrix;
+}

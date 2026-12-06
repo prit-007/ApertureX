@@ -32,3 +32,64 @@ pub fn migrate_process_version(from_version: u8, to_version: u8) -> u8 {
         &mut std::collections::HashMap::new(),
     ) as u8
 }
+
+/// Bridge result for a parsed `.cube` 3D LUT file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParsedCubeLut {
+    pub size: u32,
+    pub rgb_triples: Vec<f32>,
+}
+
+/// Bridge result for a parsed `.dcp` camera profile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParsedDcpProfile {
+    pub name: String,
+    pub color_matrix: Vec<f32>,
+}
+
+/// Parses a `.cube` 3D LUT text file into a flattened RGB float list.
+pub fn parse_cube_lut(text: String) -> Result<ParsedCubeLut, String> {
+    let (size, entries) = crate::advanced::parse_cube_lut(&text)?;
+    let mut rgb_triples = Vec::with_capacity(entries.len() * 3);
+    for [r, g, b] in entries {
+        rgb_triples.push(r);
+        rgb_triples.push(g);
+        rgb_triples.push(b);
+    }
+    Ok(ParsedCubeLut { size, rgb_triples })
+}
+
+/// Parses a binary `.dcp` camera profile header or JSON descriptor.
+pub fn parse_dcp_profile(bytes: Vec<u8>) -> Result<ParsedDcpProfile, String> {
+    let p = crate::advanced::parse_dcp_profile(&bytes)?;
+    Ok(ParsedDcpProfile {
+        name: p.name,
+        color_matrix: p.color_matrix.to_vec(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_cube_and_dcp_roundtrip_and_reject_invalid() {
+        let mut cube = String::from("LUT_3D_SIZE 2\n");
+        for b in 0..2 {
+            for g in 0..2 {
+                for r in 0..2 {
+                    cube.push_str(&format!("{r}.0 {g}.0 {b}.0\n"));
+                }
+            }
+        }
+        let parsed = parse_cube_lut(cube).expect("valid cube");
+        assert_eq!(parsed.size, 2);
+        assert_eq!(parsed.rgb_triples.len(), 24);
+        assert!(parse_cube_lut("not a cube".into()).is_err());
+
+        let dcp = parse_dcp_profile(b"II*\x00\x08\x00\x00\x00".to_vec()).expect("valid dcp");
+        assert!(!dcp.name.is_empty());
+        assert_eq!(dcp.color_matrix.len(), 9);
+        assert!(parse_dcp_profile(b"BAD".to_vec()).is_err());
+    }
+}

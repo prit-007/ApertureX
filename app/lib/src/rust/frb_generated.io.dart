@@ -453,6 +453,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  ParsedCubeLut dco_decode_parsed_cube_lut(dynamic raw);
+
+  @protected
+  ParsedDcpProfile dco_decode_parsed_dcp_profile(dynamic raw);
+
+  @protected
   PhotoInfo dco_decode_photo_info(dynamic raw);
 
   @protected
@@ -1005,6 +1011,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  ParsedCubeLut sse_decode_parsed_cube_lut(SseDeserializer deserializer);
+
+  @protected
+  ParsedDcpProfile sse_decode_parsed_dcp_profile(SseDeserializer deserializer);
 
   @protected
   PhotoInfo sse_decode_photo_info(SseDeserializer deserializer);
@@ -1705,6 +1717,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_parsed_cube_lut(ParsedCubeLut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_parsed_dcp_profile(
+    ParsedDcpProfile self,
     SseSerializer serializer,
   );
 

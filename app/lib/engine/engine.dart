@@ -18,6 +18,7 @@ import '../edit/geometry_spec.dart';
 import '../edit/recipe.dart' show PointColorDef;
 import '../edit/retouch_patch.dart';
 import '../settings/export_branding_settings.dart' show ExportBrandingSettings;
+import '../src/rust/api/advanced.dart' as rust_advanced;
 import '../src/rust/api/blur.dart' as rust_blur;
 import '../src/rust/api/color.dart' as rust_color;
 import '../src/rust/api/compositing.dart' as rust_compositing;
@@ -2701,4 +2702,13 @@ class AxEngine {
   /// used to invalidate thumbnail / preview caches when the edit changes.
   static Future<int> photoSettingsHash(int id) =>
       rust_query.photoSettingsHash(id: BigInt.from(id)).then((v) => v.toInt());
+
+  /// Parses a `.cube` 3D LUT text file via the Rust engine.
+  static Future<rust_advanced.ParsedCubeLut> parseCubeLut(String text) =>
+      rust_advanced.parseCubeLut(text: text);
+
+  /// Parses a binary `.dcp` camera profile header or JSON descriptor via Rust.
+  static Future<rust_advanced.ParsedDcpProfile> parseDcpProfile(
+    Uint8List bytes,
+  ) => rust_advanced.parseDcpProfile(bytes: bytes);
 }
