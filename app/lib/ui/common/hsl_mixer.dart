@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe_controller.dart';
+import '../../engine/engine.dart';
 import 'pro_controls.dart';
 
 /// Lightroom-style HSL color mixer: pick one of eight colour bands, then shift
@@ -177,15 +178,40 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                   final isBw = ref.watch(
                     recipeControllerProvider.select((s) => s.recipe.saturation <= -0.999),
                   );
-                  return FilterChip(
-                    key: const Key('hsl-treatment-bw'),
-                    label: const Text('B&W', style: TextStyle(fontSize: 11)),
-                    selected: isBw,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (bw) {
-                      HapticFeedback.selectionClick();
-                      ref.read(recipeControllerProvider.notifier).setTreatment(bw ? 'bw' : 'color');
-                    },
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilterChip(
+                        key: const Key('hsl-treatment-bw'),
+                        label: const Text('B&W', style: TextStyle(fontSize: 11)),
+                        selected: isBw,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (bw) {
+                          HapticFeedback.selectionClick();
+                          ref.read(recipeControllerProvider.notifier).setTreatment(bw ? 'bw' : 'color');
+                        },
+                      ),
+                      if (isBw) ...[
+                        const SizedBox(width: 4),
+                        ActionChip(
+                          key: const Key('hsl-auto-bw-mix'),
+                          label: const Text('Auto', style: TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            if (AxEngine.isNativeInitialized) {
+                              AxEngine.engineExecute('develop.autoBwMix').catchError((_) => '{}');
+                            }
+                            final notifier = ref.read(recipeControllerProvider.notifier);
+                            const presetMix = [0.18, 0.24, 0.12, -0.08, -0.14, -0.22, -0.1, 0.08];
+                            for (var b = 0; b < 8; b++) {
+                              notifier.setHsl(b, luminance: presetMix[b]);
+                            }
+                            notifier.commit(label: 'Auto B&W Mix');
+                          },
+                        ),
+                      ],
+                    ],
                   );
                 },
               ),

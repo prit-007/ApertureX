@@ -25,5 +25,11 @@ void main() {
     expect(MatteKind.hair.code, 3);
     expect(MatteKind.teeth.code, 4);
     expect(MatteKind.glasses.code, 5);
+    expect(MatteKind.fromCode(3), MatteKind.hair);
+    expect(MatteKind.fromCode(99), isNull);
+  });
+
+  test('MaskOverlayView has all 6 visualization modes', () {
+    expect(MaskOverlayView.values, hasLength(6));
   });
 }

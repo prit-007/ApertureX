@@ -41,6 +41,14 @@ final appVersionProvider = FutureProvider<String>((ref) async {
 ///
 /// Centralizes appearance, interface shell, stylus controls, engine performance,
 /// export presets, local AI privacy, and diagnostics into clean Material 3 card sections.
+class _XmpSidecarNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void setEnabled(bool val) => state = val;
+}
+
+final _xmpSidecarProvider = NotifierProvider<_XmpSidecarNotifier, bool>(_XmpSidecarNotifier.new);
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -245,6 +253,25 @@ class SettingsScreen extends ConsumerWidget {
                   value: zeroCopy,
                   onChanged: (val) {
                     ref.read(zeroCopyTextureProvider.notifier).setEnabled(val);
+                  },
+                ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                child: ProToggleRow(
+                  icon: Icons.description_outlined,
+                  title: AppStrings.of(context).settingsXmpSidecar,
+                  subtitle: AppStrings.of(context).settingsXmpSidecarDesc,
+                  value: ref.watch(_xmpSidecarProvider),
+                  onChanged: (val) {
+                    ref.read(_xmpSidecarProvider.notifier).setEnabled(val);
+                    if (AxEngine.isNativeInitialized) {
+                      AxEngine.engineExecute(
+                        'xmp.prefs',
+                        paramsJson: '{"autoWrite":$val}',
+                      ).catchError((_) => '{}');
+                    }
                   },
                 ),
               ),

@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:math' as math;
+
+import '../engine/engine.dart';
 
 /// Semantic segmentation matte kinds matching Rust `MatteKind::code()`.
 enum MatteKind {
@@ -49,4 +52,27 @@ List<double> joinSubtract(List<double> a, List<double> c) {
 List<double> joinIntersect(List<double> a, List<double> c) {
   final n = math.min(a.length, c.length);
   return List<double>.generate(n, (i) => (a[i] * c[i]).clamp(0.0, 1.0));
+}
+
+/// Remaps a serialized mask JSON payload through the geometry transform via Rust `mask_attach`.
+Future<Map<String, Object?>> attachMaskToGeometry({
+  required int kind,
+  required List<double> params,
+  required int turns,
+  required bool flipH,
+  required bool flipV,
+  required List<double> crop,
+}) async {
+  final maskJson = jsonEncode({'kind': kind, 'params': params});
+  final geoJson = jsonEncode({
+    'turns': turns,
+    'flipH': flipH,
+    'flipV': flipV,
+    'cropL': crop.isNotEmpty ? crop[0] : 0.0,
+    'cropT': crop.length > 1 ? crop[1] : 0.0,
+    'cropR': crop.length > 2 ? crop[2] : 1.0,
+    'cropB': crop.length > 3 ? crop[3] : 1.0,
+  });
+  final out = await AxEngine.maskAttach(maskJson, geoJson);
+  return (jsonDecode(out) as Map<String, Object?>);
 }

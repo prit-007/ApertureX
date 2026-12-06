@@ -1251,6 +1251,22 @@ class AppStrings {
         'zh': '完全',
       }, 'Full');
 
+  String get settingsXmpSidecar => _t({
+        'es': 'Sidecar XMP automático',
+        'de': 'Automatisches XMP-Sidecar',
+        'fr': 'Sidecar XMP automatique',
+        'ja': 'XMPサイドカー自動保存',
+        'zh': '自动 XMP 附属文件',
+      }, 'Auto XMP Sidecar');
+
+  String get settingsXmpSidecarDesc => _t({
+        'es': 'Guardar ediciones no destructivas en archivos .xmp',
+        'de': 'Nicht-destruktive Bearbeitungen in .xmp-Dateien speichern',
+        'fr': 'Enregistrer les retouches dans des fichiers .xmp',
+        'ja': '非破壊編集を .xmp ファイルに保存します',
+        'zh': '将无损编辑保存为 .xmp 附属文件',
+      }, 'Write non-destructive edits to .xmp sidecars');
+
   String get retouchSkinSmooth => _t({
         'es': 'Suavizar piel',
         'de': 'Haut glätten',
