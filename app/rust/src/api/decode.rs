@@ -110,7 +110,7 @@ pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevel
         }
     }
 
-    let (img, lvl) = decode::decode_level(&jpeg, target_long)?;
+    let (img, lvl) = decode::decode_level(&jpeg, None, None, target_long)?;
     let w = img.width as u32;
     let h = img.height as u32;
     let level = lvl as u8;

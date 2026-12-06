@@ -2696,4 +2696,9 @@ class AxEngine {
       rust_query.openPhoto(id: BigInt.from(id));
 
   static Future<BigInt?> activePhoto() => rust_query.activePhoto();
+
+  /// Deterministic settings hash for the photo's current develop controls,
+  /// used to invalidate thumbnail / preview caches when the edit changes.
+  static Future<int> photoSettingsHash(int id) =>
+      rust_query.photoSettingsHash(id: BigInt.from(id)).then((v) => v.toInt());
 }

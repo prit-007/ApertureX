@@ -567,6 +567,8 @@ pub fn library_overview() -> LibraryOverview {
         .into_iter()
         .map(|(name, count)| Facet { name, count })
         .collect();
+    let people = session_people_facets();
+    let places = session_places_facets();
     LibraryOverview {
         all,
         edited,
@@ -576,9 +578,45 @@ pub fn library_overview() -> LibraryOverview {
         albums,
         cameras,
         keywords,
-        people: Vec::new(),
-        places: Vec::new(),
+        people,
+        places,
     }
+}
+
+/// Reads people facets from the session state (set by face/people detection).
+fn session_people_facets() -> Vec<Facet> {
+    let s = crate::session::lock_session();
+    let Some(arr) = s.state.get("people").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|p| {
+            let name = p.get("name").and_then(|v| v.as_str())?;
+            let count = p.get("count").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            Some(Facet {
+                name: name.to_string(),
+                count,
+            })
+        })
+        .collect()
+}
+
+/// Reads place facets from the session state (set by geocoding).
+fn session_places_facets() -> Vec<Facet> {
+    let s = crate::session::lock_session();
+    let Some(arr) = s.state.get("places").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|p| {
+            let name = p.get("name").and_then(|v| v.as_str())?;
+            let count = p.get("count").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            Some(Facet {
+                name: name.to_string(),
+                count,
+            })
+        })
+        .collect()
 }
 
 pub fn open_photo(id: u64) -> Result<PhotoInfo, String> {
@@ -604,7 +642,7 @@ pub fn photo_settings_hash(id: u64) -> u64 {
         .collect();
     pairs.sort_by(|a, b| a.0.cmp(&b.0));
     let json = serde_json::to_string(&pairs).expect("controls serialize");
-    crate::advanced::settings_hash_str(&json)
+    crate::advanced::settings_hash64(json)
 }
 
 #[cfg(test)]

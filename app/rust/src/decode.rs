@@ -7,7 +7,9 @@
 //! whole path memory-safe and testable off-device.
 
 use std::io::Cursor;
+use std::sync::{LazyLock, Mutex};
 
+use crate::disk_cache::DiskCache;
 use zune_jpeg::{
     zune_core::{colorspace::ColorSpace, options::DecoderOptions},
     JpegDecoder,
@@ -18,6 +20,13 @@ pub const THUMB_SOURCE_BYTES: usize = 384 * 1024 * 1024;
 pub const RENDERED_MEM_BYTES: usize = 128 * 1024 * 1024;
 pub const DISK_CACHE_BYTES: usize = 2 * 1024 * 1024 * 1024;
 pub const DISK_CACHE_PER_PHOTO: usize = 512 * 1024;
+
+/// On-disk LRU cache keyed by `path + settings_hash + target_long`.
+static DECODE_DISK_CACHE: LazyLock<Mutex<Option<DiskCache>>> = LazyLock::new(|| {
+    let dir = std::env::temp_dir().join("aperturex_decode_level_cache");
+    let cap = DISK_CACHE_BYTES;
+    Mutex::new(DiskCache::new(&dir, cap).ok())
+});
 
 /// Decode resolution tier mirroring LightCraft's `SourceLevel`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,23 +63,71 @@ pub fn default_disk_cache_bytes(photos: usize) -> usize {
 }
 
 /// Decodes `data` at the [`SourceLevel`] appropriate for `target_long`.
-pub fn decode_level(data: &[u8], target_long: u32) -> Result<(DecodedImage, SourceLevel), String> {
+///
+/// When `path` and `settings_hash` are both supplied, the result is cached on
+/// disk keyed by `path + settings_hash + target_long`, so a settings change
+/// (different `settings_hash`) invalidates the cached decode.
+pub fn decode_level(
+    data: &[u8],
+    path: Option<&str>,
+    settings_hash: Option<u64>,
+    target_long: u32,
+) -> Result<(DecodedImage, SourceLevel), String> {
     let level = SourceLevel::for_size(target_long);
+    let cache_key = match (path, settings_hash) {
+        (Some(p), Some(sh)) => Some(DiskCache::cache_key(p, sh, target_long)),
+        _ => None,
+    };
+    // Check the disk cache first.
+    if let Some(ref k) = cache_key {
+        if let Ok(mut guard) = DECODE_DISK_CACHE.lock() {
+            if let Some(dc) = guard.as_mut() {
+                if let Some(blob) = dc.get(k) {
+                    if blob.len() >= 9 {
+                        let w = u32::from_be_bytes([blob[0], blob[1], blob[2], blob[3]]);
+                        let h = u32::from_be_bytes([blob[4], blob[5], blob[6], blob[7]]);
+                        let rgba = blob[9..].to_vec();
+                        return Ok((
+                            DecodedImage {
+                                width: w as usize,
+                                height: h as usize,
+                                rgba,
+                            },
+                            level,
+                        ));
+                    }
+                }
+            }
+        }
+    }
     let img = decode_rgba(data)?;
     let cap = level.max_edge() as usize;
-    if img.width.max(img.height) > cap {
+    let result = if img.width.max(img.height) > cap {
         let (rgba, nw, nh) = crate::geometry::downscale(&img.rgba, img.width, img.height, cap);
-        Ok((
+        (
             DecodedImage {
                 width: nw,
                 height: nh,
                 rgba,
             },
             level,
-        ))
+        )
     } else {
-        Ok((img, level))
+        (img, level)
+    };
+    // Store into the disk cache when keyed.
+    if let Some(ref k) = cache_key {
+        let mut blob = Vec::with_capacity(9 + result.0.rgba.len());
+        blob.extend_from_slice(&(result.0.width as u32).to_be_bytes());
+        blob.extend_from_slice(&(result.0.height as u32).to_be_bytes());
+        blob.extend_from_slice(&result.0.rgba);
+        if let Ok(mut guard) = DECODE_DISK_CACHE.lock() {
+            if let Some(dc) = guard.as_mut() {
+                let _ = dc.put(k, &blob);
+            }
+        }
     }
+    Ok(result)
 }
 
 /// Decodes an ISO-BMFF HEIC/AVIF container by extracting its embedded JPEG preview.

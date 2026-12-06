@@ -396,6 +396,71 @@ pub fn export_builtin_presets() -> Vec<ExportPresetInfo> {
         .collect()
 }
 
+/// Encodes a pre-rendered RGBA8 buffer according to an `ExportOptions` JSON
+/// contract: resize, output sharpening, metadata policy, and optional `limit_kb`
+/// binary quality search for JPEG.
+pub fn export_with_options(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    options_json: String,
+    exif: Vec<u8>,
+) -> Result<ExportBytes, String> {
+    crate::validate::validate_rgba(&rgba, width, height)?;
+    let val: serde_json::Value =
+        serde_json::from_str(&options_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    let opts = crate::export_options::ExportOptions::from_params(&val)?;
+    if !opts.format.is_rendered() {
+        return Err(format!(
+            "format '{:?}' requires the original source file",
+            opts.format
+        ));
+    }
+    let (tw, th) = opts.resize.apply(width as f64, height as f64);
+    let (buf, rw, rh) = if (tw, th) != (width, height) && tw > 0 && th > 0 {
+        let long_edge = tw.max(th) as usize;
+        let (d, dw, dh) =
+            crate::geometry::downscale(&rgba, width as usize, height as usize, long_edge);
+        (d, dw as u32, dh as u32)
+    } else {
+        (rgba, width, height)
+    };
+    let finished = crate::export_pipeline::finish_export_frame(
+        crate::export_pipeline::ExportFrame {
+            rgba: buf,
+            width: rw,
+            height: rh,
+        },
+        opts.sharpen,
+        opts.sharpen_amount,
+        0,
+        [0, 0, 0, 255],
+    );
+    let (buf, rw, rh) = (finished.rgba, finished.width, finished.height);
+    let filtered_exif = opts.metadata.filter_exif(&exif);
+    let bytes = if opts.format == crate::export_options::ExportFormat::Jpeg {
+        if let Some(kb) = opts.limit_kb.filter(|&k| k > 0) {
+            crate::export::encode_jpeg_with_limit(
+                &buf,
+                rw,
+                rh,
+                (kb as usize) * 1024,
+                opts.quality,
+                &filtered_exif,
+            )?
+        } else {
+            crate::export::encode_jpeg(&buf, rw, rh, opts.quality, &filtered_exif)?
+        }
+    } else {
+        opts.format.encode_rgba(&buf, rw, rh, opts.quality)?
+    };
+    Ok(ExportBytes {
+        cancelled: false,
+        bytes,
+        mime: opts.format.mime_type().to_string(),
+    })
+}
+
 /// Finishes and encodes an RGBA8 buffer in [format_name] (jpeg, png, tiff, psd, webp, avif, jxl, rendereddng).
 #[allow(clippy::too_many_arguments)]
 pub fn export_encode_format(

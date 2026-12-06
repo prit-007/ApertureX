@@ -21,7 +21,10 @@ fn decode_level_returns_full_for_large_target() {
 fn decode_level_settings_hash_changes_cache_key() {
     let path = "/photo.jpg";
     let target = 1024;
-    let key_v1 = DiskCache::cache_key(path, settings_hash64(0.0, 0.0, "color"), target);
-    let key_v2 = DiskCache::cache_key(path, settings_hash64(1.0, 0.0, "color"), target);
-    assert_ne!(key_v1, key_v2, "different settings_hash must invalidate the disk cache");
+    let key_v1 = DiskCache::cache_key(path, settings_hash64("[\"exposure\",0.0]".into()), target);
+    let key_v2 = DiskCache::cache_key(path, settings_hash64("[\"exposure\",1.0]".into()), target);
+    assert_ne!(
+        key_v1, key_v2,
+        "different settings_hash must invalidate the disk cache"
+    );
 }

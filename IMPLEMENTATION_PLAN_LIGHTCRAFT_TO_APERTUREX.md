@@ -489,6 +489,13 @@ test('retouchPatchMode has remove heal clone fill', () {
 - Retouch patch coordinates are normalized in the post-geometry displayed frame (same convention as masks; pre perspective-warp on the export path, matching existing mask behavior).
 - PatchMatch must be deterministic (fixed seed) for reproducible exports.
 
+### Definition of Done
+- `cargo test` passes for retouch_mode, patchmatch_complete tests.
+- `flutter test` passes for retouch patch test.
+- Retouch patch modes (remove/heal/clone/fill) with auto-source scoring and window growth for tiled export.
+- Dart `RetouchPatch` model with mode, source offset, size, feather, opacity, routed through the engine session.
+- `flutter analyze` clean.
+
 ### Commands
 ```sh
 cd /home/prit_vasani/projects/adobe/app/rust

@@ -195,12 +195,12 @@ pub enum ProcessVersion {
     V7 = 7,
 }
 
-pub fn migrate_process(from: ProcessVersion, to: ProcessVersion) -> ProcessVersion {
-    if from < to {
-        to
-    } else {
-        from
-    }
+pub fn migrate_process(
+    from: ProcessVersion,
+    to: ProcessVersion,
+    controls: &mut std::collections::HashMap<String, f64>,
+) -> ProcessVersion {
+    migrate_process_controls(from, to, controls)
 }
 
 /// Migrates control values when upgrading from legacy Process Versions (`V1`/`V2`) to `V3+` / `V6+`.
@@ -225,7 +225,7 @@ pub fn migrate_process_controls(
             *c = c.clamp(-1.0, 1.0);
         }
     }
-    migrate_process(from, to)
+    to
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -449,21 +449,10 @@ pub fn parse_cube_lut(text: &str) -> Result<(u32, Vec<[f32; 3]>), String> {
 /// string so the same settings always yield the same hash.
 /// Deterministic 64-bit hash of a canonical settings string (e.g. key-sorted
 /// JSON), used to invalidate thumbnail / preview caches when the edit changes
-/// (Phase 13, item 14). Not exposed across the bridge; [`photo_settings_hash`]
-/// in [`crate::api::query`] is the query entry point.
-fn settings_hash_str(canonical_settings_json: &str) -> u64 {
+/// (Phase 13, item 14).
+pub fn settings_hash64(canonical_settings_json: String) -> u64 {
     let mut h = DefaultHasher::new();
     canonical_settings_json.hash(&mut h);
-    h.finish()
-}
-
-/// Legacy 64-bit hash over the three classic develop controls, kept for the
-/// existing `settings_hash64` bridge binding (exposure / contrast / treatment).
-pub fn settings_hash64(exposure: f32, contrast: f32, treatment: &str) -> u64 {
-    let mut h = DefaultHasher::new();
-    exposure.to_bits().hash(&mut h);
-    contrast.to_bits().hash(&mut h);
-    treatment.hash(&mut h);
     h.finish()
 }
 

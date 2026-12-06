@@ -163,6 +163,23 @@ Future<ExportDimensions> exportSize({
 Future<List<ExportPresetInfo>> exportBuiltinPresets() =>
     RustLib.instance.api.crateApiExportExportBuiltinPresets();
 
+/// Encodes a pre-rendered RGBA8 buffer according to an `ExportOptions` JSON
+/// contract: resize, output sharpening, metadata policy, and optional `limit_kb`
+/// binary quality search for JPEG.
+Future<ExportBytes> exportWithOptions({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required String optionsJson,
+  required List<int> exif,
+}) => RustLib.instance.api.crateApiExportExportWithOptions(
+  rgba: rgba,
+  width: width,
+  height: height,
+  optionsJson: optionsJson,
+  exif: exif,
+);
+
 /// Finishes and encodes an RGBA8 buffer in [format_name] (jpeg, png, tiff, psd, webp, avif, jxl, rendereddng).
 Future<Uint8List> exportEncodeFormat({
   required List<int> rgba,

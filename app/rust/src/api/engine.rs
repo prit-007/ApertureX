@@ -368,7 +368,7 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
                 6 => crate::advanced::ProcessVersion::V6,
                 _ => crate::advanced::ProcessVersion::V7,
             };
-            s.process_version = crate::advanced::migrate_process(from, to_v) as u8;
+            s.process_version = crate::advanced::migrate_process(from, to_v, &mut s.controls) as u8;
             Ok(serde_json::json!({ "processVersion": s.process_version }))
         }
         "xmp.prefs" => {
@@ -576,9 +576,15 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
                     .unwrap_or_else(|| serde_json::json!([])),
             )
             .unwrap_or_default();
-            let mut s = lock_session();
-            s.redeye = spots;
-            Ok(serde_json::json!({ "applied": s.redeye.len() }))
+            let (active, count) = {
+                let mut s = lock_session();
+                s.redeye = spots.clone();
+                (s.active_photo, s.redeye.len())
+            };
+            if let Some(id) = active {
+                let _ = crate::preview::apply_redeye_to_resident(id, &spots);
+            }
+            Ok(serde_json::json!({ "applied": count }))
         }
         "develop.redeye.set" => {
             let spots: Vec<crate::advanced::RedEyeSpot> = params

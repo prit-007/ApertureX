@@ -26,5 +26,9 @@ fn to_pv(v: u8) -> crate::advanced::ProcessVersion {
 
 /// Migrates a process version number (e.g. `2` → `7`).
 pub fn migrate_process_version(from_version: u8, to_version: u8) -> u8 {
-    crate::advanced::migrate_process(to_pv(from_version), to_pv(to_version)) as u8
+    crate::advanced::migrate_process(
+        to_pv(from_version),
+        to_pv(to_version),
+        &mut std::collections::HashMap::new(),
+    ) as u8
 }

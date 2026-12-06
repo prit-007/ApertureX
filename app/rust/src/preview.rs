@@ -361,6 +361,32 @@ pub fn enforce_budget_now() {
     enforce_memory_budget(&mut store, 0);
 }
 
+/// Applies red-eye correction spots to the resident preview source for [handle]
+/// and invalidates its cached base so the next render reflects the change.
+pub fn apply_redeye_to_resident(
+    handle: u64,
+    spots: &[crate::advanced::RedEyeSpot],
+) -> Result<usize, String> {
+    if spots.is_empty() {
+        return Ok(0);
+    }
+    let mut store = lock_store();
+    let resident = store
+        .images
+        .get_mut(&handle)
+        .ok_or_else(|| format!("unknown preview handle {handle}"))?;
+    let updated = crate::advanced::apply_redeye(
+        &resident.source,
+        resident.width as usize,
+        resident.height as usize,
+        spots,
+    );
+    resident.source = Arc::from(updated.into_boxed_slice());
+    resident.base = None;
+    resident.stage_cache.clear();
+    Ok(spots.len())
+}
+
 /// Returns `(used_bytes, budget_bytes, resident_count)` for the resident preview store.
 pub fn memory_stats() -> (usize, usize, usize) {
     let store = lock_store();
