@@ -10,7 +10,7 @@
 use crate::api::decode::RgbaImage;
 use crate::api::mask::MaskLayer;
 use crate::api::preview::PreviewBaseSpec;
-use crate::mask::{self, LocalAdjustment, MaskSpec};
+use crate::mask::{self, LocalAdjustment};
 use crate::spatial::{self, SpatialParams};
 
 /// Rows of context ([`spatial::spatial_local_margin`]) Dart must decode above
@@ -78,22 +78,7 @@ pub fn bake_roi_band(
     )?;
 
     if !layers.is_empty() {
-        let core: Vec<LocalAdjustment> = layers
-            .iter()
-            .map(|l| LocalAdjustment {
-                mask: MaskSpec {
-                    kind: l.kind,
-                    params: l.mask.clone(),
-                },
-                params: l.params.to_core(),
-                inverted: l.inverted,
-                amount: l.amount,
-                group_id: l.group_id.clone(),
-                join_op: l.join_op,
-                group_inverted: l.group_inverted,
-                group_amount: l.group_amount,
-            })
-            .collect();
+        let core: Vec<LocalAdjustment> = layers.iter().map(MaskLayer::to_core).collect();
         out = mask::apply_local_band(&out, full.0, full.1, out_top as usize, &core);
     }
 
@@ -167,22 +152,7 @@ pub fn bake_roi_rect(
     )?;
 
     if !layers.is_empty() {
-        let core: Vec<LocalAdjustment> = layers
-            .iter()
-            .map(|l| LocalAdjustment {
-                mask: MaskSpec {
-                    kind: l.kind,
-                    params: l.mask.clone(),
-                },
-                params: l.params.to_core(),
-                inverted: l.inverted,
-                amount: l.amount,
-                group_id: l.group_id.clone(),
-                join_op: l.join_op,
-                group_inverted: l.group_inverted,
-                group_amount: l.group_amount,
-            })
-            .collect();
+        let core: Vec<LocalAdjustment> = layers.iter().map(MaskLayer::to_core).collect();
         out = mask::apply_local_rect(
             &out,
             out_w as usize,

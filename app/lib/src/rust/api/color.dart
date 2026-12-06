@@ -284,6 +284,9 @@ class ColorParams {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
+  final double gradeGlobalHue;
+  final double gradeGlobalSat;
+  final double gradeGlobalLum;
 
   const ColorParams({
     required this.exposure,
@@ -307,6 +310,9 @@ class ColorParams {
     required this.gradeHighlightLum,
     required this.gradeBlending,
     required this.gradeBalance,
+    required this.gradeGlobalHue,
+    required this.gradeGlobalSat,
+    required this.gradeGlobalLum,
   });
 
   static Future<ColorParams> default_() =>
@@ -337,7 +343,10 @@ class ColorParams {
       gradeHighlightSat.hashCode ^
       gradeHighlightLum.hashCode ^
       gradeBlending.hashCode ^
-      gradeBalance.hashCode;
+      gradeBalance.hashCode ^
+      gradeGlobalHue.hashCode ^
+      gradeGlobalSat.hashCode ^
+      gradeGlobalLum.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -364,7 +373,10 @@ class ColorParams {
           gradeHighlightSat == other.gradeHighlightSat &&
           gradeHighlightLum == other.gradeHighlightLum &&
           gradeBlending == other.gradeBlending &&
-          gradeBalance == other.gradeBalance;
+          gradeBalance == other.gradeBalance &&
+          gradeGlobalHue == other.gradeGlobalHue &&
+          gradeGlobalSat == other.gradeGlobalSat &&
+          gradeGlobalLum == other.gradeGlobalLum;
 }
 
 /// Tone-curve control points, flat `[x0,y0,x1,y1,...]` per curve. An empty list

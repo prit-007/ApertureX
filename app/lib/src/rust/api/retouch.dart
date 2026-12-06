@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `to_engine_patches`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Applies a list of retouch patches onto the RGBA pixel buffer.
 Future<Uint8List> retouchApply({
@@ -42,6 +42,85 @@ Future<AutoSourcePoint?> retouchAutoSource({
   avoidX: avoidX,
   avoidY: avoidY,
 );
+
+/// Detects sensor dust spots (capped at 60) on a preview-scale RGBA image.
+Future<List<ApiDetectedSpot>> retouchDetectDust({
+  required List<int> rgba,
+  required int width,
+  required int height,
+}) => RustLib.instance.api.crateApiRetouchRetouchDetectDust(
+  rgba: rgba,
+  width: width,
+  height: height,
+);
+
+/// Detects face blemishes (capped at 6 per face) inside the given face boxes.
+Future<List<ApiDetectedSpot>> retouchDetectBlemishes({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required List<ApiFaceBox> faces,
+}) => RustLib.instance.api.crateApiRetouchRetouchDetectBlemishes(
+  rgba: rgba,
+  width: width,
+  height: height,
+  faces: faces,
+);
+
+class ApiDetectedSpot {
+  final double x;
+  final double y;
+  final double radius;
+  final double score;
+
+  const ApiDetectedSpot({
+    required this.x,
+    required this.y,
+    required this.radius,
+    required this.score,
+  });
+
+  @override
+  int get hashCode =>
+      x.hashCode ^ y.hashCode ^ radius.hashCode ^ score.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApiDetectedSpot &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y &&
+          radius == other.radius &&
+          score == other.score;
+}
+
+class ApiFaceBox {
+  final double x;
+  final double y;
+  final double w;
+  final double h;
+
+  const ApiFaceBox({
+    required this.x,
+    required this.y,
+    required this.w,
+    required this.h,
+  });
+
+  @override
+  int get hashCode => x.hashCode ^ y.hashCode ^ w.hashCode ^ h.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApiFaceBox &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y &&
+          w == other.w &&
+          h == other.h;
+}
 
 /// Flutter-facing retouch patch parameter descriptor.
 class ApiRetouchPatch {

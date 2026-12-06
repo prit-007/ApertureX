@@ -20,6 +20,13 @@ class _AiPluginBlurApi extends Fake implements RustLibApi {
     required String path,
   }) async =>
       true;
+
+  @override
+  Future<String> crateApiEngineEngineExecute({
+    required String command,
+    required String paramsJson,
+  }) async =>
+      '{}';
 }
 
 void main() {

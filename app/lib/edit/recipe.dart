@@ -74,6 +74,9 @@ class EditRecipe {
     this.gradeHighlightLum = 0,
     this.gradeBlending = 0.5,
     this.gradeBalance = 0,
+    this.gradeGlobalHue = 0,
+    this.gradeGlobalSat = 0,
+    this.gradeGlobalLum = 0,
     // Tone curves (master + per-channel). Identity by default.
     this.masterCurve = ToneCurve.identity,
     this.redCurve = ToneCurve.identity,
@@ -209,6 +212,9 @@ class EditRecipe {
       gradeHighlightLum: asDouble('gradeHighlightLum'),
       gradeBlending: (json['gradeBlending'] as num?)?.toDouble() ?? 0.5,
       gradeBalance: asDouble('gradeBalance'),
+      gradeGlobalHue: asDouble('gradeGlobalHue'),
+      gradeGlobalSat: asDouble('gradeGlobalSat'),
+      gradeGlobalLum: asDouble('gradeGlobalLum'),
       masterCurve: ToneCurve.fromJson(json['masterCurve']),
       redCurve: ToneCurve.fromJson(json['redCurve']),
       greenCurve: ToneCurve.fromJson(json['greenCurve']),
@@ -394,6 +400,9 @@ class EditRecipe {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
+  final double gradeGlobalHue;
+  final double gradeGlobalSat;
+  final double gradeGlobalLum;
 
   // Tone curves.
   final ToneCurve masterCurve;
@@ -516,6 +525,9 @@ class EditRecipe {
     double? gradeHighlightLum,
     double? gradeBlending,
     double? gradeBalance,
+    double? gradeGlobalHue,
+    double? gradeGlobalSat,
+    double? gradeGlobalLum,
     ToneCurve? masterCurve,
     ToneCurve? redCurve,
     ToneCurve? greenCurve,
@@ -630,6 +642,9 @@ class EditRecipe {
       gradeHighlightLum: gradeHighlightLum ?? this.gradeHighlightLum,
       gradeBlending: gradeBlending ?? this.gradeBlending,
       gradeBalance: gradeBalance ?? this.gradeBalance,
+      gradeGlobalHue: gradeGlobalHue ?? this.gradeGlobalHue,
+      gradeGlobalSat: gradeGlobalSat ?? this.gradeGlobalSat,
+      gradeGlobalLum: gradeGlobalLum ?? this.gradeGlobalLum,
       masterCurve: masterCurve ?? this.masterCurve,
       redCurve: redCurve ?? this.redCurve,
       greenCurve: greenCurve ?? this.greenCurve,
@@ -728,6 +743,9 @@ class EditRecipe {
       gradeHighlightLum: gradeHighlightLum.clamp(-1.0, 1.0),
       gradeBlending: gradeBlending.clamp(0.0, 1.0),
       gradeBalance: gradeBalance.clamp(-1.0, 1.0),
+      gradeGlobalHue: gradeGlobalHue.clamp(0.0, 360.0),
+      gradeGlobalSat: gradeGlobalSat.clamp(0.0, 1.0),
+      gradeGlobalLum: gradeGlobalLum.clamp(-1.0, 1.0),
       hsl: hsl.map((e) => e.clamp(-1.0, 1.0)).toList(),
       rotation: (rotation % 4 + 4) % 4,
       straighten: straighten.clamp(-45.0, 45.0),
@@ -828,6 +846,9 @@ class EditRecipe {
     'gradeHighlightLum': gradeHighlightLum,
     'gradeBlending': gradeBlending,
     'gradeBalance': gradeBalance,
+    if (gradeGlobalHue != 0) 'gradeGlobalHue': gradeGlobalHue,
+    if (gradeGlobalSat != 0) 'gradeGlobalSat': gradeGlobalSat,
+    if (gradeGlobalLum != 0) 'gradeGlobalLum': gradeGlobalLum,
     'masterCurve': masterCurve.toJson(),
     'redCurve': redCurve.toJson(),
     'greenCurve': greenCurve.toJson(),
@@ -938,6 +959,9 @@ class EditRecipe {
       other.gradeHighlightLum == gradeHighlightLum &&
       other.gradeBlending == gradeBlending &&
       other.gradeBalance == gradeBalance &&
+      other.gradeGlobalHue == gradeGlobalHue &&
+      other.gradeGlobalSat == gradeGlobalSat &&
+      other.gradeGlobalLum == gradeGlobalLum &&
       other.masterCurve == masterCurve &&
       other.redCurve == redCurve &&
       other.greenCurve == greenCurve &&
@@ -1047,6 +1071,9 @@ class EditRecipe {
       gradeHighlightLum,
       gradeBlending,
       gradeBalance,
+      gradeGlobalHue,
+      gradeGlobalSat,
+      gradeGlobalLum,
     ),
     Object.hash(masterCurve, redCurve, greenCurve, blueCurve),
     Object.hashAll(hsl),

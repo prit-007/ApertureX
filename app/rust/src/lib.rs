@@ -1,3 +1,4 @@
+pub mod advanced;
 pub mod api;
 pub mod blur;
 pub mod c2pa;

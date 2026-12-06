@@ -33,6 +33,9 @@ pub struct ColorParams {
     pub grade_highlight_lum: f32,
     pub grade_blending: f32,
     pub grade_balance: f32,
+    pub grade_global_hue: f32,
+    pub grade_global_sat: f32,
+    pub grade_global_lum: f32,
 }
 
 impl ColorParams {
@@ -59,9 +62,9 @@ impl ColorParams {
             grade_highlight_lum: self.grade_highlight_lum,
             grade_blending: self.grade_blending,
             grade_balance: self.grade_balance,
-            grade_global_hue: 0.0,
-            grade_global_sat: 0.0,
-            grade_global_lum: 0.0,
+            grade_global_hue: self.grade_global_hue,
+            grade_global_sat: self.grade_global_sat,
+            grade_global_lum: self.grade_global_lum,
         }
     }
     pub fn is_neutral(&self) -> bool {
@@ -85,6 +88,8 @@ impl ColorParams {
             && self.grade_highlight_sat == 0.0
             && self.grade_highlight_lum == 0.0
             && self.grade_balance == 0.0
+            && self.grade_global_sat == 0.0
+            && self.grade_global_lum == 0.0
     }
 }
 

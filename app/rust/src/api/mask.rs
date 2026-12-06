@@ -34,6 +34,10 @@ pub struct MaskLayer {
     pub group_inverted: bool,
     /// Group-level amount scalar (0.0–2.0, default 1.0 = 100%).
     pub group_amount: f32,
+    /// Guided edge-refinement strength (0.0 = off, >0.0 = refine_edges pass).
+    pub refine: f32,
+    /// Optional semantic matte kind code (`MatteKind::code()`).
+    pub matte_kind: Option<u8>,
 }
 
 impl Default for MaskLayer {
@@ -48,6 +52,28 @@ impl Default for MaskLayer {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            refine: 0.0,
+            matte_kind: None,
+        }
+    }
+}
+
+impl MaskLayer {
+    pub(crate) fn to_core(&self) -> LocalAdjustment {
+        LocalAdjustment {
+            mask: MaskSpec {
+                kind: self.kind,
+                params: self.mask.clone(),
+            },
+            params: self.params.to_core(),
+            inverted: self.inverted,
+            amount: self.amount,
+            group_id: self.group_id.clone(),
+            join_op: self.join_op,
+            group_inverted: self.group_inverted,
+            group_amount: self.group_amount,
+            refine: self.refine,
+            matte_kind: self.matte_kind,
         }
     }
 }
@@ -57,22 +83,7 @@ pub fn apply_masks(rgba: Vec<u8>, width: u32, height: u32, layers: Vec<MaskLayer
     if crate::validate::validate_rgba(&rgba, width, height).is_err() {
         return rgba;
     }
-    let core: Vec<LocalAdjustment> = layers
-        .into_iter()
-        .map(|l| LocalAdjustment {
-            mask: MaskSpec {
-                kind: l.kind,
-                params: l.mask,
-            },
-            params: l.params.to_core(),
-            inverted: l.inverted,
-            amount: l.amount,
-            group_id: l.group_id,
-            join_op: l.join_op,
-            group_inverted: l.group_inverted,
-            group_amount: l.group_amount,
-        })
-        .collect();
+    let core: Vec<LocalAdjustment> = layers.iter().map(MaskLayer::to_core).collect();
     mask::apply_local(&rgba, width as usize, height as usize, &core)
 }
 

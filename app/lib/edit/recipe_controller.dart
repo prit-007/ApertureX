@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
+import '../engine/engine.dart';
 import 'adjustment_layer.dart';
 import 'depth_sidecar.dart';
 import 'history_tree.dart';
@@ -81,13 +83,15 @@ class RecipeController extends Notifier<RecipeState> {
       recipe: nextRecipe,
       activeParameter: parameter,
     );
-    commandSink?.call(
-      'develop.set',
-      jsonEncode(<String, Object?>{
-        'control': parameter.name,
-        'value': valueOf(nextRecipe, parameter),
-      }),
-    );
+    final payload = jsonEncode(<String, Object?>{
+      'control': parameter.name,
+      'value': valueOf(nextRecipe, parameter),
+    });
+    if (commandSink != null) {
+      commandSink!.call('develop.set', payload);
+    } else if (AxEngine.isNativeInitialized) {
+      AxEngine.engineExecute('develop.set', paramsJson: payload).ignore();
+    }
   }
 
   /// Applies an incremental [delta], scaled by the parameter's sensitivity.
@@ -112,6 +116,14 @@ class RecipeController extends Notifier<RecipeState> {
     };
     state = state.copyWith(recipe: recipe);
   }
+
+  /// Updates one HSL color-mixer band (0..7) component(s). Live edit.
+  void setHslBand(
+    int band, {
+    double? hue,
+    double? saturation,
+    double? luminance,
+  }) => setHsl(band, hue: hue, saturation: saturation, luminance: luminance);
 
   /// Updates one HSL color-mixer band (0..7) component(s). Live edit.
   void setHsl(
@@ -193,6 +205,21 @@ class RecipeController extends Notifier<RecipeState> {
       recipe: state.recipe.copyWith(
         gradeBlending: blending?.clamp(0.0, 1.0),
         gradeBalance: balance?.clamp(-1.0, 1.0),
+      ),
+    );
+  }
+
+  /// Updates the global color grading wheel (hue `0..360`, sat `0..1`, lum `-1..1`).
+  void setGradeGlobalWheel({
+    double? hue,
+    double? sat,
+    double? lum,
+  }) {
+    state = state.copyWith(
+      recipe: state.recipe.copyWith(
+        gradeGlobalHue: hue?.clamp(0.0, 360.0),
+        gradeGlobalSat: sat?.clamp(0.0, 1.0),
+        gradeGlobalLum: lum?.clamp(-1.0, 1.0),
       ),
     );
   }
@@ -577,6 +604,65 @@ class RecipeController extends Notifier<RecipeState> {
       groups.add('retouch');
     }
     return groups;
+  }
+
+  /// Updates or inserts a Point Color sample at [index] (up to 8 samples).
+  void setPointColor(int index, PointColorDef sample) {
+    final list = [...state.recipe.pointColors];
+    if (index >= 0 && index < list.length) {
+      list[index] = sample;
+    } else if (list.length < 8) {
+      list.add(sample);
+    }
+    state = state.copyWith(recipe: state.recipe.copyWith(pointColors: list));
+  }
+
+  /// Dispatches `develop.auto` through the command sink / engine.
+  Future<void> autoTone() async {
+    const cmd = 'develop.auto';
+    if (commandSink != null) {
+      commandSink!.call(cmd, '{}');
+      return;
+    }
+    if (!AxEngine.isNativeInitialized) return;
+    final res = await AxEngine.engineExecute(cmd);
+    final decoded = jsonDecode(res) as Map<String, dynamic>;
+    var next = state.recipe;
+    if (decoded['exposure'] is num) {
+      next = next.copyWith(exposure: (decoded['exposure'] as num).toDouble());
+    }
+    if (decoded['contrast'] is num) {
+      next = next.copyWith(contrast: (decoded['contrast'] as num).toDouble());
+    }
+    if (decoded['highlights'] is num) {
+      next = next.copyWith(
+        highlights: (decoded['highlights'] as num).toDouble(),
+      );
+    }
+    if (decoded['shadows'] is num) {
+      next = next.copyWith(shadows: (decoded['shadows'] as num).toDouble());
+    }
+    if (decoded['whites'] is num) {
+      next = next.copyWith(whites: (decoded['whites'] as num).toDouble());
+    }
+    if (decoded['blacks'] is num) {
+      next = next.copyWith(blacks: (decoded['blacks'] as num).toDouble());
+    }
+    if (decoded['vibrance'] is num) {
+      next = next.copyWith(vibrance: (decoded['vibrance'] as num).toDouble());
+    }
+    state = state.copyWith(recipe: next);
+    commit(label: 'Auto Tone');
+  }
+
+  /// Dispatches `develop.treatment` (`color` or `bw`) through the command sink / engine.
+  void setTreatment(String mode) {
+    final payload = jsonEncode({'treatment': mode});
+    if (commandSink != null) {
+      commandSink!.call('develop.treatment', payload);
+    } else if (AxEngine.isNativeInitialized) {
+      unawaited(AxEngine.engineExecute('develop.treatment', paramsJson: payload));
+    }
   }
 
   /// Pastes selected settings groups from [previous] onto the current recipe.

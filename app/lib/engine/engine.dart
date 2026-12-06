@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    as frb;
 import 'package:image/image.dart' as img;
 
 import '../core/log/activity_log.dart';
@@ -29,11 +31,13 @@ import '../src/rust/api/geometry.dart' as rust_geometry;
 import '../src/rust/api/head_pose.dart' as rust_head_pose;
 import '../src/rust/api/histogram.dart' as rust_hist;
 import '../src/rust/api/icc.dart' as rust_icc;
+import '../src/rust/api/import.dart' as rust_import;
 import '../src/rust/api/logging.dart' as rust_logging;
 import '../src/rust/api/mask.dart' as rust_mask;
 import '../src/rust/api/panorama.dart' as rust_panorama;
 import '../src/rust/api/preview.dart' as rust_preview;
 import '../src/rust/api/preview.dart' show PreviewBaseSpec;
+import '../src/rust/api/query.dart' as rust_query;
 import '../src/rust/api/raw.dart' as rust_raw;
 import '../src/rust/api/retouch.dart' as rust_retouch;
 import '../src/rust/api/roi.dart' as rust_roi;
@@ -525,6 +529,9 @@ class AxEngine {
         gradeHighlightLum: s.gradeHighlightLum,
         gradeBlending: s.gradeBlending,
         gradeBalance: s.gradeBalance,
+        gradeGlobalHue: normalizeHue(s.gradeGlobalHue),
+        gradeGlobalSat: s.gradeGlobalSat,
+        gradeGlobalLum: s.gradeGlobalLum,
       );
 
 
@@ -1151,6 +1158,9 @@ class AxEngine {
         gradeHighlightLum: l.gradeHighlightLum,
         gradeBlending: l.gradeBlending,
         gradeBalance: l.gradeBalance,
+        gradeGlobalHue: 0,
+        gradeGlobalSat: 0,
+        gradeGlobalLum: 0,
       );
 
   static rust_color.ColorParams _groupParams(MaskGroup g) =>
@@ -1176,6 +1186,9 @@ class AxEngine {
         gradeHighlightLum: g.gradeHighlightLum,
         gradeBlending: g.gradeBlending,
         gradeBalance: g.gradeBalance,
+        gradeGlobalHue: 0,
+        gradeGlobalSat: 0,
+        gradeGlobalLum: 0,
       );
 
 
@@ -1193,6 +1206,8 @@ class AxEngine {
         joinOp: l.joinOp.index,
         groupInverted: group?.inverted ?? false,
         groupAmount: group?.amount ?? 1.0,
+        refine: l.refine,
+        matteKind: l.matteKind,
       );
 
   static List<rust_mask.MaskLayer> _mapLayers(
@@ -2174,4 +2189,178 @@ class AxEngine {
         images: images,
         projectionIndex: projectionIndex,
       );
+
+  /// Whether the Rust FFI bridge has been initialized.
+  static bool get isNativeInitialized {
+    try {
+      return RustLib.instance.initialized;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Executes a JSON command on the Rust engine command registry.
+  static Future<String> engineExecute(
+    String command, {
+    String paramsJson = '{}',
+  }) => rust_engine.engineExecute(command: command, paramsJson: paramsJson);
+
+  /// Sets the Rust resident store memory budget in megabytes and returns the previous budget.
+  static Future<int> setMemoryBudget(int megabytes) =>
+      rust_engine.setMemoryBudget(megabytes: megabytes);
+
+  /// Decodes a JPEG at the tier (`0`=Thumb, `1`=Preview, `2`=Full) matching [targetLong].
+  static Future<rust_decode.DecodedLevelImage> decodeJpegLevel(
+    Uint8List jpeg, {
+    required int targetLong,
+  }) => rust_decode.decodeJpegLevel(jpeg: jpeg, targetLong: targetLong);
+
+  /// Validates an `ExportOptions` JSON string.
+  static Future<void> exportOptionsValidate(String optionsJson) =>
+      rust_export.exportOptionsValidate(optionsJson: optionsJson);
+
+  /// Computes output export dimensions without encoding.
+  static Future<rust_export.ExportDimensions> exportSize(
+    int srcW,
+    int srcH,
+    String optionsJson,
+  ) => rust_export.exportSize(srcW: srcW, srcH: srcH, optionsJson: optionsJson);
+
+  /// Returns built-in export presets from Rust.
+  static Future<List<rust_export.ExportPresetInfo>> exportBuiltinPresets() =>
+      rust_export.exportBuiltinPresets();
+
+  /// Remaps normalized mask coordinates back through a geometry transform.
+  static Future<String> maskAttach(String maskJson, String geometryJson) =>
+      rust_mask.maskAttach(maskJson: maskJson, geometryJson: geometryJson);
+
+  /// Renders a white-on-black alpha thumbnail for a mask layer.
+  static Future<RgbaImage> previewMask(
+    int handle,
+    rust_mask.MaskLayer layer, {
+    int maxEdge = 256,
+  }) => rust_mask.previewMask(
+    handle: BigInt.from(handle),
+    layer: layer,
+    maxEdge: maxEdge,
+  );
+
+  /// Finds the best clean source point around `(targetX, targetY)`.
+  static Future<rust_retouch.AutoSourcePoint?> retouchAutoSource(
+    Uint8List rgba,
+    int width,
+    int height, {
+    required double targetX,
+    required double targetY,
+    required double radius,
+    double avoidX = -1.0,
+    double avoidY = -1.0,
+  }) => rust_retouch.retouchAutoSource(
+    rgba: rgba,
+    width: width,
+    height: height,
+    targetX: targetX,
+    targetY: targetY,
+    radius: radius,
+    avoidX: avoidX,
+    avoidY: avoidY,
+  );
+
+  /// Detects sensor dust spots (capped at 60) on a preview-scale RGBA buffer.
+  static Future<List<rust_retouch.ApiDetectedSpot>> retouchDetectDust(
+    Uint8List rgba,
+    int width,
+    int height,
+  ) => rust_retouch.retouchDetectDust(rgba: rgba, width: width, height: height);
+
+  /// Detects face blemishes (capped at 6 per face) inside [faces].
+  static Future<List<rust_retouch.ApiDetectedSpot>> retouchDetectBlemishes(
+    Uint8List rgba,
+    int width,
+    int height,
+    List<rust_retouch.ApiFaceBox> faces,
+  ) => rust_retouch.retouchDetectBlemishes(
+    rgba: rgba,
+    width: width,
+    height: height,
+    faces: faces,
+  );
+
+  /// Imports absolute file paths into the Rust catalog with duplicate detection.
+  static Future<rust_import.ImportReport> importPhotos(
+    List<String> paths, {
+    bool moveFiles = false,
+    bool importDuplicates = false,
+  }) => rust_import.importPhotos(
+    paths: paths,
+    moveFiles: moveFiles,
+    importDuplicates: importDuplicates,
+  );
+
+  static Future<void> ratePhoto(int id, int rating) =>
+      rust_import.ratePhoto(id: BigInt.from(id), rating: rating);
+
+  static Future<void> flagPhoto(int id, int flag) =>
+      rust_import.flagPhoto(id: BigInt.from(id), flag: flag);
+
+  static Future<void> setPhotoMeta(
+    int id, {
+    String title = '',
+    String caption = '',
+    List<String> keywords = const [],
+    String copyright = '',
+  }) => rust_import.setPhotoMeta(
+    id: BigInt.from(id),
+    title: title,
+    caption: caption,
+    keywords: keywords,
+    copyright: copyright,
+  );
+
+  static Future<BigInt> createAlbum(String name) =>
+      rust_import.createAlbum(name: name);
+
+  static Future<void> addPhotosToAlbum(int albumId, List<int> photoIds) =>
+      rust_import.addPhotosToAlbum(
+        albumId: BigInt.from(albumId),
+        photoIds: frb.Uint64List.fromList(photoIds),
+      );
+
+  static Future<rust_query.ToneCurveInfo> toneCurve(int id) =>
+      rust_query.toneCurve(id: BigInt.from(id));
+
+  static Future<List<double>> pointCurve(
+    List<(double, double)> points, {
+    int samples = 129,
+  }) => rust_query.pointCurve(points: points, samples: samples);
+
+  static Future<List<rust_query.Choice>> whiteBalanceModes() =>
+      rust_query.whiteBalanceModes();
+
+  static Future<List<rust_query.PresetInfo>> presets() => rust_query.presets();
+
+  static Future<String> applyPreset(String id, {double amount = 1.0}) =>
+      rust_query.applyPreset(id: id, amount: amount);
+
+  static Future<List<rust_query.ProfileEntry>> profiles() =>
+      rust_query.profiles();
+
+  static Future<rust_query.CropFrame> cropFrame(int id) =>
+      rust_query.cropFrame(id: BigInt.from(id));
+
+  static Future<rust_query.ViewGeometry> viewGeometry(int id) =>
+      rust_query.viewGeometry(id: BigInt.from(id));
+
+  static Future<List<rust_query.PhotoInfo>> photos() => rust_query.photos();
+
+  static Future<rust_query.PhotoInfo?> photo(int id) =>
+      rust_query.photo(id: BigInt.from(id));
+
+  static Future<rust_query.LibraryOverview> libraryOverview() =>
+      rust_query.libraryOverview();
+
+  static Future<rust_query.PhotoInfo> openPhoto(int id) =>
+      rust_query.openPhoto(id: BigInt.from(id));
+
+  static Future<BigInt?> activePhoto() => rust_query.activePhoto();
 }

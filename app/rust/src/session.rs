@@ -11,6 +11,8 @@ pub struct EngineSession {
     pub edit_floor: usize,
     pub in_adjustment: bool,
     pub memory_budget_mb: u32,
+    pub mask_effects: Vec<crate::mask_effects::MaskEffect>,
+    pub tool_effects: HashMap<String, String>,
 }
 
 impl Default for EngineSession {
@@ -22,6 +24,8 @@ impl Default for EngineSession {
             edit_floor: 0,
             in_adjustment: false,
             memory_budget_mb: 512,
+            mask_effects: Vec::new(),
+            tool_effects: HashMap::new(),
         }
     }
 }

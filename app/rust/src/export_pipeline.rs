@@ -53,6 +53,10 @@ pub struct ExportRecipe {
     pub hsl: [f32; 24],
     pub lut_atlas: Vec<u8>,
     pub lut_size: u32,
+    pub treatment: crate::advanced::Treatment,
+    pub bw_mix: [f32; 8],
+    pub hdr: crate::advanced::HdrEdit,
+    pub redeye: Vec<crate::advanced::RedEyeSpot>,
 }
 
 /// A graded frame ready to encode (post-geometry dimensions).
@@ -210,9 +214,14 @@ pub fn run_export_tiled(
         frame = optics::apply_optics(&frame, gw, gh, recipe.optics);
     }
     if !recipe.retouch.is_empty() {
-        for patch in &recipe.retouch {
-            crate::retouch::apply_patch(&mut frame, gw, gh, patch);
+        let mut _win = (0, gh);
+        for p in &recipe.retouch {
+            _win = crate::retouch::window_for_reads(gw, gh, p, _win.0, _win.1);
         }
+        frame = crate::retouch::apply_retouch(&frame, gw, gh, &recipe.retouch);
+    }
+    if !recipe.redeye.is_empty() {
+        frame = crate::advanced::apply_redeye(&frame, gw, gh, &recipe.redeye);
     }
     if !recipe.blur.is_neutral() {
         let mut blur_params = recipe.blur;
@@ -251,6 +260,7 @@ pub fn run_export_tiled(
             None
         };
         grade_in_place(&mut frame, grade, &recipe.curves, &recipe.hsl, lut);
+        apply_advanced_grade_in_place(&mut frame, recipe.treatment, &recipe.bw_mix, &recipe.hdr);
         if let Some(p) = progress {
             p.store(1000, Ordering::Release);
         }
@@ -285,6 +295,7 @@ pub fn run_export_tiled(
             None
         };
         grade_in_place(&mut band, grade, &recipe.curves, &recipe.hsl, lut);
+        apply_advanced_grade_in_place(&mut band, recipe.treatment, &recipe.bw_mix, &recipe.hdr);
         out[y0 * gw * 4..(y0 + bh) * gw * 4].copy_from_slice(&band);
         y0 += bh;
         if let Some(p) = progress {
@@ -300,6 +311,31 @@ pub fn run_export_tiled(
         width: gw as u32,
         height: gh as u32,
     }))
+}
+
+/// Clone-on-demand export finish: avoids allocating a second buffer unless
+/// output sharpening or a border is engaged.
+pub fn finish_export_frame(
+    frame: ExportFrame,
+    sharpen: crate::export_options::SharpenFor,
+    amount: crate::export_options::SharpenAmount,
+    border_px: u32,
+    border_rgba: [u8; 4],
+) -> ExportFrame {
+    let (rgba, nw, nh) = crate::export_options::finish_8bit(
+        frame.rgba,
+        frame.width as usize,
+        frame.height as usize,
+        sharpen,
+        amount,
+        border_px,
+        border_rgba,
+    );
+    ExportFrame {
+        rgba,
+        width: nw as u32,
+        height: nh as u32,
+    }
 }
 
 /// Point-wise grade in place — the shared colour stage for single and banded
@@ -329,6 +365,35 @@ fn grade_in_place(
             px[2] = graded[2];
         });
     }
+}
+
+fn apply_advanced_grade_in_place(
+    buf: &mut [u8],
+    treatment: crate::advanced::Treatment,
+    bw_mix: &[f32; 8],
+    hdr: &crate::advanced::HdrEdit,
+) {
+    let has_treatment = treatment != crate::advanced::Treatment::Color;
+    let has_hdr = *hdr != crate::advanced::HdrEdit::default();
+    if !has_treatment && !has_hdr {
+        return;
+    }
+    buf.par_chunks_exact_mut(4).for_each(|px| {
+        let mut rgb = [
+            px[0] as f32 / 255.0,
+            px[1] as f32 / 255.0,
+            px[2] as f32 / 255.0,
+        ];
+        if has_hdr {
+            rgb = crate::advanced::apply_hdr_edit(rgb, hdr);
+        }
+        if has_treatment {
+            rgb = crate::advanced::apply_treatment(rgb, treatment, bw_mix);
+        }
+        px[0] = (rgb[0] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[1] = (rgb[1] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[2] = (rgb[2] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+    });
 }
 
 /// Estimates depth from a downscaled proxy without cloning the multi-megapixel frame (P4).
@@ -460,6 +525,10 @@ mod tests {
             hsl: [0.0; 24],
             lut_atlas: vec![],
             lut_size: 0,
+            treatment: crate::advanced::Treatment::Color,
+            bw_mix: [0.0; 8],
+            hdr: crate::advanced::HdrEdit::default(),
+            redeye: Vec::new(),
         }
     }
 
@@ -478,6 +547,10 @@ mod tests {
             hsl: [0.0; 24],
             lut_atlas: vec![],
             lut_size: 0,
+            treatment: crate::advanced::Treatment::Color,
+            bw_mix: [0.0; 8],
+            hdr: crate::advanced::HdrEdit::default(),
+            redeye: Vec::new(),
         }
     }
 

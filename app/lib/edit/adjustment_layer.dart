@@ -386,6 +386,9 @@ class AdjustmentLayer {
     this.gradeBalance = 0,
     this.aiIntent,
     this.originAssetId,
+    this.refine = 0.0,
+    this.matteKind,
+    this.effectId,
   });
 
   factory AdjustmentLayer.fromJson(Map<String, Object?> json) {
@@ -441,6 +444,9 @@ class AdjustmentLayer {
       gradeBalance: d('gradeBalance'),
       aiIntent: json['aiIntent'] as String?,
       originAssetId: json['originAssetId'] as String?,
+      refine: (json['refine'] as num?)?.toDouble() ?? 0.0,
+      matteKind: (json['matteKind'] as num?)?.toInt(),
+      effectId: json['effectId'] as String?,
     );
   }
 
@@ -656,6 +662,9 @@ class AdjustmentLayer {
 
   /// ID of the asset where this layer was originally inferred.
   final String? originAssetId;
+  final double refine;
+  final int? matteKind;
+  final String? effectId;
 
   AdjustmentLayer copyWith({
     MaskKind? maskKind,
@@ -686,6 +695,9 @@ class AdjustmentLayer {
     double? gradeBalance,
     String? aiIntent,
     String? originAssetId,
+    double? refine,
+    int? matteKind,
+    String? effectId,
   }) => AdjustmentLayer(
     maskKind: maskKind ?? this.maskKind,
     maskParams: maskParams ?? this.maskParams,
@@ -714,6 +726,9 @@ class AdjustmentLayer {
     gradeBalance: gradeBalance ?? this.gradeBalance,
     aiIntent: aiIntent ?? this.aiIntent,
     originAssetId: originAssetId ?? this.originAssetId,
+    refine: refine ?? this.refine,
+    matteKind: matteKind ?? this.matteKind,
+    effectId: effectId ?? this.effectId,
   );
 
   /// Grade fields reset to neutral. A grouped member hands its grade to the
@@ -1139,6 +1154,9 @@ class AdjustmentLayer {
     'gradeBalance': gradeBalance,
     if (aiIntent != null) 'aiIntent': aiIntent,
     if (originAssetId != null) 'originAssetId': originAssetId,
+    if (refine != 0.0) 'refine': refine,
+    if (matteKind != null) 'matteKind': matteKind,
+    if (effectId != null) 'effectId': effectId,
   };
 
   @override
@@ -1170,7 +1188,10 @@ class AdjustmentLayer {
       other.gradeBlending == gradeBlending &&
       other.gradeBalance == gradeBalance &&
       other.aiIntent == aiIntent &&
-      other.originAssetId == originAssetId;
+      other.originAssetId == originAssetId &&
+      other.refine == refine &&
+      other.matteKind == matteKind &&
+      other.effectId == effectId;
 
   /// Cached hash: [maskBlob] is up to tens of kilobytes and `hashCode` is
   /// consulted on every recipe tick (lists in `baseKeyOf`/`gradeKeyOf`).
@@ -1196,6 +1217,9 @@ class AdjustmentLayer {
     shadows,
     aiIntent,
     originAssetId,
+    refine,
+    matteKind,
+    effectId,
     Object.hash(
       gradeShadowHue,
       gradeShadowSat,

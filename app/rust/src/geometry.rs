@@ -878,6 +878,28 @@ pub fn detect_upright_correction(rgba: &[u8], w: usize, h: usize) -> UprightCorr
     }
 }
 
+/// Composes an automatic Upright solve with manual transform sliders into a 3x3 homography.
+#[allow(clippy::too_many_arguments)]
+pub fn compose_upright_manual(
+    mode: crate::upright::Upright,
+    guides: &[crate::upright::GuideLine],
+    w: usize,
+    h: usize,
+    vertical: f32,
+    horizontal: f32,
+    rotate_deg: f32,
+    aspect: f32,
+    scale: f32,
+    offset_x: f32,
+    offset_y: f32,
+) -> [f32; 9] {
+    let h_upright = crate::upright::solve(mode, guides, w, h);
+    let h_manual = crate::transform::manual(
+        vertical, horizontal, rotate_deg, aspect, scale, offset_x, offset_y,
+    );
+    crate::transform::compose_homography(h_manual, h_upright)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

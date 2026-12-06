@@ -62,6 +62,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiCalibrationParams dco_decode_api_calibration_params(dynamic raw);
 
   @protected
+  ApiDetectedSpot dco_decode_api_detected_spot(dynamic raw);
+
+  @protected
+  ApiFaceBox dco_decode_api_face_box(dynamic raw);
+
+  @protected
   ApiGuideLine dco_decode_api_guide_line(dynamic raw);
 
   @protected
@@ -155,6 +161,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
   BrandedFrame dco_decode_branded_frame(dynamic raw);
@@ -266,6 +275,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AlbumInfo> dco_decode_list_album_info(dynamic raw);
+
+  @protected
+  List<ApiDetectedSpot> dco_decode_list_api_detected_spot(dynamic raw);
+
+  @protected
+  List<ApiFaceBox> dco_decode_list_api_face_box(dynamic raw);
 
   @protected
   List<ApiGuideLine> dco_decode_list_api_guide_line(dynamic raw);
@@ -399,6 +414,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
+
+  @protected
   Float32List? dco_decode_opt_list_prim_f_32_strict(dynamic raw);
 
   @protected
@@ -484,6 +502,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiCalibrationParams sse_decode_api_calibration_params(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ApiDetectedSpot sse_decode_api_detected_spot(SseDeserializer deserializer);
+
+  @protected
+  ApiFaceBox sse_decode_api_face_box(SseDeserializer deserializer);
 
   @protected
   ApiGuideLine sse_decode_api_guide_line(SseDeserializer deserializer);
@@ -605,6 +629,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
   BrandedFrame sse_decode_branded_frame(SseDeserializer deserializer);
 
   @protected
@@ -722,6 +749,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<AlbumInfo> sse_decode_list_album_info(SseDeserializer deserializer);
+
+  @protected
+  List<ApiDetectedSpot> sse_decode_list_api_detected_spot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ApiFaceBox> sse_decode_list_api_face_box(SseDeserializer deserializer);
 
   @protected
   List<ApiGuideLine> sse_decode_list_api_guide_line(
@@ -891,6 +926,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
   Float32List? sse_decode_opt_list_prim_f_32_strict(
     SseDeserializer deserializer,
   );
@@ -981,6 +1019,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ApiCalibrationParams self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_api_detected_spot(
+    ApiDetectedSpot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_api_face_box(ApiFaceBox self, SseSerializer serializer);
 
   @protected
   void sse_encode_api_guide_line(ApiGuideLine self, SseSerializer serializer);
@@ -1142,6 +1189,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_branded_frame(BrandedFrame self, SseSerializer serializer);
 
   @protected
@@ -1297,6 +1347,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_album_info(
     List<AlbumInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_api_detected_spot(
+    List<ApiDetectedSpot> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_api_face_box(
+    List<ApiFaceBox> self,
     SseSerializer serializer,
   );
 
@@ -1512,6 +1574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_f_32_strict(

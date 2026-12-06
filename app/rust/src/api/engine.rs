@@ -124,16 +124,139 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
             s.in_adjustment = false;
             Ok(serde_json::json!({}))
         }
-        "mask.effects"
-        | "mask.applyEffect"
-        | "mask.saveEffect"
-        | "mask.updateEffect"
-        | "mask.renameEffect"
-        | "mask.duplicateEffect"
-        | "mask.deleteEffect"
-        | "mask.favoriteEffect"
-        | "mask.setEffectGroup"
-        | "mask.toolEffect" => Ok(serde_json::json!({ "ok": true })),
+        "develop.auto" => {
+            let active = lock_session().active_photo;
+            let settings = if let Some(handle) = active {
+                if let Ok((src, w, h, _)) = crate::preview::get_source_shared(handle) {
+                    crate::advanced::auto_tone_from_rgba(&src, w as usize, h as usize)
+                } else {
+                    crate::advanced::AutoToneSettings::default()
+                }
+            } else {
+                crate::advanced::AutoToneSettings::default()
+            };
+            serde_json::to_value(settings).map_err(|e| EngineError::Command(e.to_string()))
+        }
+        "develop.autoBwMix" => {
+            let active = lock_session().active_photo;
+            let mix = if let Some(handle) = active {
+                if let Ok((src, w, h, _)) = crate::preview::get_source_shared(handle) {
+                    crate::advanced::auto_bw_mix(&src, w as usize, h as usize)
+                } else {
+                    [0.0; 8]
+                }
+            } else {
+                [0.0; 8]
+            };
+            Ok(serde_json::json!({
+                "treatment": "bw",
+                "bwMix": mix
+            }))
+        }
+        "develop.treatment" => {
+            let mode = params["treatment"].as_str().unwrap_or("color");
+            Ok(serde_json::json!({ "treatment": mode }))
+        }
+        "develop.hdr" => {
+            let hdr: crate::advanced::HdrEdit =
+                serde_json::from_value(params.clone()).unwrap_or_default();
+            serde_json::to_value(hdr).map_err(|e| EngineError::Command(e.to_string()))
+        }
+        "mask.effects" => {
+            let s = lock_session();
+            serde_json::to_value(&s.mask_effects).map_err(|e| EngineError::Command(e.to_string()))
+        }
+        "mask.saveEffect" => {
+            let effect: crate::mask_effects::MaskEffect = serde_json::from_value(params.clone())
+                .map_err(|e| EngineError::Command(format!("mask.saveEffect: {e}")))?;
+            let mut s = lock_session();
+            s.mask_effects.retain(|e| e.name != effect.name);
+            s.mask_effects.push(effect.clone());
+            Ok(serde_json::json!({ "name": effect.name }))
+        }
+        "mask.deleteEffect" => {
+            let name = params["name"]
+                .as_str()
+                .ok_or_else(|| EngineError::Command("mask.deleteEffect requires `name`".into()))?;
+            let mut s = lock_session();
+            s.mask_effects.retain(|e| e.name != name);
+            Ok(serde_json::json!({ "deleted": name }))
+        }
+        "mask.favoriteEffect" => {
+            let name = params["name"].as_str().ok_or_else(|| {
+                EngineError::Command("mask.favoriteEffect requires `name`".into())
+            })?;
+            let fav = params["favorite"].as_bool().unwrap_or(true);
+            let mut s = lock_session();
+            if let Some(e) = s.mask_effects.iter_mut().find(|e| e.name == name) {
+                e.favorite = fav;
+            }
+            Ok(serde_json::json!({ "name": name, "favorite": fav }))
+        }
+        "mask.renameEffect" => {
+            let from = params["from"].as_str().unwrap_or("");
+            let to = params["to"].as_str().unwrap_or("");
+            let mut s = lock_session();
+            if let Some(e) = s.mask_effects.iter_mut().find(|e| e.name == from) {
+                e.name = to.to_string();
+            }
+            Ok(serde_json::json!({ "name": to }))
+        }
+        "mask.setEffectGroup" => {
+            let name = params["name"].as_str().unwrap_or("");
+            let group = params["group"].as_str().unwrap_or("");
+            let mut s = lock_session();
+            if let Some(e) = s.mask_effects.iter_mut().find(|e| e.name == name) {
+                e.group = group.to_string();
+            }
+            Ok(serde_json::json!({ "name": name, "group": group }))
+        }
+        "mask.applyEffect" => {
+            let name = params["name"].as_str().unwrap_or("");
+            let tool = params["tool"].as_str().unwrap_or("brush");
+            let mut s = lock_session();
+            let found = s.mask_effects.iter().find(|e| e.name == name).cloned();
+            if let Some(effect) = found {
+                s.tool_effects.insert(tool.to_string(), effect.name.clone());
+                serde_json::to_value(effect).map_err(|e| EngineError::Command(e.to_string()))
+            } else {
+                Err(EngineError::Command(format!(
+                    "unknown mask effect `{name}`"
+                )))
+            }
+        }
+        "mask.updateEffect" => {
+            let effect: crate::mask_effects::MaskEffect = serde_json::from_value(params.clone())
+                .map_err(|e| EngineError::Command(format!("mask.updateEffect: {e}")))?;
+            let mut s = lock_session();
+            if let Some(slot) = s.mask_effects.iter_mut().find(|e| e.name == effect.name) {
+                *slot = effect.clone();
+            } else {
+                s.mask_effects.push(effect.clone());
+            }
+            Ok(serde_json::json!({ "name": effect.name }))
+        }
+        "mask.duplicateEffect" => {
+            let name = params["name"].as_str().unwrap_or("");
+            let mut s = lock_session();
+            if let Some(orig) = s.mask_effects.iter().find(|e| e.name == name).cloned() {
+                let mut copy = orig;
+                copy.name = format!("{} Copy", copy.name);
+                let new_name = copy.name.clone();
+                s.mask_effects.push(copy);
+                Ok(serde_json::json!({ "name": new_name }))
+            } else {
+                Err(EngineError::Command(format!(
+                    "unknown mask effect `{name}`"
+                )))
+            }
+        }
+        "mask.toolEffect" => {
+            let tool = params["tool"].as_str().unwrap_or("brush");
+            let s = lock_session();
+            let name = s.tool_effects.get(tool).cloned();
+            Ok(serde_json::json!({ "tool": tool, "effect": name }))
+        }
         _ => Err(EngineError::Command(format!("UnknownCommand: {command}"))),
     }
 }

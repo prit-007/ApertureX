@@ -141,3 +141,20 @@ Future<Uint8List> spatialSharpenEdgeMask({
   height: height,
   masking: masking,
 );
+
+/// Joint colour noise reduction (speck brake + edge-aware dyadic diffusion).
+Future<Uint8List> spatialApplyJointNr({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required double strength,
+  required double sigma,
+  required double tolerance,
+}) => RustLib.instance.api.crateApiSpatialSpatialApplyJointNr(
+  rgba: rgba,
+  width: width,
+  height: height,
+  strength: strength,
+  sigma: sigma,
+  tolerance: tolerance,
+);

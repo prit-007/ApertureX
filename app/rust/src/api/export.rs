@@ -19,7 +19,6 @@ use crate::export;
 use crate::export_pipeline::{self, ExportOutcome, ExportRecipe};
 use crate::geometry::{self, GeometrySpec};
 use crate::hdr_merge;
-use crate::mask::{self, LocalAdjustment};
 use crate::optics::OpticsParams;
 use crate::spatial::SpatialParams;
 use crate::ultrahdr;
@@ -784,27 +783,16 @@ fn export_full_with_branding_inner(
             output_sharpen_media: spec.output_sharpen_media,
             output_sharpen: spec.output_sharpen,
         },
-        layers: layers
-            .iter()
-            .map(|l| LocalAdjustment {
-                mask: mask::MaskSpec {
-                    kind: l.kind,
-                    params: l.mask.clone(),
-                },
-                params: l.params.to_core(),
-                inverted: l.inverted,
-                amount: l.amount,
-                group_id: l.group_id.clone(),
-                join_op: l.join_op,
-                group_inverted: l.group_inverted,
-                group_amount: l.group_amount,
-            })
-            .collect(),
+        layers: layers.iter().map(MaskLayer::to_core).collect(),
         grade: params.to_core(),
         curves: curves.to_set(),
         hsl: to_hsl24(&hsl),
         lut_atlas: spec.lut_atlas.clone(),
         lut_size: spec.lut_size,
+        treatment: crate::advanced::Treatment::Color,
+        bw_mix: [0.0; 8],
+        hdr: crate::advanced::HdrEdit::default(),
+        redeye: Vec::new(),
     };
 
     let token_parts = cancel_flag(spec.cancel_token);

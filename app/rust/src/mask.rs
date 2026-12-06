@@ -224,6 +224,10 @@ pub struct LocalAdjustment {
     pub join_op: u32,
     pub group_inverted: bool,
     pub group_amount: f32,
+    /// Guided edge-refinement strength (0.0 = off, >0.0 = refine_edges pass).
+    pub refine: f32,
+    /// Optional semantic matte kind code (`MatteKind::code()`).
+    pub matte_kind: Option<u8>,
 }
 
 impl Default for LocalAdjustment {
@@ -237,6 +241,8 @@ impl Default for LocalAdjustment {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            refine: 0.0,
+            matte_kind: None,
         }
     }
 }
@@ -1350,6 +1356,89 @@ fn apply_local_rows(
         return;
     }
 
+    let any_refine = groups
+        .iter()
+        .any(|g| g.members.iter().any(|m| m.refine > 0.0));
+    if any_refine {
+        for group in &groups {
+            if group.members.is_empty() {
+                continue;
+            }
+            let max_refine = group
+                .members
+                .iter()
+                .map(|m| m.refine)
+                .fold(0.0f32, f32::max);
+            let mut alphas = vec![0.0f32; buf_w * num_rows];
+            for y in 0..num_rows {
+                let v = ((row_origin + y) as f32 + 0.5) / full_h as f32;
+                for x in 0..buf_w {
+                    let u = ((x_origin + x) as f32 + 0.5) / full_w as f32;
+                    let i = (y * buf_w + x) * 4;
+                    let base = [
+                        buf[i] as f32 / 255.0,
+                        buf[i + 1] as f32 / 255.0,
+                        buf[i + 2] as f32 / 255.0,
+                    ];
+                    let luma = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+                    let mut group_cov = 0.0f32;
+                    for (m_idx, member) in group.members.iter().enumerate() {
+                        let raw_cov =
+                            coverage_rgb(member.mask.kind, &member.mask.params, u, v, luma, base);
+                        let member_cov = if member.inverted {
+                            1.0 - raw_cov
+                        } else {
+                            raw_cov
+                        };
+                        let c = (member_cov * member.amount).clamp(0.0, 1.0);
+                        if m_idx == 0 {
+                            group_cov = if group.members.len() > 1 {
+                                c
+                            } else {
+                                member_cov * member.amount
+                            };
+                        } else {
+                            match member.join_op {
+                                JOIN_SUBTRACT => {
+                                    group_cov = (group_cov * (1.0 - c)).clamp(0.0, 1.0)
+                                }
+                                JOIN_INTERSECT => group_cov = (group_cov * c).clamp(0.0, 1.0),
+                                _ => group_cov = group_cov.max(c).clamp(0.0, 1.0),
+                            }
+                        }
+                    }
+                    if group.inverted {
+                        group_cov = (1.0 - group_cov).clamp(0.0, 1.0);
+                    }
+                    alphas[y * buf_w + x] = group_cov;
+                }
+            }
+            let final_alphas = if max_refine > 0.0 {
+                refine_edges(buf, buf_w, num_rows, &alphas, max_refine)
+            } else {
+                alphas
+            };
+            for (idx, &alpha) in final_alphas.iter().enumerate().take(buf_w * num_rows) {
+                let t = alpha * group.amount;
+                if t <= 0.0 {
+                    continue;
+                }
+                let i = idx * 4;
+                let base = [
+                    buf[i] as f32 / 255.0,
+                    buf[i + 1] as f32 / 255.0,
+                    buf[i + 2] as f32 / 255.0,
+                ];
+                let adjusted = grade_pointwise(base, group.params);
+                for c in 0..3 {
+                    let mixed = base[c] + (adjusted[c] - base[c]) * t;
+                    buf[i + c] = (mixed * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+        return;
+    }
+
     // Process rows in parallel via Rayon across all available CPU cores.
     buf.par_chunks_exact_mut(row_len)
         .enumerate()
@@ -2191,6 +2280,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let layer2 = LocalAdjustment {
             mask: MaskSpec {
@@ -2204,6 +2294,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer1, layer2]);
         // Point in circle 1: brightened
@@ -2234,6 +2325,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         // Layer 2 subtracts a radial spot in bottom-left
         let layer_sub = LocalAdjustment {
@@ -2248,6 +2340,7 @@ mod tests {
             join_op: JOIN_SUBTRACT,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer_base, layer_sub]);
         // Point in top-left (linear without subtracted radial): brightened
@@ -2278,6 +2371,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         // Linear 2: left half (bright at x=0)
         let layer2 = LocalAdjustment {
@@ -2292,6 +2386,7 @@ mod tests {
             join_op: JOIN_INTERSECT,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer1, layer2]);
         // Top-left: both are ~1.0 -> 1.0 * 1.0 = 1.0 (brightened)
@@ -2325,6 +2420,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: true,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer]);
         // Center: inside radial, but group inverted -> untouched
@@ -2354,6 +2450,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: grp_amt,
+            ..Default::default()
         };
 
         let out_zero = apply_local(&src, 16, 16, &[mk_group(0.0)]);

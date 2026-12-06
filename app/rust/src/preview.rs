@@ -48,7 +48,7 @@ use crate::blur::LensBlurParams;
 use crate::color;
 use crate::geometry;
 use crate::histogram;
-use crate::mask::{self, LocalAdjustment, MaskSpec};
+use crate::mask::{self, LocalAdjustment};
 use crate::optics::{self, OpticsParams};
 use crate::retouch::RetouchPatch;
 use crate::spatial::{self, SpatialParams};
@@ -316,6 +316,33 @@ fn lock_store() -> std::sync::MutexGuard<'static, Store> {
     STORE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn enforce_memory_budget(store: &mut Store, keep_id: u64) {
+    let budget_bytes =
+        (crate::session::lock_session().memory_budget_mb as usize).saturating_mul(1024 * 1024);
+    let active_id = crate::session::lock_session().active_photo;
+    let total_bytes = |s: &Store| -> usize {
+        s.images
+            .values()
+            .map(|r| {
+                r.source.len() + r.base.as_ref().map_or(0, |b| b.rgba.len()) + r.stage_cache.bytes()
+            })
+            .sum()
+    };
+    while total_bytes(store) > budget_bytes && store.images.len() > 1 {
+        let victim = store
+            .images
+            .keys()
+            .copied()
+            .filter(|&k| k != keep_id && Some(k) != active_id)
+            .min();
+        if let Some(v) = victim {
+            store.images.remove(&v);
+        } else {
+            break;
+        }
+    }
+}
+
 /// Uploads decoded RGBA pixels into the resident store; returns a handle.
 ///
 /// `Arc::from(Vec)` reuses the FFI-delivered allocation, so this is O(1).
@@ -339,6 +366,7 @@ pub fn open(rgba: Vec<u8>, width: u32, height: u32) -> u64 {
             window: 0,
         },
     );
+    enforce_memory_budget(&mut store, id);
     drop(store);
 
     // Async resident depth pre-warming: kick off depth estimation on a background worker thread
@@ -1423,22 +1451,7 @@ fn bake_base(
     }
 
     if !layers.is_empty() {
-        let core: Vec<LocalAdjustment> = layers
-            .iter()
-            .map(|l| LocalAdjustment {
-                mask: MaskSpec {
-                    kind: l.kind,
-                    params: l.mask.clone(),
-                },
-                params: l.params.to_core(),
-                inverted: l.inverted,
-                amount: l.amount,
-                group_id: l.group_id.clone(),
-                join_op: l.join_op,
-                group_inverted: l.group_inverted,
-                group_amount: l.group_amount,
-            })
-            .collect();
+        let core: Vec<LocalAdjustment> = layers.iter().map(MaskLayer::to_core).collect();
         buf = Cow::Owned(mask::apply_local(&buf, w as usize, h as usize, &core));
     }
 

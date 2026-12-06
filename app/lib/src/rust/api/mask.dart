@@ -8,6 +8,7 @@ import 'color.dart';
 import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `to_core`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// Composites [layers] over [rgba] (RGBA8, `width*height*4`), in order.
@@ -285,6 +286,12 @@ class MaskLayer {
   /// Group-level amount scalar (0.0–2.0, default 1.0 = 100%).
   final double groupAmount;
 
+  /// Guided edge-refinement strength (0.0 = off, >0.0 = refine_edges pass).
+  final double refine;
+
+  /// Optional semantic matte kind code (`MatteKind::code()`).
+  final int? matteKind;
+
   const MaskLayer({
     required this.kind,
     required this.mask,
@@ -295,6 +302,8 @@ class MaskLayer {
     required this.joinOp,
     required this.groupInverted,
     required this.groupAmount,
+    required this.refine,
+    this.matteKind,
   });
 
   static Future<MaskLayer> default_() =>
@@ -310,7 +319,9 @@ class MaskLayer {
       groupId.hashCode ^
       joinOp.hashCode ^
       groupInverted.hashCode ^
-      groupAmount.hashCode;
+      groupAmount.hashCode ^
+      refine.hashCode ^
+      matteKind.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -325,5 +336,7 @@ class MaskLayer {
           groupId == other.groupId &&
           joinOp == other.joinOp &&
           groupInverted == other.groupInverted &&
-          groupAmount == other.groupAmount;
+          groupAmount == other.groupAmount &&
+          refine == other.refine &&
+          matteKind == other.matteKind;
 }

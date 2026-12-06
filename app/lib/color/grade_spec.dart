@@ -26,6 +26,9 @@ class GradeSpec {
     this.gradeHighlightLum = 0,
     this.gradeBlending = 0.5,
     this.gradeBalance = 0,
+    this.gradeGlobalHue = 0,
+    this.gradeGlobalSat = 0,
+    this.gradeGlobalLum = 0,
     this.masterCurve = const <double>[],
     this.redCurve = const <double>[],
     this.greenCurve = const <double>[],
@@ -60,6 +63,9 @@ class GradeSpec {
       gradeHighlightLum: recipe.gradeHighlightLum,
       gradeBlending: recipe.gradeBlending,
       gradeBalance: recipe.gradeBalance,
+      gradeGlobalHue: recipe.gradeGlobalHue,
+      gradeGlobalSat: recipe.gradeGlobalSat,
+      gradeGlobalLum: recipe.gradeGlobalLum,
       masterCurve: recipe.masterCurve.points,
       redCurve: recipe.redCurve.points,
       greenCurve: recipe.greenCurve.points,
@@ -89,6 +95,9 @@ class GradeSpec {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
+  final double gradeGlobalHue;
+  final double gradeGlobalSat;
+  final double gradeGlobalLum;
 
   /// Flat tone-curve control points (`[x0,y0,...]`); empty = identity.
   final List<double> masterCurve;
