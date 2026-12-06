@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
+import '../../edit/mask_effect.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../l10n/app_strings.dart';
@@ -239,6 +240,36 @@ class MaskInlineCard extends ConsumerWidget {
                 max: 1.0,
                 displayValue: '${(layer.refine.clamp(0.0, 1.0) * 100).round()}%',
                 onChanged: (val) => notifier.updateLayerAt(i, layer.copyWith(refine: val)),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final eff in MaskEffect.presets)
+                      ActionChip(
+                        key: Key('mask-effect-${eff.id}'),
+                        label: Text(eff.name, style: const TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          notifier.updateLayerAt(
+                            i,
+                            layer.copyWith(
+                              effectId: eff.id,
+                              exposure: eff.adjust['exposure'] ?? layer.exposure,
+                              contrast: eff.adjust['contrast'] ?? layer.contrast,
+                              highlights: eff.adjust['highlights'] ?? layer.highlights,
+                              shadows: eff.adjust['shadows'] ?? layer.shadows,
+                              saturation: eff.adjust['saturation'] ?? layer.saturation,
+                              temperature: eff.adjust['temperature'] ?? layer.temperature,
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
               ),
               if (layer.maskKind == MaskKind.sky) ...[
                 MaskSlider(

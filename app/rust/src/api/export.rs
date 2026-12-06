@@ -348,6 +348,59 @@ pub fn export_builtin_presets() -> Vec<ExportPresetInfo> {
         .collect()
 }
 
+/// Finishes and encodes an RGBA8 buffer in [format_name] (jpeg, png, tiff, psd, webp, avif, jxl, rendereddng).
+#[allow(clippy::too_many_arguments)]
+pub fn export_encode_format(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    format_name: String,
+    quality: u8,
+    sharpen_for: u8,
+    sharpen_amount: u8,
+    border_px: u32,
+    border_rgba: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    if crate::validate::validate_rgba(&rgba, width, height).is_err() {
+        return Err("invalid rgba dimensions".to_string());
+    }
+    let fmt = crate::export_options::ExportFormat::parse(&format_name)
+        .ok_or_else(|| format!("unknown export format: {format_name}"))?;
+    let sf = match sharpen_for {
+        1 => crate::export_options::SharpenFor::Screen,
+        2 => crate::export_options::SharpenFor::Matte,
+        3 => crate::export_options::SharpenFor::Glossy,
+        _ => crate::export_options::SharpenFor::None,
+    };
+    let sa = match sharpen_amount {
+        0 => crate::export_options::SharpenAmount::Low,
+        2 => crate::export_options::SharpenAmount::High,
+        _ => crate::export_options::SharpenAmount::Standard,
+    };
+    let b_rgba = if border_rgba.len() >= 4 {
+        [
+            border_rgba[0],
+            border_rgba[1],
+            border_rgba[2],
+            border_rgba[3],
+        ]
+    } else {
+        [255, 255, 255, 255]
+    };
+    let finished = export_pipeline::finish_export_frame(
+        export_pipeline::ExportFrame {
+            rgba,
+            width,
+            height,
+        },
+        sf,
+        sa,
+        border_px,
+        b_rgba,
+    );
+    fmt.encode_rgba(&finished.rgba, finished.width, finished.height, quality)
+}
+
 impl ExportSpec {
     /// Maps the flat blur fields onto the engine's [`crate::blur::LensBlurParams`].
     pub fn blur_params(&self) -> crate::blur::LensBlurParams {

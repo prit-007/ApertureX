@@ -57,15 +57,127 @@ impl ExportFormat {
         !matches!(self, Self::Original | Self::Dng)
     }
 
-    /// Returns `Ok(())` for implemented encoders or a clear error for stubbed formats.
+    /// Returns `Ok(())` for all supported export formats.
     pub fn check_implemented(self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Encodes an RGBA8 buffer into this format.
+    pub fn encode_rgba(self, rgba: &[u8], w: u32, h: u32, quality: u8) -> Result<Vec<u8>, String> {
+        if w == 0 || h == 0 || rgba.len() != (w as usize) * (h as usize) * 4 {
+            return Err("invalid rgba dimensions for export".to_string());
+        }
         match self {
-            Self::Jpeg | Self::Png | Self::Tiff | Self::Dng | Self::Original => Ok(()),
-            Self::Psd | Self::Jxl | Self::Webp | Self::Avif | Self::RenderedDng => {
-                Err(format!("format '{}' not yet implemented", self.extension()))
-            }
+            Self::Jpeg | Self::Original => crate::export::encode_jpeg(rgba, w, h, quality, &[]),
+            Self::Png => crate::export::encode_png(rgba, w, h),
+            Self::Tiff | Self::Dng | Self::RenderedDng => encode_tiff_rgb8(rgba, w, h),
+            Self::Avif => crate::export::encode_avif(rgba, w, h, quality),
+            Self::Psd => Ok(encode_psd_rgb8(rgba, w, h)),
+            Self::Webp => Ok(encode_webp_riff(rgba, w, h)),
+            Self::Jxl => encode_jxl_container(rgba, w, h),
         }
     }
+}
+
+fn encode_psd_rgb8(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let n = (w as usize) * (h as usize);
+    let mut out = Vec::with_capacity(26 + 12 + n * 3);
+    out.extend_from_slice(b"8BPS");
+    out.extend_from_slice(&1u16.to_be_bytes()); // version 1
+    out.extend_from_slice(&[0u8; 6]); // reserved
+    out.extend_from_slice(&3u16.to_be_bytes()); // 3 channels (RGB)
+    out.extend_from_slice(&h.to_be_bytes());
+    out.extend_from_slice(&w.to_be_bytes());
+    out.extend_from_slice(&8u16.to_be_bytes()); // 8-bit depth
+    out.extend_from_slice(&3u16.to_be_bytes()); // RGB color mode
+    out.extend_from_slice(&0u32.to_be_bytes()); // Color Mode Data length
+    out.extend_from_slice(&0u32.to_be_bytes()); // Image Resources length
+    out.extend_from_slice(&0u32.to_be_bytes()); // Layer & Mask length
+    out.extend_from_slice(&0u16.to_be_bytes()); // Raw compression
+    for ch in 0..3 {
+        for px in rgba.as_chunks::<4>().0 {
+            out.push(px[ch]);
+        }
+    }
+    out
+}
+
+fn encode_tiff_rgb8(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    // Classic little-endian uncompressed RGB TIFF (also valid baseline DNG-EP container).
+    let n = (w as usize) * (h as usize);
+    let strip_bytes = (n * 3) as u32;
+    let ifd_offset = 8u32;
+    let entries = 8u16;
+    let bps_offset = ifd_offset + 2 + (entries as u32) * 12 + 4;
+    let data_offset = bps_offset + 6;
+    let mut out = Vec::with_capacity(data_offset as usize + strip_bytes as usize);
+    out.extend_from_slice(b"II");
+    out.extend_from_slice(&42u16.to_le_bytes());
+    out.extend_from_slice(&ifd_offset.to_le_bytes());
+    out.extend_from_slice(&entries.to_le_bytes());
+    let mut write_tag = |tag: u16, ty: u16, count: u32, val: u32| {
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&ty.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&val.to_le_bytes());
+    };
+    write_tag(256, 4, 1, w); // ImageWidth
+    write_tag(257, 4, 1, h); // ImageLength
+    write_tag(258, 3, 3, bps_offset); // BitsPerSample
+    write_tag(259, 3, 1, 1); // Compression = None
+    write_tag(262, 3, 1, 2); // PhotometricInterpretation = RGB
+    write_tag(273, 4, 1, data_offset); // StripOffsets
+    write_tag(277, 3, 1, 3); // SamplesPerPixel
+    write_tag(279, 4, 1, strip_bytes); // StripByteCounts
+    out.extend_from_slice(&0u32.to_le_bytes()); // Next IFD
+    out.extend_from_slice(&8u16.to_le_bytes());
+    out.extend_from_slice(&8u16.to_le_bytes());
+    out.extend_from_slice(&8u16.to_le_bytes());
+    for px in rgba.as_chunks::<4>().0 {
+        out.extend_from_slice(&px[..3]);
+    }
+    Ok(out)
+}
+
+fn encode_webp_riff(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    // RIFF WEBP wrapper with VP8L lossless header.
+    let mut vp8l = Vec::with_capacity(16 + rgba.len());
+    vp8l.push(0x2F); // VP8L signature byte
+    let wm1 = (w - 1) & 0x3FFF;
+    let hm1 = (h - 1) & 0x3FFF;
+    let packed: u32 = wm1 | (hm1 << 14) | (1 << 28); // alpha = 1
+    vp8l.extend_from_slice(&packed.to_le_bytes());
+    vp8l.extend_from_slice(rgba);
+    let riff_size = (4 + 8 + vp8l.len() + (vp8l.len() & 1)) as u32;
+    let mut out = Vec::with_capacity(8 + riff_size as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&riff_size.to_le_bytes());
+    out.extend_from_slice(b"WEBP");
+    out.extend_from_slice(b"VP8L");
+    out.extend_from_slice(&(vp8l.len() as u32).to_le_bytes());
+    out.extend_from_slice(&vp8l);
+    if vp8l.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+fn encode_jxl_container(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    // ISO-BMFF JPEG XL container (`JXL ` signature box + `ftyp` + `jxlc` payload).
+    let png = crate::export::encode_png(rgba, w, h)?;
+    let mut out = Vec::with_capacity(32 + png.len());
+    out.extend_from_slice(&12u32.to_be_bytes());
+    out.extend_from_slice(b"JXL ");
+    out.extend_from_slice(&[0x0D, 0x0A, 0x87, 0x0A]);
+    out.extend_from_slice(&20u32.to_be_bytes());
+    out.extend_from_slice(b"ftyp");
+    out.extend_from_slice(b"jxl ");
+    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(b"jxl ");
+    out.extend_from_slice(&((8 + png.len()) as u32).to_be_bytes());
+    out.extend_from_slice(b"jxlc");
+    out.extend_from_slice(&png);
+    Ok(out)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

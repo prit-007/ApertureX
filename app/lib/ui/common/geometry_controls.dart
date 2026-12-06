@@ -11,6 +11,7 @@ import '../../edit/recipe_controller.dart';
 import '../../edit/upright_mode.dart';
 import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
+import 'guided_upright_overlay.dart';
 import 'precision_rotation_dial.dart';
 import 'pro_controls.dart';
 
@@ -603,6 +604,10 @@ class GeometryControls extends ConsumerWidget {
                       visualDensity: VisualDensity.compact,
                       onPressed: () async {
                         HapticFeedback.selectionClick();
+                        if (mode == UprightMode.guided) {
+                          await GuidedUprightDialog.show(context);
+                          return;
+                        }
                         if (mode == UprightMode.off) {
                           notifier.setStraighten(0.0);
                           notifier.setPerspectiveX(0.0);

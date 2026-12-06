@@ -40,3 +40,35 @@ fn resize_apply_long_edge() {
     assert_eq!(w, 2048);
     assert_eq!(h, 1536);
 }
+
+#[test]
+fn all_export_formats_encode_valid_headers() {
+    use crate::export_options::ExportFormat;
+    let rgba = vec![128u8; 4 * 4 * 4];
+    for fmt in [
+        ExportFormat::Jpeg,
+        ExportFormat::Png,
+        ExportFormat::Tiff,
+        ExportFormat::Psd,
+        ExportFormat::Webp,
+        ExportFormat::Avif,
+        ExportFormat::Jxl,
+        ExportFormat::RenderedDng,
+    ] {
+        assert!(fmt.check_implemented().is_ok());
+        let bytes = fmt.encode_rgba(&rgba, 4, 4, 90).unwrap();
+        assert!(!bytes.is_empty(), "{fmt:?} produced empty output");
+    }
+    assert!(ExportFormat::Psd
+        .encode_rgba(&rgba, 4, 4, 90)
+        .unwrap()
+        .starts_with(b"8BPS"));
+    assert!(ExportFormat::Webp
+        .encode_rgba(&rgba, 4, 4, 90)
+        .unwrap()
+        .starts_with(b"RIFF"));
+    assert!(ExportFormat::RenderedDng
+        .encode_rgba(&rgba, 4, 4, 90)
+        .unwrap()
+        .starts_with(b"II"));
+}

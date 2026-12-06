@@ -161,6 +161,29 @@ Future<ExportDimensions> exportSize({
 Future<List<ExportPresetInfo>> exportBuiltinPresets() =>
     RustLib.instance.api.crateApiExportExportBuiltinPresets();
 
+/// Finishes and encodes an RGBA8 buffer in [format_name] (jpeg, png, tiff, psd, webp, avif, jxl, rendereddng).
+Future<Uint8List> exportEncodeFormat({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required String formatName,
+  required int quality,
+  required int sharpenFor,
+  required int sharpenAmount,
+  required int borderPx,
+  required List<int> borderRgba,
+}) => RustLib.instance.api.crateApiExportExportEncodeFormat(
+  rgba: rgba,
+  width: width,
+  height: height,
+  formatName: formatName,
+  quality: quality,
+  sharpenFor: sharpenFor,
+  sharpenAmount: sharpenAmount,
+  borderPx: borderPx,
+  borderRgba: borderRgba,
+);
+
 /// Creates a cancel token. Pass it to [`export_full`], call
 /// [`export_cancel_set`] from the UI to abort, then [`export_cancel_drop`].
 ///

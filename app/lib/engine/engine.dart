@@ -2274,6 +2274,30 @@ class AxEngine {
   static Future<List<rust_export.ExportPresetInfo>> exportBuiltinPresets() =>
       rust_export.exportBuiltinPresets();
 
+  /// Finishes and encodes RGBA8 bytes in any supported export format
+  /// (`jpeg`, `png`, `tiff`, `psd`, `webp`, `avif`, `jxl`, `rendereddng`).
+  static Future<Uint8List> exportEncodeFormat(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+    required String formatName,
+    int quality = 90,
+    int sharpenFor = 0,
+    int sharpenAmount = 1,
+    int borderPx = 0,
+    List<int> borderRgba = const [255, 255, 255, 255],
+  }) => rust_export.exportEncodeFormat(
+    rgba: rgba,
+    width: width,
+    height: height,
+    formatName: formatName,
+    quality: quality,
+    sharpenFor: sharpenFor,
+    sharpenAmount: sharpenAmount,
+    borderPx: borderPx,
+    borderRgba: borderRgba,
+  );
+
   /// Remaps normalized mask coordinates back through a geometry transform.
   static Future<String> maskAttach(String maskJson, String geometryJson) =>
       rust_mask.maskAttach(maskJson: maskJson, geometryJson: geometryJson);

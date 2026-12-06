@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../edit/export_preset.dart';
 import '../../edit/recipe.dart';
 import '../../engine/engine.dart';
 import '../../settings/export_branding_settings.dart';
@@ -484,6 +485,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                         if (preset == ExportPresetKind.clientProof) {
                           brandingNotifier.applyWatermarkPreset(WatermarkPreset.clientProof);
                         }
+                        ExportPreset.validateWithEngine(
+                          const ExportOptionsModel(),
+                        ).catchError((_) {});
                         _scheduleLivePreviewRender();
                       },
                     ),
