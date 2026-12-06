@@ -21,6 +21,53 @@ CONFIG=$RUST_DIR/.cargo/config.toml
 
 lock_hash() { sha256sum "$RUST_DIR/Cargo.lock" | cut -d' ' -f1; }
 
+# Every registry crate in Cargo.lock must have a vendored directory.
+#
+# The stamp alone is not enough: it records the lock hash, so a run that
+# updated the stamp but forgot to commit the new crate directories still
+# "matched" - and the offline build then failed with
+# "no matching package named `serde_json` found". The directory check is
+# what actually proves the vendor tree can satisfy the lock.
+missing_vendored_crates() {
+  python3 - "$RUST_DIR/Cargo.lock" "$VENDOR" <<'PYEOF'
+import os
+import re
+import sys
+
+lock_path, vendor_dir = sys.argv[1], sys.argv[2]
+
+crates = []
+name = version = source = None
+for line in open(lock_path, encoding='utf-8'):
+    stripped = line.strip()
+    if stripped == '[[package]]':
+        if name and version and source:
+            crates.append((name, version))
+        name = version = source = None
+        continue
+    match = re.match(r'^(name|version|source) = "(.*)"$', stripped)
+    if match:
+        key, value = match.groups()
+        if key == 'name':
+            name = value
+        elif key == 'version':
+            version = value
+        else:
+            source = value
+if name and version and source:
+    crates.append((name, version))
+
+missing = []
+for crate, ver in crates:
+    if not os.path.isdir(os.path.join(vendor_dir, f'{crate}-{ver}')):
+        missing.append(f'{crate}-{ver}')
+
+for crate in missing:
+    print(crate)
+sys.exit(1 if missing else 0)
+PYEOF
+}
+
 if [ "${1:-}" = "--check" ]; then
   [ -f "$STAMP" ] || {
     echo "Vendored crates missing — run tool/ci/rust_vendor.sh and commit" \
@@ -36,6 +83,13 @@ if [ "${1:-}" = "--check" ]; then
     echo "Missing $CONFIG (required for offline builds)." >&2
     exit 1
   }
+  if ! missing_vendored_crates > /tmp/ax_missing_vendor_crates.txt; then
+    echo "Cargo.lock lists crates that are not in $VENDOR:" >&2
+    sed 's/^/  /' /tmp/ax_missing_vendor_crates.txt >&2
+    echo "Run tool/ci/rust_vendor.sh and commit app/rust/vendor (git add -f)." >&2
+    exit 1
+  fi
+  rm -f /tmp/ax_missing_vendor_crates.txt
   echo "Vendored crates OK (matches Cargo.lock)."
   exit 0
 fi

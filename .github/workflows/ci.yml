@@ -109,6 +109,13 @@ jobs:
       # `rust/target/debug/librust_lib_aperturex.so` and silently skip when it
       # is absent. Running the Dart tests first let three real failures hide
       # behind those skips for several releases.
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
+
       - name: Build Rust engine (for the Dart bridge tests)
         working-directory: app/rust
         run: cargo build
@@ -194,6 +201,13 @@ jobs:
 
       - name: Prebuild (pinned pub get)
         run: tool/ci/android_prebuild.sh
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release APKs (per-ABI + universal, reproducible)
         env:
@@ -283,6 +297,13 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
+
       - name: Build unsigned iOS app
         working-directory: app
         # On failure, retry with -v: without it flutter hides the raw
@@ -349,6 +370,13 @@ jobs:
           $ver = (Select-String '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)' pubspec.yaml).Matches[0].Groups[1].Value
           "version=$ver" >> $env:GITHUB_OUTPUT
           echo "APP_VERSION=$ver"
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release Windows app
         working-directory: app
@@ -432,6 +460,13 @@ jobs:
           VER=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' app/pubspec.yaml)
           echo "version=$VER" >> $GITHUB_OUTPUT
 
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
+
       - name: Build release Linux app
         working-directory: app
         run: flutter build linux --release
@@ -495,6 +530,13 @@ jobs:
         run: |
           VER=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' app/pubspec.yaml)
           echo "version=$VER" >> $GITHUB_OUTPUT
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release macOS app
         working-directory: app
