@@ -157,15 +157,39 @@ class _HslMixerState extends ConsumerState<HslMixer> {
         // Lightroom-style View Mode Selector (Band vs All Hue / Sat / Lum)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-          child: ProSegmentBar<int>(
-            options: const [
-              (0, 'By Color'),
-              (1, 'Hue'),
-              (2, 'Sat'),
-              (3, 'Lum'),
+          child: Row(
+            children: [
+              Expanded(
+                child: ProSegmentBar<int>(
+                  options: const [
+                    (0, 'By Color'),
+                    (1, 'Hue'),
+                    (2, 'Sat'),
+                    (3, 'Lum'),
+                  ],
+                  selected: _viewMode,
+                  onSelected: (v) => setState(() => _viewMode = v),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Builder(
+                builder: (context) {
+                  final isBw = ref.watch(
+                    recipeControllerProvider.select((s) => s.recipe.saturation <= -0.999),
+                  );
+                  return FilterChip(
+                    key: const Key('hsl-treatment-bw'),
+                    label: const Text('B&W', style: TextStyle(fontSize: 11)),
+                    selected: isBw,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (bw) {
+                      HapticFeedback.selectionClick();
+                      ref.read(recipeControllerProvider.notifier).setTreatment(bw ? 'bw' : 'color');
+                    },
+                  );
+                },
+              ),
             ],
-            selected: _viewMode,
-            onSelected: (v) => setState(() => _viewMode = v),
           ),
         ),
         if (_viewMode == 0) ...[

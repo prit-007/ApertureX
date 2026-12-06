@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import '../engine/engine.dart';
+import '../src/rust/api/export.dart' as rust_export;
+
 enum ExportFormatKind {
   jpeg,
   png,
@@ -264,14 +269,30 @@ class ExportPreset {
         sharpenAmount: SharpenAmount.low,
       ),
     ),
-    ExportPreset(
-      id: 'full_res_master',
-      name: 'Full Resolution Master',
-      options: ExportOptionsModel(
-        format: ExportFormatKind.tiff,
-        quality: 100,
-        resize: ExportResizeSpec(mode: ResizeMode.percent, value: 100),
+      ExportPreset(
+        id: 'full_res_master',
+        name: 'Full Resolution Master',
+        options: ExportOptionsModel(
+          format: ExportFormatKind.tiff,
+          quality: 100,
+          resize: ExportResizeSpec(mode: ResizeMode.percent, value: 100),
+        ),
       ),
-    ),
-  ];
+    ];
+
+  /// Validates [options] against the Rust `ExportOptions` schema.
+  static Future<void> validateWithEngine(ExportOptionsModel options) =>
+      AxEngine.exportOptionsValidate(jsonEncode(options.toJson()));
+
+  /// Computes output dimensions via Rust without encoding.
+  static Future<rust_export.ExportDimensions> estimateOutputSize(
+    int srcW,
+    int srcH,
+    ExportOptionsModel options,
+  ) =>
+      AxEngine.exportSize(srcW, srcH, jsonEncode(options.toJson()));
+
+  /// Fetches built-in presets directly from the Rust engine.
+  static Future<List<rust_export.ExportPresetInfo>> fetchBuiltinPresets() =>
+      AxEngine.exportBuiltinPresets();
 }
