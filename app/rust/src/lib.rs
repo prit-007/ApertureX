@@ -13,6 +13,7 @@ pub mod expand;
 pub mod export;
 pub mod export_options;
 pub mod export_pipeline;
+pub mod faces;
 mod frb_generated;
 pub mod geometry;
 pub mod hdr_merge;

@@ -29,6 +29,7 @@ import '../src/rust/api/exif.dart' as rust_exif;
 import '../src/rust/exif.dart' show ImageMetadata;
 import '../src/rust/api/expand.dart' as rust_expand;
 import '../src/rust/api/export.dart' as rust_export;
+import '../src/rust/api/faces.dart' as rust_faces;
 import '../src/rust/api/geometry.dart' as rust_geometry;
 import '../src/rust/api/head_pose.dart' as rust_head_pose;
 import '../src/rust/api/histogram.dart' as rust_hist;
@@ -2556,6 +2557,33 @@ class AxEngine {
   /// Remaps normalized mask coordinates back through a geometry transform.
   static Future<String> maskAttach(String maskJson, String geometryJson) =>
       rust_mask.maskAttach(maskJson: maskJson, geometryJson: geometryJson);
+
+  /// Detects faces in [rgba] pixels using YuNet. Returns JSON array of detections.
+  static Future<String> peopleDetectFacesJson({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+  }) =>
+      rust_faces.peopleDetectFacesJson(
+        payload: '{"rgba":${rgba.toList()},"width":$width,"height":$height}',
+      );
+
+  /// Clusters face embeddings into people. Returns JSON array of clusters.
+  static Future<String> peopleClusterJson({
+    required String embeddingsJson,
+    required double threshold,
+  }) =>
+      rust_faces.peopleClusterJson(
+        embeddingsJson: embeddingsJson,
+        threshold: threshold,
+      );
+
+  /// Creates a named person. Returns JSON `{"id":u64}`.
+  static Future<String> peopleCreatePersonJson({required String name}) =>
+      rust_faces.peopleCreatePersonJson(name: name);
+
+  /// Lists all people. Returns JSON array of `{id,name,member_count}`.
+  static Future<String> peopleListJson() => rust_faces.peopleListJson();
 
   /// Renders a white-on-black alpha thumbnail for a mask layer.
   static Future<RgbaImage> previewMask(

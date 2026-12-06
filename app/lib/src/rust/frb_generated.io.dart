@@ -15,6 +15,7 @@ import 'api/exif.dart';
 import 'api/expand.dart';
 import 'api/export.dart';
 import 'api/export_options.dart';
+import 'api/faces.dart';
 import 'api/geometry.dart';
 import 'api/head_pose.dart';
 import 'api/histogram.dart';

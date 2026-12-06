@@ -9,6 +9,7 @@ pub mod exif;
 pub mod expand;
 pub mod export;
 pub mod export_options;
+pub mod faces;
 pub mod geometry;
 pub mod head_pose;
 pub mod histogram;
