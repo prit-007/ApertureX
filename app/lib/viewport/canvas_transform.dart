@@ -155,6 +155,26 @@ final pixelSamplerProvider =
   PixelSamplerNotifier.new,
 );
 
+/// Callback that samples the normalised RGB colour (0..1 per channel) at
+/// normalised coordinates (u, v).
+typedef PixelRgbSampler = List<double>? Function(double u, double v);
+
+class PixelRgbSamplerNotifier extends Notifier<PixelRgbSampler?> {
+  @override
+  PixelRgbSampler? build() => null;
+
+  void setSampler(PixelRgbSampler? sampler) {
+    state = sampler;
+  }
+}
+
+/// Active pixel colour sampler provided by the image canvas. The auto brush
+/// needs the colour under the stroke to keep only matching pixels.
+final pixelRgbSamplerProvider =
+    NotifierProvider<PixelRgbSamplerNotifier, PixelRgbSampler?>(
+  PixelRgbSamplerNotifier.new,
+);
+
 /// Computes the next viewport transform when double-tapping on the canvas.
 ///
 /// Toggles between Fit (1.0x) and 100% 1:1 sensor resolution (or 2.5x-4.0x)

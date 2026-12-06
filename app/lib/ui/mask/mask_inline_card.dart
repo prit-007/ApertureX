@@ -13,6 +13,7 @@ import '../../core/theme/design_tokens.dart';
 import '../common/mask_controls.dart'
     show aiMaskInferringProvider, aiMaskStatusMessageProvider, maskRefinerProvider;
 import 'mask_color_grading_section.dart';
+import '../../edit/brush_mask_params.dart';
 
 const List<String> _zoneRomans = [
   '0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'
@@ -83,9 +84,18 @@ class MaskInlineCard extends ConsumerWidget {
                       selected: layer.maskKind == MaskKind.autoBrush,
                       onTap: () {
                         final isAuto = layer.maskKind == MaskKind.autoBrush;
+                        final nextKind = isAuto ? MaskKind.brush : MaskKind.autoBrush;
                         notifier.updateLayerAt(
                           i,
-                          layer.copyWith(maskKind: isAuto ? MaskKind.brush : MaskKind.autoBrush),
+                          layer.copyWith(
+                            maskKind: nextKind,
+                            maskParams: convertBrushLayout(
+                              layer.maskParams,
+                              target: BrushMaskLayout.forAuto(!isAuto),
+                              tolerance: layer.autoBrushTolerance,
+                              sampleRgb: layer.autoBrushSample,
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -223,6 +233,26 @@ class MaskInlineCard extends ConsumerWidget {
                   max: 1.0,
                   onChanged: (val) => notifier.updateLayerAt(i, layer.withBrushFeather(val)),
                 ),
+                if (layer.maskKind == MaskKind.autoBrush)
+                  MaskSlider(
+                    label: 'Auto Mask Tolerance',
+                    sliderKey: const Key('mask-inline-auto-tolerance-slider'),
+                    value: layer.autoBrushTolerance,
+                    min: 0.01,
+                    max: 1.0,
+                    onChanged: (val) {
+                      final params = [...layer.maskParams];
+                      if (params.length < 3) {
+                        params.addAll(emptyBrushParams(
+                          layout: BrushMaskLayout.auto,
+                          radius: layer.brushRadius,
+                          feather: layer.brushFeather,
+                        ));
+                      }
+                      params[2] = val.clamp(0.01, 1.0);
+                      notifier.updateLayerAt(i, layer.copyWith(maskParams: params));
+                    },
+                  ),
                 MaskSlider(
                   label: 'Flow',
                   sliderKey: const Key('mask-inline-brush-flow-slider'),

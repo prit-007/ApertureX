@@ -15,6 +15,7 @@ import '../../viewport/canvas_transform.dart';
 import '../../viewport/mask_peek.dart';
 import '../mask/rubylith_overlay.dart';
 import 'mask_controls.dart' show maskRefinerProvider;
+import '../../edit/brush_mask_params.dart';
 
 /// How an active pointer is interacting with a node.
 enum _NodeDrag { idle, move, resize, place, startHandle, endHandle }
@@ -523,6 +524,16 @@ class NodeOverlayState extends ConsumerState<NodeOverlay> {
         .updateLayerAt(index, layer.copyWith(maskParams: params));
   }
 
+  /// The colour under the first point of the live stroke (normalised RGB).
+  List<double> _sampleStrokeColour() {
+    final points = _liveBrushPoints;
+    if (points == null || points.length < 2) return const <double>[-1, -1, -1];
+    final sampler = ref.read(pixelRgbSamplerProvider);
+    final rgb = sampler?.call(points[0], points[1]);
+    if (rgb == null || rgb.length < 3) return const <double>[-1, -1, -1];
+    return <double>[rgb[0], rgb[1], rgb[2]];
+  }
+
   void _onUp() {
     if (_down == null) return;
 
@@ -550,22 +561,31 @@ class NodeOverlayState extends ConsumerState<NodeOverlay> {
             });
           }
         } else {
+          final layout = layer.brushLayout;
           final oldParams = layer.maskParams;
-          final baseR = oldParams.isNotEmpty ? oldParams[0] : 0.06;
-          final feather = oldParams.length > 1 ? oldParams[1] : 0.25;
-          final oldCount = (oldParams.length > 2) ? oldParams[2].toInt() : 0;
-          final addedCount = _liveBrushPoints!.length ~/ 3;
-          final newCount = oldCount > 0 ? (oldCount + 1 + addedCount) : addedCount;
-          final newParams = <double>[
-            baseR,
-            feather,
-            newCount.toDouble(),
-            if (oldCount > 0 && oldParams.length >= 3 + oldCount * 3) ...[
-              ...oldParams.sublist(3, 3 + oldCount * 3),
-              -1.0, -1.0, -1.0, // Stroke break sentinel
-            ],
-            ..._liveBrushPoints!,
-          ];
+          final baseR = layer.brushRadius;
+          final feather = layer.brushFeather;
+          var seeded = oldParams;
+          if (layout == BrushMaskLayout.auto) {
+            // The auto brush keeps only the pixels that match the colour
+            // sampled under the stroke, so the header needs that colour.
+            final sample = _sampleStrokeColour();
+            seeded = oldParams.length >= layout.settingsLength
+                ? oldParams
+                : emptyBrushParams(
+                    layout: layout,
+                    radius: baseR,
+                    feather: feather,
+                    sampleRgb: sample,
+                  );
+          }
+          final newParams = appendBrushStroke(
+            existing: seeded,
+            points: _liveBrushPoints!,
+            layout: layout,
+            fallbackRadius: baseR,
+            fallbackFeather: feather,
+          );
           ref.read(recipeControllerProvider.notifier).updateLayerAt(
             _dragIndex!,
             layer.copyWith(maskParams: newParams),
