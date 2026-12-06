@@ -72,5 +72,72 @@ void main() {
       expect(merged.layers.length, 1);
       expect(merged.layers.first.maskKind, MaskKind.sky);
     });
+
+    test('the group list covers the Lightroom settings groups', () {
+      // Phase 13: copy/paste must expose the 14 Lightroom groups (plus the
+      // app-specific ones) instead of a handful of coarse buckets.
+      for (final group in <RecipeSection>[
+        RecipeSection.light,
+        RecipeSection.color,
+        RecipeSection.tone,
+        RecipeSection.mixer,
+        RecipeSection.bwMix,
+        RecipeSection.grading,
+        RecipeSection.effects,
+        RecipeSection.vignette,
+        RecipeSection.grain,
+        RecipeSection.detail,
+        RecipeSection.optics,
+        RecipeSection.geometry,
+        RecipeSection.calibration,
+        RecipeSection.pointColor,
+        RecipeSection.redEye,
+      ]) {
+        expect(RecipeSection.values.contains(group), isTrue);
+      }
+    });
+
+    test('the HSL mixer, the B&W mixer and the grading wheels copy separately', () {
+      final source = EditRecipe.neutral.copyWith(
+        hsl: List<double>.filled(24, 0.25),
+        bwMix: List<double>.filled(8, 0.5),
+        gradeShadowHue: 0.4,
+        treatment: 'bw',
+      );
+
+      final modified = CopiedSettings.detectModifiedSections(source);
+      expect(modified.contains(RecipeSection.mixer), isTrue);
+      expect(modified.contains(RecipeSection.bwMix), isTrue);
+      expect(modified.contains(RecipeSection.grading), isTrue);
+
+      final mixerOnly = CopiedSettings(
+        recipe: source,
+        sections: {RecipeSection.mixer},
+      ).applyTo(EditRecipe.neutral);
+      expect(mixerOnly.hsl.first, 0.25);
+      expect(mixerOnly.bwMix.first, 0);
+      expect(mixerOnly.gradeShadowHue, 0);
+    });
+
+    test('calibration, point colour and red-eye copy separately', () {
+      final source = EditRecipe.neutral.copyWith(
+        calibrationRedHue: 0.3,
+        pointColors: const <PointColorDef>[PointColorDef()],
+        redeyeSpots: const <RedEyeSpot>[RedEyeSpot(x: 0.2, y: 0.3)],
+      );
+
+      final modified = CopiedSettings.detectModifiedSections(source);
+      expect(modified.contains(RecipeSection.calibration), isTrue);
+      expect(modified.contains(RecipeSection.pointColor), isTrue);
+      expect(modified.contains(RecipeSection.redEye), isTrue);
+
+      final applied = CopiedSettings(
+        recipe: source,
+        sections: {RecipeSection.redEye},
+      ).applyTo(EditRecipe.neutral);
+      expect(applied.redeyeSpots, hasLength(1));
+      expect(applied.pointColors, isEmpty);
+      expect(applied.calibrationRedHue, 0);
+    });
   });
 }

@@ -51,13 +51,26 @@ class CopiedSettings {
       modified.add(RecipeSection.light);
     }
 
-    // Color
+    // Color (white balance + vibrance)
     if (r.temperature != 0 ||
         r.tint != 0 ||
         r.vibrance != 0 ||
-        r.saturation != 0 ||
-        !listEquals(r.hsl, neutralHsl) ||
-        r.gradeShadowHue != 0 ||
+        r.saturation != 0) {
+      modified.add(RecipeSection.color);
+    }
+
+    // HSL mixer
+    if (!listEquals(r.hsl, neutralHsl)) {
+      modified.add(RecipeSection.mixer);
+    }
+
+    // B&W mixer + treatment
+    if (r.treatment != 'color' || r.bwMix.any((v) => v != 0)) {
+      modified.add(RecipeSection.bwMix);
+    }
+
+    // 3-way color grading
+    if (r.gradeShadowHue != 0 ||
         r.gradeShadowSat != 0 ||
         r.gradeShadowLum != 0 ||
         r.gradeMidHue != 0 ||
@@ -68,7 +81,7 @@ class CopiedSettings {
         r.gradeHighlightLum != 0 ||
         r.gradeBlending != 0.5 ||
         r.gradeBalance != 0) {
-      modified.add(RecipeSection.color);
+      modified.add(RecipeSection.grading);
     }
 
     // Tone Curve
@@ -80,12 +93,22 @@ class CopiedSettings {
     }
 
     // Effects
-    if (r.clarity != 0 ||
-        r.texture != 0 ||
-        r.dehaze != 0 ||
-        r.vignette != 0 ||
-        r.grain != 0) {
+    if (r.clarity != 0 || r.texture != 0 || r.dehaze != 0) {
       modified.add(RecipeSection.effects);
+    }
+
+    // Vignette
+    if (r.vignette != 0 ||
+        r.vignetteMidpoint != 0.5 ||
+        r.vignetteFeather != 0.5 ||
+        r.vignetteRoundness != 0 ||
+        r.vignetteHighlights != 0) {
+      modified.add(RecipeSection.vignette);
+    }
+
+    // Grain
+    if (r.grain != 0 || r.grainSize != 0.25 || r.grainRoughness != 0.5) {
+      modified.add(RecipeSection.grain);
     }
 
     // Detail
@@ -142,6 +165,27 @@ class CopiedSettings {
       modified.add(RecipeSection.lab);
     }
 
+    // Camera calibration
+    if (r.calibrationShadowTint != 0 ||
+        r.calibrationRedHue != 0 ||
+        r.calibrationRedSat != 0 ||
+        r.calibrationGreenHue != 0 ||
+        r.calibrationGreenSat != 0 ||
+        r.calibrationBlueHue != 0 ||
+        r.calibrationBlueSat != 0) {
+      modified.add(RecipeSection.calibration);
+    }
+
+    // Point colour
+    if (r.pointColors.isNotEmpty) {
+      modified.add(RecipeSection.pointColor);
+    }
+
+    // Red eye
+    if (r.redeyeSpots.isNotEmpty) {
+      modified.add(RecipeSection.redEye);
+    }
+
     return modified;
   }
 
@@ -163,7 +207,13 @@ class CopiedSettings {
       tint: source.tint,
       vibrance: source.vibrance,
       saturation: source.saturation,
-      hsl: source.hsl,
+    ),
+    RecipeSection.mixer => target.copyWith(hsl: source.hsl),
+    RecipeSection.bwMix => target.copyWith(
+      treatment: source.treatment,
+      bwMix: source.bwMix,
+    ),
+    RecipeSection.grading => target.copyWith(
       gradeShadowHue: source.gradeShadowHue,
       gradeShadowSat: source.gradeShadowSat,
       gradeShadowLum: source.gradeShadowLum,
@@ -186,11 +236,15 @@ class CopiedSettings {
       clarity: source.clarity,
       texture: source.texture,
       dehaze: source.dehaze,
+    ),
+    RecipeSection.vignette => target.copyWith(
       vignette: source.vignette,
       vignetteMidpoint: source.vignetteMidpoint,
       vignetteFeather: source.vignetteFeather,
       vignetteRoundness: source.vignetteRoundness,
       vignetteHighlights: source.vignetteHighlights,
+    ),
+    RecipeSection.grain => target.copyWith(
       grain: source.grain,
       grainSize: source.grainSize,
       grainRoughness: source.grainRoughness,
@@ -258,6 +312,17 @@ class CopiedSettings {
       shaderParam2: source.shaderParam2,
       shaderParam3: source.shaderParam3,
     ),
+    RecipeSection.calibration => target.copyWith(
+      calibrationShadowTint: source.calibrationShadowTint,
+      calibrationRedHue: source.calibrationRedHue,
+      calibrationRedSat: source.calibrationRedSat,
+      calibrationGreenHue: source.calibrationGreenHue,
+      calibrationGreenSat: source.calibrationGreenSat,
+      calibrationBlueHue: source.calibrationBlueHue,
+      calibrationBlueSat: source.calibrationBlueSat,
+    ),
+    RecipeSection.pointColor => target.copyWith(pointColors: source.pointColors),
+    RecipeSection.redEye => target.copyWith(redeyeSpots: source.redeyeSpots),
   };
 }
 

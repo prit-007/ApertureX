@@ -2,7 +2,31 @@ import 'recipe.dart';
 
 /// The recipe's parameter groups (ARCHITECTURE §16, P2). Lightroom categories
 /// map 1:1 onto sections; Snapseed tools map onto parameters *within* them.
-enum RecipeSection { light, color, tone, retouch, blur, effects, detail, optics, geometry, masking, film, lab }
+/// The settings groups the copy/paste UI offers. The first fifteen mirror the
+/// Lightroom groups the Rust engine knows (`SettingsGroup`); the rest are the
+/// app-specific passes.
+enum RecipeSection {
+  light,
+  color,
+  tone,
+  mixer,
+  bwMix,
+  grading,
+  effects,
+  vignette,
+  grain,
+  detail,
+  optics,
+  geometry,
+  calibration,
+  pointColor,
+  redEye,
+  retouch,
+  blur,
+  masking,
+  film,
+  lab,
+}
 
 /// How a parameter is manipulated. The seed ships sliders only; the catalog is
 /// the seam a future `curve` or `hueGrid` parameter slots into.
@@ -883,13 +907,11 @@ bool isSectionModified(EditRecipe recipe, RecipeSection section) {
       recipe.temperature != 0 ||
           recipe.tint != 0 ||
           recipe.vibrance != 0 ||
-          recipe.saturation != 0 ||
-          recipe.hsl != neutralHsl ||
-          !recipe.masterCurve.isIdentity ||
-          !recipe.redCurve.isIdentity ||
-          !recipe.greenCurve.isIdentity ||
-          !recipe.blueCurve.isIdentity ||
-          recipe.gradeShadowHue != 0 ||
+          recipe.saturation != 0,
+    RecipeSection.mixer => recipe.hsl != neutralHsl,
+    RecipeSection.bwMix => recipe.treatment != 'color' || recipe.bwMix.any((v) => v != 0),
+    RecipeSection.grading =>
+      recipe.gradeShadowHue != 0 ||
           recipe.gradeShadowSat != 0 ||
           recipe.gradeShadowLum != 0 ||
           recipe.gradeMidHue != 0 ||
@@ -908,15 +930,15 @@ bool isSectionModified(EditRecipe recipe, RecipeSection section) {
     RecipeSection.retouch => recipe.retouchPatches.isNotEmpty,
     RecipeSection.blur => recipe.blurEnabled || recipe.blurAmount != 0 || recipe.blurBackgroundBlur,
     RecipeSection.effects =>
-      recipe.clarity != 0 ||
-          recipe.texture != 0 ||
-          recipe.dehaze != 0 ||
-          recipe.vignette != 0 ||
+      recipe.clarity != 0 || recipe.texture != 0 || recipe.dehaze != 0,
+    RecipeSection.vignette =>
+      recipe.vignette != 0 ||
           recipe.vignetteMidpoint != 0.5 ||
           recipe.vignetteFeather != 0.5 ||
           recipe.vignetteRoundness != 0 ||
-          recipe.vignetteHighlights != 0 ||
-          recipe.grain != 0 ||
+          recipe.vignetteHighlights != 0,
+    RecipeSection.grain =>
+      recipe.grain != 0 ||
           recipe.grainSize != 0.25 ||
           recipe.grainRoughness != 0.5,
     RecipeSection.detail =>
@@ -955,5 +977,15 @@ bool isSectionModified(EditRecipe recipe, RecipeSection section) {
           recipe.shaderParam1 != 0 ||
           recipe.shaderParam2 != 0 ||
           recipe.shaderParam3 != 0,
+    RecipeSection.calibration =>
+      recipe.calibrationShadowTint != 0 ||
+          recipe.calibrationRedHue != 0 ||
+          recipe.calibrationRedSat != 0 ||
+          recipe.calibrationGreenHue != 0 ||
+          recipe.calibrationGreenSat != 0 ||
+          recipe.calibrationBlueHue != 0 ||
+          recipe.calibrationBlueSat != 0,
+    RecipeSection.pointColor => recipe.pointColors.isNotEmpty,
+    RecipeSection.redEye => recipe.redeyeSpots.isNotEmpty,
   };
 }
