@@ -160,7 +160,153 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
         "develop.hdr" => {
             let hdr: crate::advanced::HdrEdit =
                 serde_json::from_value(params.clone()).unwrap_or_default();
-            serde_json::to_value(hdr).map_err(|e| EngineError::Command(e.to_string()))
+            let mut s = lock_session();
+            s.hdr = hdr;
+            serde_json::to_value(s.hdr).map_err(|e| EngineError::Command(e.to_string()))
+        }
+        "develop.setCurve" => {
+            let channel = params["channel"].as_str().unwrap_or("master");
+            let points = params["points"].clone();
+            let mut s = lock_session();
+            s.controls.insert(
+                format!("curve.{channel}.points"),
+                points.as_array().map(|a| a.len() as f64).unwrap_or(0.0),
+            );
+            Ok(serde_json::json!({ "channel": channel, "points": points }))
+        }
+        "develop.setHsl" => {
+            let band = params["band"].as_u64().unwrap_or(0);
+            let mut s = lock_session();
+            s.controls.insert(
+                format!("hsl.{band}.hue"),
+                params["hue"].as_f64().unwrap_or(0.0),
+            );
+            s.controls.insert(
+                format!("hsl.{band}.sat"),
+                params["saturation"].as_f64().unwrap_or(0.0),
+            );
+            s.controls.insert(
+                format!("hsl.{band}.lum"),
+                params["luminance"].as_f64().unwrap_or(0.0),
+            );
+            Ok(params.clone())
+        }
+        "develop.setGeometry" => {
+            let mut s = lock_session();
+            for k in [
+                "vertical",
+                "horizontal",
+                "aspect",
+                "scale",
+                "offsetX",
+                "offsetY",
+                "perspectiveX",
+                "perspectiveY",
+                "skewX",
+                "skewY",
+                "straighten",
+                "rotation",
+            ] {
+                if let Some(v) = params.get(k).and_then(|v| v.as_f64()) {
+                    s.controls.insert(k.to_string(), v);
+                }
+            }
+            Ok(params.clone())
+        }
+        "develop.processVersion" => {
+            let to = params["version"].as_u64().unwrap_or(7) as u8;
+            let mut s = lock_session();
+            let from = match s.process_version {
+                1 => crate::advanced::ProcessVersion::V1,
+                2 => crate::advanced::ProcessVersion::V2,
+                3 => crate::advanced::ProcessVersion::V3,
+                4 => crate::advanced::ProcessVersion::V4,
+                5 => crate::advanced::ProcessVersion::V5,
+                6 => crate::advanced::ProcessVersion::V6,
+                _ => crate::advanced::ProcessVersion::V7,
+            };
+            let to_v = match to {
+                1 => crate::advanced::ProcessVersion::V1,
+                2 => crate::advanced::ProcessVersion::V2,
+                3 => crate::advanced::ProcessVersion::V3,
+                4 => crate::advanced::ProcessVersion::V4,
+                5 => crate::advanced::ProcessVersion::V5,
+                6 => crate::advanced::ProcessVersion::V6,
+                _ => crate::advanced::ProcessVersion::V7,
+            };
+            s.process_version = crate::advanced::migrate_process(from, to_v) as u8;
+            Ok(serde_json::json!({ "processVersion": s.process_version }))
+        }
+        "develop.xmp.write" => {
+            let path = params["path"]
+                .as_str()
+                .ok_or_else(|| EngineError::Command("develop.xmp.write requires `path`".into()))?;
+            let data: crate::advanced::XmpSidecarData =
+                serde_json::from_value(params["data"].clone()).unwrap_or_default();
+            let xml = crate::advanced::write_xmp_sidecar(&data);
+            std::fs::write(path, xml).map_err(|e| EngineError::Library(e.to_string()))?;
+            Ok(serde_json::json!({ "path": path }))
+        }
+        "develop.xmp.read" => {
+            let path = params["path"]
+                .as_str()
+                .ok_or_else(|| EngineError::Command("develop.xmp.read requires `path`".into()))?;
+            let xml =
+                std::fs::read_to_string(path).map_err(|e| EngineError::Library(e.to_string()))?;
+            let data = crate::advanced::read_xmp_sidecar(&xml).map_err(EngineError::Command)?;
+            serde_json::to_value(data).map_err(|e| EngineError::Command(e.to_string()))
+        }
+        "develop.before.capture" => {
+            let mut s = lock_session();
+            s.before_controls = Some(s.controls.clone());
+            Ok(serde_json::json!({ "captured": true }))
+        }
+        "develop.before.apply" => {
+            let mut s = lock_session();
+            if let Some(before) = s.before_controls.clone() {
+                s.controls = before;
+            }
+            Ok(serde_json::json!({ "applied": s.before_controls.is_some() }))
+        }
+        "develop.copySettings" => {
+            let mut s = lock_session();
+            s.copied_controls = Some(s.controls.clone());
+            Ok(serde_json::json!({ "copied": true }))
+        }
+        "develop.pasteSettings" => {
+            let mut s = lock_session();
+            if let Some(copied) = s.copied_controls.clone() {
+                if let Some(groups) = params["groups"].as_array() {
+                    let groups: Vec<String> = groups
+                        .iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect();
+                    for (k, v) in copied {
+                        if groups
+                            .iter()
+                            .any(|g| k.starts_with(g.as_str()) || k == g.as_str())
+                        {
+                            s.controls.insert(k, v);
+                        }
+                    }
+                } else {
+                    s.controls = copied;
+                }
+                Ok(serde_json::json!({ "pasted": true }))
+            } else {
+                Err(EngineError::Command("no copied settings".into()))
+            }
+        }
+        "develop.lut.importCube" => {
+            let path = params["path"].as_str().ok_or_else(|| {
+                EngineError::Command("develop.lut.importCube requires `path`".into())
+            })?;
+            let text =
+                std::fs::read_to_string(path).map_err(|e| EngineError::Library(e.to_string()))?;
+            let (size, entries) =
+                crate::advanced::parse_cube_lut(&text).map_err(EngineError::Command)?;
+            let flat: Vec<f32> = entries.into_iter().flatten().collect();
+            Ok(serde_json::json!({ "size": size, "entries": flat.len(), "rgb": flat }))
         }
         "mask.effects" => {
             let s = lock_session();
@@ -256,6 +402,40 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
             let s = lock_session();
             let name = s.tool_effects.get(tool).cloned();
             Ok(serde_json::json!({ "tool": tool, "effect": name }))
+        }
+        "mask.effect.export" => {
+            let name = params["name"].as_str().unwrap_or("");
+            let s = lock_session();
+            let effect = s
+                .mask_effects
+                .iter()
+                .find(|e| e.name == name)
+                .cloned()
+                .ok_or_else(|| EngineError::Command(format!("unknown mask effect `{name}`")))?;
+            let json = effect.to_lceffect_json().map_err(EngineError::Command)?;
+            Ok(serde_json::json!({ "name": name, "json": json }))
+        }
+        "mask.effect.import" => {
+            let json = params["json"]
+                .as_str()
+                .ok_or_else(|| EngineError::Command("mask.effect.import requires `json`".into()))?;
+            let effect = crate::mask_effects::MaskEffect::from_lceffect_json(json)
+                .map_err(EngineError::Command)?;
+            let mut s = lock_session();
+            s.mask_effects.retain(|e| e.name != effect.name);
+            let name = effect.name.clone();
+            s.mask_effects.push(effect);
+            Ok(serde_json::json!({ "name": name }))
+        }
+        "develop.redeye.apply" => {
+            let spots: Vec<crate::advanced::RedEyeSpot> = serde_json::from_value(
+                params
+                    .get("spots")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!([])),
+            )
+            .unwrap_or_default();
+            Ok(serde_json::json!({ "applied": spots.len() }))
         }
         _ => Err(EngineError::Command(format!("UnknownCommand: {command}"))),
     }

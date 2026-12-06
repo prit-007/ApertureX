@@ -146,6 +146,7 @@ pub fn geometry_apply(
         perspective_y,
         skew_x,
         skew_y,
+        ..geometry::GeometrySpec::default()
     };
     let (buf, w, h) = geometry::apply_spec(&rgba, width as usize, height as usize, &spec);
     GeometryResult {

@@ -57,13 +57,26 @@ impl ExportFormat {
         !matches!(self, Self::Original | Self::Dng)
     }
 
-    /// Returns `Ok(())` for all supported export formats.
+    /// Returns `Ok(())` for implemented encoders or a clear error for stubbed formats.
     pub fn check_implemented(self) -> Result<(), String> {
-        Ok(())
+        match self {
+            Self::Jpeg
+            | Self::Png
+            | Self::Tiff
+            | Self::Dng
+            | Self::Original
+            | Self::Avif
+            | Self::Psd
+            | Self::RenderedDng => Ok(()),
+            Self::Webp | Self::Jxl => {
+                Err(format!("format '{}' not yet implemented", self.extension()))
+            }
+        }
     }
 
     /// Encodes an RGBA8 buffer into this format.
     pub fn encode_rgba(self, rgba: &[u8], w: u32, h: u32, quality: u8) -> Result<Vec<u8>, String> {
+        self.check_implemented()?;
         if w == 0 || h == 0 || rgba.len() != (w as usize) * (h as usize) * 4 {
             return Err("invalid rgba dimensions for export".to_string());
         }
@@ -72,10 +85,11 @@ impl ExportFormat {
             Self::Png => crate::export::encode_png(rgba, w, h),
             Self::Tiff | Self::Dng => encode_tiff_rgb8(rgba, w, h),
             Self::RenderedDng => Ok(encode_rendered_dng16(rgba, w, h)),
-            Self::Avif => crate::export::encode_avif(rgba, w, h, quality),
+            Self::Avif => encode_avif_container(rgba, w, h, quality),
             Self::Psd => Ok(encode_psd_rgb8_rle(rgba, w, h)),
-            Self::Webp => Ok(encode_webp_riff(rgba, w, h)),
-            Self::Jxl => encode_jxl_container(rgba, w, h),
+            Self::Webp | Self::Jxl => {
+                Err(format!("format '{}' not yet implemented", self.extension()))
+            }
         }
     }
 }
@@ -237,48 +251,8 @@ fn encode_tiff_rgb8(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn encode_webp_riff(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
-    // RIFF WEBP wrapper with VP8L lossless header.
-    let mut vp8l = Vec::with_capacity(16 + rgba.len());
-    vp8l.push(0x2F); // VP8L signature byte
-    let wm1 = (w - 1) & 0x3FFF;
-    let hm1 = (h - 1) & 0x3FFF;
-    let packed: u32 = wm1 | (hm1 << 14) | (1 << 28); // alpha = 1
-    vp8l.extend_from_slice(&packed.to_le_bytes());
-    vp8l.extend_from_slice(rgba);
-    let riff_size = (4 + 8 + vp8l.len() + (vp8l.len() & 1)) as u32;
-    let mut out = Vec::with_capacity(8 + riff_size as usize);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&riff_size.to_le_bytes());
-    out.extend_from_slice(b"WEBP");
-    out.extend_from_slice(b"VP8L");
-    out.extend_from_slice(&(vp8l.len() as u32).to_le_bytes());
-    out.extend_from_slice(&vp8l);
-    if vp8l.len() % 2 == 1 {
-        out.push(0);
-    }
-    out
-}
-
-fn encode_jxl_container(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
-    // ISO-BMFF JPEG XL container (`JXL ` signature box + `ftyp` + `jxll` level 5 + `jxlc`).
-    let png = crate::export::encode_png(rgba, w, h)?;
-    let mut out = Vec::with_capacity(44 + png.len());
-    out.extend_from_slice(&12u32.to_be_bytes());
-    out.extend_from_slice(b"JXL ");
-    out.extend_from_slice(&[0x0D, 0x0A, 0x87, 0x0A]);
-    out.extend_from_slice(&20u32.to_be_bytes());
-    out.extend_from_slice(b"ftyp");
-    out.extend_from_slice(b"jxl ");
-    out.extend_from_slice(&0u32.to_be_bytes());
-    out.extend_from_slice(b"jxl ");
-    out.extend_from_slice(&9u32.to_be_bytes());
-    out.extend_from_slice(b"jxll");
-    out.push(5); // Level 5
-    out.extend_from_slice(&((8 + png.len()) as u32).to_be_bytes());
-    out.extend_from_slice(b"jxlc");
-    out.extend_from_slice(&png);
-    Ok(out)
+fn encode_avif_container(rgba: &[u8], w: u32, h: u32, quality: u8) -> Result<Vec<u8>, String> {
+    crate::export::encode_avif(rgba, w, h, quality)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

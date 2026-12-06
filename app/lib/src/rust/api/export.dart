@@ -580,6 +580,12 @@ class ExportSpec {
   final double perspectiveY;
   final double skewX;
   final double skewY;
+  final double vertical;
+  final double horizontal;
+  final double aspect;
+  final double scale;
+  final double offsetX;
+  final double offsetY;
   final double shadows;
   final double highlights;
   final double clarity;
@@ -685,6 +691,12 @@ class ExportSpec {
     required this.perspectiveY,
     required this.skewX,
     required this.skewY,
+    required this.vertical,
+    required this.horizontal,
+    required this.aspect,
+    required this.scale,
+    required this.offsetX,
+    required this.offsetY,
     required this.shadows,
     required this.highlights,
     required this.clarity,
@@ -766,6 +778,12 @@ class ExportSpec {
       perspectiveY.hashCode ^
       skewX.hashCode ^
       skewY.hashCode ^
+      vertical.hashCode ^
+      horizontal.hashCode ^
+      aspect.hashCode ^
+      scale.hashCode ^
+      offsetX.hashCode ^
+      offsetY.hashCode ^
       shadows.hashCode ^
       highlights.hashCode ^
       clarity.hashCode ^
@@ -845,6 +863,12 @@ class ExportSpec {
           perspectiveY == other.perspectiveY &&
           skewX == other.skewX &&
           skewY == other.skewY &&
+          vertical == other.vertical &&
+          horizontal == other.horizontal &&
+          aspect == other.aspect &&
+          scale == other.scale &&
+          offsetX == other.offsetX &&
+          offsetY == other.offsetY &&
           shadows == other.shadows &&
           highlights == other.highlights &&
           clarity == other.clarity &&

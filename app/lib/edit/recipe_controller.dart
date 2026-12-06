@@ -106,6 +106,15 @@ class RecipeController extends Notifier<RecipeState> {
   void reset(Parameter parameter) =>
       update(parameter, specOf(parameter).neutral);
 
+  void _sendCommand(String command, Map<String, Object?> params) {
+    final payload = jsonEncode(params);
+    if (commandSink != null) {
+      commandSink!.call(command, payload);
+    } else if (AxEngine.isNativeInitialized) {
+      AxEngine.engineExecute(command, paramsJson: payload).ignore();
+    }
+  }
+
   /// Replaces one tone curve (live edit; commit separately).
   void setCurve(ToneCurveChannel channel, ToneCurve curve) {
     final recipe = switch (channel) {
@@ -115,6 +124,14 @@ class RecipeController extends Notifier<RecipeState> {
       ToneCurveChannel.blue => state.recipe.copyWith(blueCurve: curve),
     };
     state = state.copyWith(recipe: recipe);
+    final pts = <List<double>>[];
+    for (var i = 0; i + 1 < curve.points.length; i += 2) {
+      pts.add([curve.points[i], curve.points[i + 1]]);
+    }
+    _sendCommand('develop.setCurve', {
+      'channel': channel.name,
+      'points': pts,
+    });
   }
 
   /// Updates one HSL color-mixer band (0..7) component(s). Live edit.
@@ -137,6 +154,12 @@ class RecipeController extends Notifier<RecipeState> {
     if (saturation != null) values[band * 3 + 1] = saturation.clamp(-1.0, 1.0);
     if (luminance != null) values[band * 3 + 2] = luminance.clamp(-1.0, 1.0);
     state = state.copyWith(recipe: state.recipe.copyWith(hsl: values));
+    _sendCommand('develop.setHsl', {
+      'band': band,
+      'hue': values[band * 3],
+      'saturation': values[band * 3 + 1],
+      'luminance': values[band * 3 + 2],
+    });
   }
 
   /// Updates a 3-way color grading wheel (shadows, midtones, highlights).
@@ -228,35 +251,57 @@ class RecipeController extends Notifier<RecipeState> {
   void rotate(int delta) {
     final r = ((state.recipe.rotation + delta) % 4 + 4) % 4;
     state = state.copyWith(recipe: state.recipe.copyWith(rotation: r));
+    _sendCommand('develop.setGeometry', {'rotation': r.toDouble()});
   }
 
-  void toggleFlipH() => state = state.copyWith(
-    recipe: state.recipe.copyWith(flipH: !state.recipe.flipH),
-  );
+  void toggleFlipH() {
+    final flipH = !state.recipe.flipH;
+    state = state.copyWith(recipe: state.recipe.copyWith(flipH: flipH));
+    _sendCommand('develop.setGeometry', {'flipH': flipH});
+  }
 
-  void toggleFlipV() => state = state.copyWith(
-    recipe: state.recipe.copyWith(flipV: !state.recipe.flipV),
-  );
+  void toggleFlipV() {
+    final flipV = !state.recipe.flipV;
+    state = state.copyWith(recipe: state.recipe.copyWith(flipV: flipV));
+    _sendCommand('develop.setGeometry', {'flipV': flipV});
+  }
 
-  void setPerspectiveX(double degrees) => state = state.copyWith(
-    recipe: state.recipe.copyWith(perspectiveX: degrees.clamp(-1.0, 1.0)),
-  );
+  void setPerspectiveX(double degrees) {
+    final v = degrees.clamp(-1.0, 1.0);
+    state = state.copyWith(recipe: state.recipe.copyWith(perspectiveX: v));
+    _sendCommand('develop.setGeometry', {'perspectiveX': v});
+  }
 
-  void setPerspectiveY(double degrees) => state = state.copyWith(
-    recipe: state.recipe.copyWith(perspectiveY: degrees.clamp(-1.0, 1.0)),
-  );
+  void setPerspectiveY(double degrees) {
+    final v = degrees.clamp(-1.0, 1.0);
+    state = state.copyWith(recipe: state.recipe.copyWith(perspectiveY: v));
+    _sendCommand('develop.setGeometry', {'perspectiveY': v});
+  }
 
-  void setSkewX(double degrees) => state = state.copyWith(
-    recipe: state.recipe.copyWith(skewX: degrees.clamp(-1.0, 1.0)),
-  );
+  void setSkewX(double degrees) {
+    final v = degrees.clamp(-1.0, 1.0);
+    state = state.copyWith(recipe: state.recipe.copyWith(skewX: v));
+    _sendCommand('develop.setGeometry', {'skewX': v});
+  }
 
-  void setSkewY(double degrees) => state = state.copyWith(
-    recipe: state.recipe.copyWith(skewY: degrees.clamp(-1.0, 1.0)),
-  );
+  void setSkewY(double degrees) {
+    final v = degrees.clamp(-1.0, 1.0);
+    state = state.copyWith(recipe: state.recipe.copyWith(skewY: v));
+    _sendCommand('develop.setGeometry', {'skewY': v});
+  }
 
-  void setStraighten(double degrees) => state = state.copyWith(
-    recipe: state.recipe.copyWith(straighten: degrees.clamp(-45.0, 45.0)),
-  );
+  void setStraighten(double degrees) {
+    final v = degrees.clamp(-45.0, 45.0);
+    state = state.copyWith(recipe: state.recipe.copyWith(straighten: v));
+    _sendCommand('develop.setGeometry', {'straighten': v});
+  }
+
+  void setVertical(double v) { final n=v.clamp(-1.0,1.0); state = state.copyWith(recipe: state.recipe.copyWith(vertical:n)); _sendCommand('develop.setGeometry', {'vertical': n}); }
+  void setHorizontal(double v) { final n=v.clamp(-1.0,1.0); state = state.copyWith(recipe: state.recipe.copyWith(horizontal:n)); _sendCommand('develop.setGeometry', {'horizontal': n}); }
+  void setAspect(double v) { final n=v.clamp(-1.0,1.0); state = state.copyWith(recipe: state.recipe.copyWith(aspect:n)); _sendCommand('develop.setGeometry', {'aspect': n}); }
+  void setScale(double v) { final n=v.clamp(0.5,2.0); state = state.copyWith(recipe: state.recipe.copyWith(scale:n)); _sendCommand('develop.setGeometry', {'scale': n}); }
+  void setOffsetX(double v) { final n=v.clamp(-1.0,1.0); state = state.copyWith(recipe: state.recipe.copyWith(offsetX:n)); _sendCommand('develop.setGeometry', {'offsetX': n}); }
+  void setOffsetY(double v) { final n=v.clamp(-1.0,1.0); state = state.copyWith(recipe: state.recipe.copyWith(offsetY:n)); _sendCommand('develop.setGeometry', {'offsetY': n}); }
 
   void setRemoveChromaticAberration(bool value) {
     state = state.copyWith(
@@ -269,6 +314,7 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(profileCorrections: value),
     );
+    _sendCommand('develop.set', {'control': 'profileCorrections', 'value': value ? 1.0 : 0.0});
     commit(label: 'Profile Corrections');
   }
 
@@ -304,8 +350,39 @@ class RecipeController extends Notifier<RecipeState> {
     state = state.copyWith(
       recipe: state.recipe.copyWith(shaderLabPreset: preset),
     );
+    _sendCommand('develop.set', {'control': 'shaderLabPreset', 'value': preset.toDouble()});
     commit(label: 'Shader Preset');
   }
+
+
+
+  void setProcessVersion(int version) {
+    final v = version.clamp(1, 7);
+    state = state.copyWith(recipe: state.recipe.copyWith(processVersion: v));
+    _sendCommand('develop.processVersion', {'version': v});
+    commit(label: 'Process Version');
+  }
+
+  void setHdrEdit({double? maxEv, double? brightness, double? contrast, double? highlights, double? shadows, double? whites, double? clarity}) {
+    state = state.copyWith(recipe: state.recipe.copyWith(
+      hdrMaxEv: maxEv, sdrBrightness: brightness, sdrContrast: contrast,
+      sdrHighlights: highlights, sdrShadows: shadows, sdrWhites: whites, sdrClarity: clarity,
+    ));
+    _sendCommand('develop.hdr', {
+      'maxEv': state.recipe.hdrMaxEv,
+      'sdrBrightness': state.recipe.sdrBrightness,
+      'sdrContrast': state.recipe.sdrContrast,
+      'sdrHighlights': state.recipe.sdrHighlights,
+      'sdrShadows': state.recipe.sdrShadows,
+      'sdrWhites': state.recipe.sdrWhites,
+      'sdrClarity': state.recipe.sdrClarity,
+    });
+  }
+
+  void captureBefore() => _sendCommand('develop.before.capture', const {});
+  void applyBefore() => _sendCommand('develop.before.apply', const {});
+  void copySettings({List<String>? groups}) => _sendCommand('develop.copySettings', {'groups': groups ?? []});
+  void pasteSettings({List<String>? groups}) => _sendCommand('develop.pasteSettings', {'groups': groups ?? []});
 
   /// Applies a crop (and optional rotation/flip) as one committed step.
   void applyCrop({
@@ -657,14 +734,14 @@ class RecipeController extends Notifier<RecipeState> {
 
   /// Dispatches `develop.treatment` (`color` or `bw`) through the command sink / engine.
   void setTreatment(String mode) {
-    final isBw = mode == 'bw';
-    update(Parameter.saturation, isBw ? -1.0 : 0.0);
-    final payload = jsonEncode({'treatment': mode});
-    if (commandSink != null) {
-      commandSink!.call('develop.treatment', payload);
-    } else if (AxEngine.isNativeInitialized) {
-      unawaited(AxEngine.engineExecute('develop.treatment', paramsJson: payload));
-    }
+    final nextMode = mode == 'bw' ? 'bw' : 'color';
+    final isBw = nextMode == 'bw';
+    state = state.copyWith(recipe: state.recipe.copyWith(
+      treatment: nextMode,
+      saturation: isBw ? -1.0 : 0.0,
+    ));
+    _sendCommand('develop.treatment', {'treatment': nextMode});
+    commit(label: 'Treatment');
   }
 
   /// Pastes selected settings groups from [previous] onto the current recipe.

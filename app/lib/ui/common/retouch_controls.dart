@@ -311,6 +311,25 @@ class RetouchControls extends ConsumerWidget {
                       icon: const Icon(Icons.face_retouching_off, size: 16),
                       label: Text(AppStrings.of(context).retouchDetectBlemishes),
                     ),
+                    OutlinedButton.icon(
+                      key: const Key('retouch-add-redeye'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
+                      ),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        addSpot(RetouchMode.remove);
+                        if (AxEngine.isNativeInitialized) {
+                          AxEngine.engineExecute(
+                            'develop.set',
+                            paramsJson: '{"redeye":[{"x":0.5,"y":0.5,"radius":0.03}]}',
+                          ).catchError((_) => '{}');
+                        }
+                      },
+                      icon: const Icon(Icons.visibility_off_outlined, size: 16),
+                      label: Text(AppStrings.of(context).retouchRedEyeSpotPlus),
+                    ),
                   ],
                 ),
                 const SizedBox(height: Insets.xs),

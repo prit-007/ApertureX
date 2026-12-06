@@ -1171,6 +1171,14 @@ class AppStrings {
         'zh': '查找源',
       }, 'Find Source');
 
+  String get retouchRedEyeSpotPlus => _t({
+        'es': 'Ojos rojos +',
+        'de': 'Rote Augen +',
+        'fr': 'Yeux rouges +',
+        'ja': '赤目補正 +',
+        'zh': '红眼 +',
+      }, 'Red Eye +');
+
   String get retouchDetectDust => _t({
         'es': 'Detectar polvo',
         'de': 'Staub erkennen',

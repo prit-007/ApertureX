@@ -97,6 +97,13 @@ pub struct PreviewBaseSpec {
     pub blur_background_blur: bool,
     /// Bokeh kernel sample count: 12 (interactive scrub), 36 (settle), 64 (export).
     pub blur_sample_count: u8,
+    // Manual transform (LightCraft parity)
+    pub vertical: f32,
+    pub horizontal: f32,
+    pub aspect: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
 }
 
 impl Default for PreviewBaseSpec {
@@ -109,6 +116,12 @@ impl Default for PreviewBaseSpec {
             crop_t: 0.0,
             crop_r: 1.0,
             crop_b: 1.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: 0.0,
             highlights: 0.0,
             clarity: 0.0,
@@ -382,6 +395,12 @@ mod tests {
             crop_t: 0.0,
             crop_r: 1.0,
             crop_b: 1.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: 0.0,
             highlights: 0.0,
             clarity: 0.0,
@@ -464,6 +483,20 @@ mod tests {
     }
 
     #[test]
+    fn manual_transform_engages_the_fused_base() {
+        let src = grid(4, 3);
+        let mut spec = identity_spec();
+        spec.scale = 2.0;
+        spec.offset_x = 0.25;
+        spec.offset_y = -0.25;
+        let h = preview_open(src.clone(), 4, 3).expect("preview_open must succeed");
+        let frame = preview_base(h, spec, Vec::new(), Vec::new()).unwrap();
+        assert_eq!((frame.width, frame.height), (4, 3));
+        assert_ne!(frame.rgba, src, "manual transform must warp the baked base");
+        preview_close(h);
+    }
+
+    #[test]
     fn fused_base_matches_the_sequential_bridge_chain() {
         // The invariant that keeps preview == export: one fused call must
         // equal geometry_apply → optics_apply → retouch_apply → spatial_apply
@@ -518,6 +551,12 @@ mod tests {
             crop_t: 0.0,
             crop_r: 0.75,
             crop_b: 1.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: sh,
             highlights: hi,
             clarity: cl,

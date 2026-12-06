@@ -82,6 +82,12 @@ pub struct BlurStageKey {
     pub crop_t: f32,
     pub crop_r: f32,
     pub crop_b: f32,
+    pub vertical: f32,
+    pub horizontal: f32,
+    pub aspect: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
     pub optics: OpticsParams,
     pub blur: LensBlurParams,
     pub patches: Vec<RetouchPatch>,
@@ -261,6 +267,12 @@ pub fn plan_geo_hash(
     spec.crop_t.to_bits().hash(&mut h);
     spec.crop_r.to_bits().hash(&mut h);
     spec.crop_b.to_bits().hash(&mut h);
+    spec.vertical.to_bits().hash(&mut h);
+    spec.horizontal.to_bits().hash(&mut h);
+    spec.aspect.to_bits().hash(&mut h);
+    spec.scale.to_bits().hash(&mut h);
+    spec.offset_x.to_bits().hash(&mut h);
+    spec.offset_y.to_bits().hash(&mut h);
     spec.shadows.to_bits().hash(&mut h);
     spec.highlights.to_bits().hash(&mut h);
     spec.clarity.to_bits().hash(&mut h);
@@ -761,6 +773,12 @@ fn transform_depth_map(
         crop_t: spec.crop_t,
         crop_r: spec.crop_r,
         crop_b: spec.crop_b,
+        vertical: spec.vertical,
+        horizontal: spec.horizontal,
+        aspect: spec.aspect,
+        scale: spec.scale,
+        offset_x: spec.offset_x,
+        offset_y: spec.offset_y,
         ..Default::default()
     };
     geometry::transform_plane(
@@ -1265,6 +1283,26 @@ fn bake_base(
     let blur_params = spec.blur_params();
     let mut focus_mask_out: Option<Arc<Vec<f32>>> = None;
 
+    if spec.vertical != 0.0
+        || spec.horizontal != 0.0
+        || spec.aspect != 0.0
+        || (spec.scale - 1.0).abs() > f32::EPSILON
+        || spec.offset_x != 0.0
+        || spec.offset_y != 0.0
+    {
+        let hmat = crate::transform::manual(
+            spec.vertical,
+            spec.horizontal,
+            0.0,
+            spec.aspect,
+            spec.scale,
+            spec.offset_x,
+            spec.offset_y,
+        );
+        buf = Cow::Owned(geometry::warp_homography_rgba(
+            &buf, w as usize, h as usize, &hmat,
+        ));
+    }
     if !blur_params.is_neutral() {
         let depth_len = {
             let store = lock_store();
@@ -1282,6 +1320,12 @@ fn bake_base(
             crop_t: spec.crop_t,
             crop_r: spec.crop_r,
             crop_b: spec.crop_b,
+            vertical: spec.vertical,
+            horizontal: spec.horizontal,
+            aspect: spec.aspect,
+            scale: spec.scale,
+            offset_x: spec.offset_x,
+            offset_y: spec.offset_y,
             optics: optics_params,
             blur: blur_params,
             patches: patches.to_vec(),

@@ -31,6 +31,12 @@ class _GeometryParams {
     required this.perspectiveY,
     required this.skewX,
     required this.skewY,
+    this.vertical = 0.0,
+    this.horizontal = 0.0,
+    this.aspect = 0.0,
+    this.scale = 1.0,
+    this.offsetX = 0.0,
+    this.offsetY = 0.0,
   });
 
   final List<double> crop;
@@ -41,6 +47,12 @@ class _GeometryParams {
   final double perspectiveY;
   final double skewX;
   final double skewY;
+  final double vertical;
+  final double horizontal;
+  final double aspect;
+  final double scale;
+  final double offsetX;
+  final double offsetY;
 
   @override
   bool operator ==(Object other) =>
@@ -54,7 +66,13 @@ class _GeometryParams {
           perspectiveX == other.perspectiveX &&
           perspectiveY == other.perspectiveY &&
           skewX == other.skewX &&
-          skewY == other.skewY;
+          skewY == other.skewY &&
+          vertical == other.vertical &&
+          horizontal == other.horizontal &&
+          aspect == other.aspect &&
+          scale == other.scale &&
+          offsetX == other.offsetX &&
+          offsetY == other.offsetY;
 
   @override
   int get hashCode => Object.hash(
@@ -66,6 +84,12 @@ class _GeometryParams {
         perspectiveY,
         skewX,
         skewY,
+        vertical,
+        horizontal,
+        aspect,
+        scale,
+        offsetX,
+        offsetY,
       );
 }
 
@@ -91,6 +115,12 @@ class GeometryControls extends ConsumerWidget {
           perspectiveY: s.recipe.perspectiveY,
           skewX: s.recipe.skewX,
           skewY: s.recipe.skewY,
+          vertical: s.recipe.vertical,
+          horizontal: s.recipe.horizontal,
+          aspect: s.recipe.aspect,
+          scale: s.recipe.scale,
+          offsetX: s.recipe.offsetX,
+          offsetY: s.recipe.offsetY,
         ),
       ),
     );
@@ -333,7 +363,13 @@ class GeometryControls extends ConsumerWidget {
         geo.perspectiveX.abs() >= 0.005 ||
         geo.perspectiveY.abs() >= 0.005 ||
         geo.skewX.abs() >= 0.005 ||
-        geo.skewY.abs() >= 0.005;
+        geo.skewY.abs() >= 0.005 ||
+        geo.vertical.abs() >= 0.005 ||
+        geo.horizontal.abs() >= 0.005 ||
+        geo.aspect.abs() >= 0.005 ||
+        (geo.scale - 1.0).abs() >= 0.005 ||
+        geo.offsetX.abs() >= 0.005 ||
+        geo.offsetY.abs() >= 0.005;
 
     final aspectPresets = SizedBox(
       height: 34,
@@ -419,6 +455,12 @@ class GeometryControls extends ConsumerWidget {
                 notifier.setPerspectiveY(0.0);
                 notifier.setSkewX(0.0);
                 notifier.setSkewY(0.0);
+                notifier.setVertical(0.0);
+                notifier.setHorizontal(0.0);
+                notifier.setAspect(0.0);
+                notifier.setScale(1.0);
+                notifier.setOffsetX(0.0);
+                notifier.setOffsetY(0.0);
                 notifier.commit(label: 'Reset Geometry');
               },
               scheme: scheme,
@@ -707,6 +749,73 @@ class GeometryControls extends ConsumerWidget {
             aspectPresets,
             const SizedBox(height: 8),
             transformButtons,
+            const SizedBox(height: 8),
+            geoSliderRow(
+              label: 'Manual Vertical',
+              value: geo.vertical,
+              onChanged: (v) => notifier.setVertical(v),
+              onChangeEnd: () => notifier.commit(label: 'Manual Vertical'),
+              onReset: () {
+                notifier.setVertical(0.0);
+                notifier.commit(label: 'Reset Manual Vertical');
+              },
+            ),
+            geoSliderRow(
+              label: 'Manual Horizontal',
+              value: geo.horizontal,
+              onChanged: (v) => notifier.setHorizontal(v),
+              onChangeEnd: () => notifier.commit(label: 'Manual Horizontal'),
+              onReset: () {
+                notifier.setHorizontal(0.0);
+                notifier.commit(label: 'Reset Manual Horizontal');
+              },
+            ),
+            geoSliderRow(
+              label: 'Manual Aspect',
+              value: geo.aspect,
+              onChanged: (v) => notifier.setAspect(v),
+              onChangeEnd: () => notifier.commit(label: 'Manual Aspect'),
+              onReset: () {
+                notifier.setAspect(0.0);
+                notifier.commit(label: 'Reset Manual Aspect');
+              },
+            ),
+            geoSliderRow(
+              label: 'Manual Offset X',
+              value: geo.offsetX,
+              onChanged: (v) => notifier.setOffsetX(v),
+              onChangeEnd: () => notifier.commit(label: 'Manual Offset X'),
+              onReset: () {
+                notifier.setOffsetX(0.0);
+                notifier.commit(label: 'Reset Manual Offset X');
+              },
+            ),
+            geoSliderRow(
+              label: 'Manual Offset Y',
+              value: geo.offsetY,
+              onChanged: (v) => notifier.setOffsetY(v),
+              onChangeEnd: () => notifier.commit(label: 'Manual Offset Y'),
+              onReset: () {
+                notifier.setOffsetY(0.0);
+                notifier.commit(label: 'Reset Manual Offset Y');
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  Slider(
+                    value: geo.scale,
+                    min: 0.5,
+                    max: 2.0,
+                    divisions: 30,
+                    label: geo.scale.toStringAsFixed(2),
+                    onChanged: (v) => notifier.setScale(v),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       );

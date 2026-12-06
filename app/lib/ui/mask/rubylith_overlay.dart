@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../edit/mask_algebra.dart';
 import '../common/pro_controls.dart';
 
 enum RubylithColor {
@@ -22,20 +23,24 @@ class RubylithOverlaySettings {
     this.showOverlay = true,
     this.color = RubylithColor.red,
     this.opacity = 0.5,
+    this.viewMode = MaskOverlayView.color,
   });
 
   final bool showOverlay;
   final RubylithColor color;
   final double opacity;
+  final MaskOverlayView viewMode;
 
   RubylithOverlaySettings copyWith({
     bool? showOverlay,
     RubylithColor? color,
     double? opacity,
+    MaskOverlayView? viewMode,
   }) => RubylithOverlaySettings(
     showOverlay: showOverlay ?? this.showOverlay,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
+    viewMode: viewMode ?? this.viewMode,
   );
 }
 
@@ -47,6 +52,7 @@ class RubylithOverlayNotifier extends Notifier<RubylithOverlaySettings> {
   void setShowOverlay(bool value) => state = state.copyWith(showOverlay: value);
   void setColor(RubylithColor color) => state = state.copyWith(color: color);
   void setOpacity(double opacity) => state = state.copyWith(opacity: opacity);
+  void setViewMode(MaskOverlayView viewMode) => state = state.copyWith(viewMode: viewMode);
 }
 
 final rubylithOverlayProvider =
@@ -182,6 +188,36 @@ class RubylithOverlayBar extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final mode in MaskOverlayView.values)
+                  ChoiceChip(
+                    key: Key('mask-overlay-mode-${mode.name}'),
+                    label: Text(
+                      switch (mode) {
+                        MaskOverlayView.color => 'Color',
+                        MaskOverlayView.colorOnBw => 'Color/B&W',
+                        MaskOverlayView.imageOnBw => 'Img/B&W',
+                        MaskOverlayView.imageOnBlack => 'Img/Black',
+                        MaskOverlayView.imageOnWhite => 'Img/White',
+                        MaskOverlayView.whiteOnBlack => 'W/B',
+                      },
+                      style: const TextStyle(fontSize: 10),
+                    ),
+                    selected: rubylith.viewMode == mode,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (sel) {
+                      if (sel) {
+                        HapticFeedback.selectionClick();
+                        notifier.setViewMode(mode);
+                      }
+                    },
+                  ),
               ],
             ),
           ],

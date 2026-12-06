@@ -93,6 +93,21 @@ class EditRecipe {
     this.perspectiveY = 0,
     this.skewX = 0,
     this.skewY = 0,
+    this.vertical = 0,
+    this.horizontal = 0,
+    this.aspect = 0,
+    this.scale = 1.0,
+    this.offsetX = 0.0,
+    this.offsetY = 0.0,
+    this.treatment = 'color',
+    this.processVersion = 7,
+    this.hdrMaxEv = 0,
+    this.sdrBrightness = 0,
+    this.sdrContrast = 0,
+    this.sdrHighlights = 0,
+    this.sdrShadows = 0,
+    this.sdrWhites = 0,
+    this.sdrClarity = 0,
     this.layers = const <AdjustmentLayer>[],
     this.maskGroups = const <MaskGroup>[],
     // Optics.
@@ -240,6 +255,21 @@ class EditRecipe {
       perspectiveY: asDouble('perspectiveY'),
       skewX: asDouble('skewX'),
       skewY: asDouble('skewY'),
+      vertical: asDouble('vertical'),
+      horizontal: asDouble('horizontal'),
+      aspect: asDouble('aspect'),
+      scale: (json['scale'] as num?)?.toDouble() ?? 1.0,
+      offsetX: asDouble('offsetX'),
+      offsetY: asDouble('offsetY'),
+      treatment: (json['treatment'] as String?) ?? 'color',
+      processVersion: (json['processVersion'] as num?)?.toInt() ?? 7,
+      hdrMaxEv: asDouble('hdrMaxEv'),
+      sdrBrightness: asDouble('sdrBrightness'),
+      sdrContrast: asDouble('sdrContrast'),
+      sdrHighlights: asDouble('sdrHighlights'),
+      sdrShadows: asDouble('sdrShadows'),
+      sdrWhites: asDouble('sdrWhites'),
+      sdrClarity: asDouble('sdrClarity'),
       layers:
           (json['layers'] as List?)
               ?.map(
@@ -464,6 +494,23 @@ class EditRecipe {
   final double perspectiveY; // vertical perspective, neutral 0, range ~[-1,1]
   final double skewX; // horizontal skew, neutral 0, range ~[-1,1]
   final double skewY; // vertical skew, neutral 0, range ~[-1,1]
+  // Manual transform (LightCraft parity).
+  final double vertical; // vertical keystone, neutral 0, range ~[-1,1]
+  final double horizontal; // horizontal keystone, neutral 0, range ~[-1,1]
+  final double aspect; // aspect stretch, neutral 0, range ~[-1,1]
+  final double scale; // transform scale, neutral 1, range ~[0.5,2]
+  final double offsetX; // normalized offset, neutral 0, range ~[-1,1]
+  final double offsetY; // normalized offset, neutral 0, range ~[-1,1]
+  // Advanced (LightCraft parity).
+  final String treatment; // 'color' | 'bw'
+  final int processVersion; // 1..7
+  final double hdrMaxEv;
+  final double sdrBrightness;
+  final double sdrContrast;
+  final double sdrHighlights;
+  final double sdrShadows;
+  final double sdrWhites;
+  final double sdrClarity;
 
   // Camera Calibration.
   final double calibrationShadowTint;
@@ -542,6 +589,21 @@ class EditRecipe {
     double? perspectiveY,
     double? skewX,
     double? skewY,
+    double? vertical,
+    double? horizontal,
+    double? aspect,
+    double? scale,
+    double? offsetX,
+    double? offsetY,
+    String? treatment,
+    int? processVersion,
+    double? hdrMaxEv,
+    double? sdrBrightness,
+    double? sdrContrast,
+    double? sdrHighlights,
+    double? sdrShadows,
+    double? sdrWhites,
+    double? sdrClarity,
     List<AdjustmentLayer>? layers,
     List<MaskGroup>? maskGroups,
     List<RetouchPatch>? retouchPatches,
@@ -659,6 +721,21 @@ class EditRecipe {
       perspectiveY: perspectiveY ?? this.perspectiveY,
       skewX: skewX ?? this.skewX,
       skewY: skewY ?? this.skewY,
+      vertical: vertical ?? this.vertical,
+      horizontal: horizontal ?? this.horizontal,
+      aspect: aspect ?? this.aspect,
+      scale: scale ?? this.scale,
+      offsetX: offsetX ?? this.offsetX,
+      offsetY: offsetY ?? this.offsetY,
+      treatment: treatment ?? this.treatment,
+      processVersion: processVersion ?? this.processVersion,
+      hdrMaxEv: hdrMaxEv ?? this.hdrMaxEv,
+      sdrBrightness: sdrBrightness ?? this.sdrBrightness,
+      sdrContrast: sdrContrast ?? this.sdrContrast,
+      sdrHighlights: sdrHighlights ?? this.sdrHighlights,
+      sdrShadows: sdrShadows ?? this.sdrShadows,
+      sdrWhites: sdrWhites ?? this.sdrWhites,
+      sdrClarity: sdrClarity ?? this.sdrClarity,
       layers: layers ?? this.layers,
       maskGroups: maskGroups ?? this.maskGroups,
       retouchPatches: retouchPatches ?? this.retouchPatches,
@@ -756,6 +833,20 @@ class EditRecipe {
       perspectiveY: perspectiveY.clamp(-1.0, 1.0),
       skewX: skewX.clamp(-1.0, 1.0),
       skewY: skewY.clamp(-1.0, 1.0),
+      vertical: vertical.clamp(-1.0, 1.0),
+      horizontal: horizontal.clamp(-1.0, 1.0),
+      aspect: aspect.clamp(-1.0, 1.0),
+      scale: scale.clamp(0.5, 2.0),
+      offsetX: offsetX.clamp(-1.0, 1.0),
+      offsetY: offsetY.clamp(-1.0, 1.0),
+      processVersion: processVersion.clamp(1, 7),
+      hdrMaxEv: hdrMaxEv.clamp(0.0, 8.0),
+      sdrBrightness: sdrBrightness.clamp(-1.0, 1.0),
+      sdrContrast: sdrContrast.clamp(-1.0, 1.0),
+      sdrHighlights: sdrHighlights.clamp(-1.0, 1.0),
+      sdrShadows: sdrShadows.clamp(-1.0, 1.0),
+      sdrWhites: sdrWhites.clamp(-1.0, 1.0),
+      sdrClarity: sdrClarity.clamp(-1.0, 1.0),
       defringePurpleAmount: defringePurpleAmount.clamp(0.0, 1.0),
       defringePurpleHueMin: defringePurpleHueMin.clamp(0.0, 1.0),
       defringePurpleHueMax: defringePurpleHueMax.clamp(0.0, 1.0),
@@ -863,6 +954,21 @@ class EditRecipe {
     'perspectiveY': perspectiveY,
     'skewX': skewX,
     'skewY': skewY,
+    'vertical': vertical,
+    'horizontal': horizontal,
+    'aspect': aspect,
+    'scale': scale,
+    'offsetX': offsetX,
+    'offsetY': offsetY,
+    'treatment': treatment,
+    'processVersion': processVersion,
+    'hdrMaxEv': hdrMaxEv,
+    'sdrBrightness': sdrBrightness,
+    'sdrContrast': sdrContrast,
+    'sdrHighlights': sdrHighlights,
+    'sdrShadows': sdrShadows,
+    'sdrWhites': sdrWhites,
+    'sdrClarity': sdrClarity,
     'layers': [for (final layer in layers) layer.toJson()],
     'maskGroups': [for (final group in maskGroups) group.toJson()],
     'retouchPatches': [for (final patch in retouchPatches) patch.toJson()],
@@ -976,6 +1082,21 @@ class EditRecipe {
       other.perspectiveY == perspectiveY &&
       other.skewX == skewX &&
       other.skewY == skewY &&
+      other.vertical == vertical &&
+      other.horizontal == horizontal &&
+      other.aspect == aspect &&
+      other.scale == scale &&
+      other.offsetX == offsetX &&
+      other.offsetY == offsetY &&
+      other.treatment == treatment &&
+      other.processVersion == processVersion &&
+      other.hdrMaxEv == hdrMaxEv &&
+      other.sdrBrightness == sdrBrightness &&
+      other.sdrContrast == sdrContrast &&
+      other.sdrHighlights == sdrHighlights &&
+      other.sdrShadows == sdrShadows &&
+      other.sdrWhites == sdrWhites &&
+      other.sdrClarity == sdrClarity &&
       listEquals(other.layers, layers) &&
       listEquals(other.maskGroups, maskGroups) &&
       listEquals(other.retouchPatches, retouchPatches) &&
@@ -1080,7 +1201,9 @@ class EditRecipe {
     Object.hash(
       Object.hash(rotation, flipH, flipV, straighten),
       Object.hashAll(crop),
-      Object.hash(perspectiveX, perspectiveY, skewX, skewY),
+      Object.hash(perspectiveX, perspectiveY, skewX, skewY, vertical, horizontal, aspect, scale),
+      Object.hash(offsetX, offsetY, treatment, processVersion, hdrMaxEv, sdrBrightness, sdrContrast, sdrHighlights),
+      Object.hash(sdrShadows, sdrWhites, sdrClarity),
       Object.hashAll(layers),
       Object.hashAll(maskGroups),
       Object.hashAll(retouchPatches),

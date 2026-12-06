@@ -1,4 +1,5 @@
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'dart:convert';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -268,6 +269,27 @@ class MaskInlineCard extends ConsumerWidget {
                           );
                         },
                       ),
+                    ActionChip(
+                      key: const Key('mask-effect-export-json'),
+                      avatar: const Icon(Icons.upload_file, size: 14),
+                      label: const Text('.lceffect', style: TextStyle(fontSize: 11)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        final payload = jsonEncode({
+                          'id': layer.effectId ?? 'custom',
+                          'adjust': {
+                            'exposure': layer.exposure,
+                            'contrast': layer.contrast,
+                            'highlights': layer.highlights,
+                            'shadows': layer.shadows,
+                            'saturation': layer.saturation,
+                            'temperature': layer.temperature,
+                          },
+                        });
+                        Clipboard.setData(ClipboardData(text: payload));
+                        HapticFeedback.selectionClick();
+                      },
+                    ),
                   ],
                 ),
               ),

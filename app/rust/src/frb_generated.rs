@@ -7344,6 +7344,12 @@ impl SseDecode for crate::api::export::ExportSpec {
         let mut var_perspectiveY = <f32>::sse_decode(deserializer);
         let mut var_skewX = <f32>::sse_decode(deserializer);
         let mut var_skewY = <f32>::sse_decode(deserializer);
+        let mut var_vertical = <f32>::sse_decode(deserializer);
+        let mut var_horizontal = <f32>::sse_decode(deserializer);
+        let mut var_aspect = <f32>::sse_decode(deserializer);
+        let mut var_scale = <f32>::sse_decode(deserializer);
+        let mut var_offsetX = <f32>::sse_decode(deserializer);
+        let mut var_offsetY = <f32>::sse_decode(deserializer);
         let mut var_shadows = <f32>::sse_decode(deserializer);
         let mut var_highlights = <f32>::sse_decode(deserializer);
         let mut var_clarity = <f32>::sse_decode(deserializer);
@@ -7418,6 +7424,12 @@ impl SseDecode for crate::api::export::ExportSpec {
             perspective_y: var_perspectiveY,
             skew_x: var_skewX,
             skew_y: var_skewY,
+            vertical: var_vertical,
+            horizontal: var_horizontal,
+            aspect: var_aspect,
+            scale: var_scale,
+            offset_x: var_offsetX,
+            offset_y: var_offsetY,
             shadows: var_shadows,
             highlights: var_highlights,
             clarity: var_clarity,
@@ -8456,6 +8468,12 @@ impl SseDecode for crate::api::preview::PreviewBaseSpec {
         let mut var_blurBokehBoost = <f32>::sse_decode(deserializer);
         let mut var_blurBackgroundBlur = <bool>::sse_decode(deserializer);
         let mut var_blurSampleCount = <u8>::sse_decode(deserializer);
+        let mut var_vertical = <f32>::sse_decode(deserializer);
+        let mut var_horizontal = <f32>::sse_decode(deserializer);
+        let mut var_aspect = <f32>::sse_decode(deserializer);
+        let mut var_scale = <f32>::sse_decode(deserializer);
+        let mut var_offsetX = <f32>::sse_decode(deserializer);
+        let mut var_offsetY = <f32>::sse_decode(deserializer);
         return crate::api::preview::PreviewBaseSpec {
             flip_h: var_flipH,
             flip_v: var_flipV,
@@ -8516,6 +8534,12 @@ impl SseDecode for crate::api::preview::PreviewBaseSpec {
             blur_bokeh_boost: var_blurBokehBoost,
             blur_background_blur: var_blurBackgroundBlur,
             blur_sample_count: var_blurSampleCount,
+            vertical: var_vertical,
+            horizontal: var_horizontal,
+            aspect: var_aspect,
+            scale: var_scale,
+            offset_x: var_offsetX,
+            offset_y: var_offsetY,
         };
     }
 }
@@ -10027,6 +10051,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::export::ExportSpec {
             self.perspective_y.into_into_dart().into_dart(),
             self.skew_x.into_into_dart().into_dart(),
             self.skew_y.into_into_dart().into_dart(),
+            self.vertical.into_into_dart().into_dart(),
+            self.horizontal.into_into_dart().into_dart(),
+            self.aspect.into_into_dart().into_dart(),
+            self.scale.into_into_dart().into_dart(),
+            self.offset_x.into_into_dart().into_dart(),
+            self.offset_y.into_into_dart().into_dart(),
             self.shadows.into_into_dart().into_dart(),
             self.highlights.into_into_dart().into_dart(),
             self.clarity.into_into_dart().into_dart(),
@@ -10563,6 +10593,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::preview::PreviewBaseSpec {
             self.blur_bokeh_boost.into_into_dart().into_dart(),
             self.blur_background_blur.into_into_dart().into_dart(),
             self.blur_sample_count.into_into_dart().into_dart(),
+            self.vertical.into_into_dart().into_dart(),
+            self.horizontal.into_into_dart().into_dart(),
+            self.aspect.into_into_dart().into_dart(),
+            self.scale.into_into_dart().into_dart(),
+            self.offset_x.into_into_dart().into_dart(),
+            self.offset_y.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11303,6 +11339,12 @@ impl SseEncode for crate::api::export::ExportSpec {
         <f32>::sse_encode(self.perspective_y, serializer);
         <f32>::sse_encode(self.skew_x, serializer);
         <f32>::sse_encode(self.skew_y, serializer);
+        <f32>::sse_encode(self.vertical, serializer);
+        <f32>::sse_encode(self.horizontal, serializer);
+        <f32>::sse_encode(self.aspect, serializer);
+        <f32>::sse_encode(self.scale, serializer);
+        <f32>::sse_encode(self.offset_x, serializer);
+        <f32>::sse_encode(self.offset_y, serializer);
         <f32>::sse_encode(self.shadows, serializer);
         <f32>::sse_encode(self.highlights, serializer);
         <f32>::sse_encode(self.clarity, serializer);
@@ -12115,6 +12157,12 @@ impl SseEncode for crate::api::preview::PreviewBaseSpec {
         <f32>::sse_encode(self.blur_bokeh_boost, serializer);
         <bool>::sse_encode(self.blur_background_blur, serializer);
         <u8>::sse_encode(self.blur_sample_count, serializer);
+        <f32>::sse_encode(self.vertical, serializer);
+        <f32>::sse_encode(self.horizontal, serializer);
+        <f32>::sse_encode(self.aspect, serializer);
+        <f32>::sse_encode(self.scale, serializer);
+        <f32>::sse_encode(self.offset_x, serializer);
+        <f32>::sse_encode(self.offset_y, serializer);
     }
 }
 

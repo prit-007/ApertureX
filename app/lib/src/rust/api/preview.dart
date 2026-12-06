@@ -277,6 +277,12 @@ class PreviewBaseSpec {
 
   /// Bokeh kernel sample count: 12 (interactive scrub), 36 (settle), 64 (export).
   final int blurSampleCount;
+  final double vertical;
+  final double horizontal;
+  final double aspect;
+  final double scale;
+  final double offsetX;
+  final double offsetY;
 
   const PreviewBaseSpec({
     required this.flipH,
@@ -338,6 +344,12 @@ class PreviewBaseSpec {
     required this.blurBokehBoost,
     required this.blurBackgroundBlur,
     required this.blurSampleCount,
+    required this.vertical,
+    required this.horizontal,
+    required this.aspect,
+    required this.scale,
+    required this.offsetX,
+    required this.offsetY,
   });
 
   /// Maps the flat blur fields onto the engine's [`crate::blur::LensBlurParams`].
@@ -407,7 +419,13 @@ class PreviewBaseSpec {
       blurBokehShape.hashCode ^
       blurBokehBoost.hashCode ^
       blurBackgroundBlur.hashCode ^
-      blurSampleCount.hashCode;
+      blurSampleCount.hashCode ^
+      vertical.hashCode ^
+      horizontal.hashCode ^
+      aspect.hashCode ^
+      scale.hashCode ^
+      offsetX.hashCode ^
+      offsetY.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -472,7 +490,13 @@ class PreviewBaseSpec {
           blurBokehShape == other.blurBokehShape &&
           blurBokehBoost == other.blurBokehBoost &&
           blurBackgroundBlur == other.blurBackgroundBlur &&
-          blurSampleCount == other.blurSampleCount;
+          blurSampleCount == other.blurSampleCount &&
+          vertical == other.vertical &&
+          horizontal == other.horizontal &&
+          aspect == other.aspect &&
+          scale == other.scale &&
+          offsetX == other.offsetX &&
+          offsetY == other.offsetY;
 }
 
 /// Dimensions of the frame a [`preview_render`] just wrote into the bound

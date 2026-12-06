@@ -8479,8 +8479,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ExportSpec dco_decode_export_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 73)
-      throw Exception('unexpected arr length: expect 73 but see ${arr.length}');
+    if (arr.length != 79)
+      throw Exception('unexpected arr length: expect 79 but see ${arr.length}');
     return ExportSpec(
       flipH: dco_decode_bool(arr[0]),
       flipV: dco_decode_bool(arr[1]),
@@ -8494,67 +8494,73 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       perspectiveY: dco_decode_f_32(arr[9]),
       skewX: dco_decode_f_32(arr[10]),
       skewY: dco_decode_f_32(arr[11]),
-      shadows: dco_decode_f_32(arr[12]),
-      highlights: dco_decode_f_32(arr[13]),
-      clarity: dco_decode_f_32(arr[14]),
-      texture: dco_decode_f_32(arr[15]),
-      sharpen: dco_decode_f_32(arr[16]),
-      sharpenRadius: dco_decode_f_32(arr[17]),
-      sharpenDetail: dco_decode_f_32(arr[18]),
-      sharpenMasking: dco_decode_f_32(arr[19]),
-      denoiseLuma: dco_decode_f_32(arr[20]),
-      denoiseChroma: dco_decode_f_32(arr[21]),
-      aiDenoise: dco_decode_f_32(arr[22]),
-      dehaze: dco_decode_f_32(arr[23]),
-      vignette: dco_decode_f_32(arr[24]),
-      vignetteMidpoint: dco_decode_f_32(arr[25]),
-      vignetteFeather: dco_decode_f_32(arr[26]),
-      vignetteRoundness: dco_decode_f_32(arr[27]),
-      vignetteHighlights: dco_decode_f_32(arr[28]),
-      grain: dco_decode_f_32(arr[29]),
-      grainSize: dco_decode_f_32(arr[30]),
-      grainRoughness: dco_decode_f_32(arr[31]),
-      filmHalation: dco_decode_f_32(arr[32]),
-      filmHalationRadius: dco_decode_f_32(arr[33]),
-      filmHalationThreshold: dco_decode_f_32(arr[34]),
-      filmBloom: dco_decode_f_32(arr[35]),
-      filmBloomRadius: dco_decode_f_32(arr[36]),
-      filmBloomThreshold: dco_decode_f_32(arr[37]),
-      filmDust: dco_decode_f_32(arr[38]),
-      filmScratches: dco_decode_f_32(arr[39]),
-      shaderLabPreset: dco_decode_u_32(arr[40]),
-      shaderParam1: dco_decode_f_32(arr[41]),
-      shaderParam2: dco_decode_f_32(arr[42]),
-      shaderParam3: dco_decode_f_32(arr[43]),
-      outputSharpenMedia: dco_decode_u_8(arr[44]),
-      outputSharpen: dco_decode_f_32(arr[45]),
-      removeChromaticAberration: dco_decode_bool(arr[46]),
-      defringePurpleAmount: dco_decode_f_32(arr[47]),
-      defringePurpleHueMin: dco_decode_f_32(arr[48]),
-      defringePurpleHueMax: dco_decode_f_32(arr[49]),
-      defringeGreenAmount: dco_decode_f_32(arr[50]),
-      defringeGreenHueMin: dco_decode_f_32(arr[51]),
-      defringeGreenHueMax: dco_decode_f_32(arr[52]),
-      profileCorrections: dco_decode_bool(arr[53]),
-      profileDistortion: dco_decode_f_32(arr[54]),
-      profileVignetting: dco_decode_f_32(arr[55]),
-      blurEnabled: dco_decode_bool(arr[56]),
-      blurAmount: dco_decode_f_32(arr[57]),
-      blurFocalPoint: dco_decode_f_32(arr[58]),
-      blurFocalRange: dco_decode_f_32(arr[59]),
-      blurBokehShape: dco_decode_u_8(arr[60]),
-      blurBokehBoost: dco_decode_f_32(arr[61]),
-      blurBackgroundBlur: dco_decode_bool(arr[62]),
-      blurSampleCount: dco_decode_u_8(arr[63]),
-      quality: dco_decode_u_8(arr[64]),
-      maxDim: dco_decode_u_32(arr[65]),
-      bandRows: dco_decode_u_32(arr[66]),
-      cancelToken: dco_decode_u_64(arr[67]),
-      colorSpace: dco_decode_u_32(arr[68]),
-      ultraHdr: dco_decode_bool(arr[69]),
-      hdrHeadroom: dco_decode_f_32(arr[70]),
-      lutAtlas: dco_decode_list_prim_u_8_strict(arr[71]),
-      lutSize: dco_decode_u_32(arr[72]),
+      vertical: dco_decode_f_32(arr[12]),
+      horizontal: dco_decode_f_32(arr[13]),
+      aspect: dco_decode_f_32(arr[14]),
+      scale: dco_decode_f_32(arr[15]),
+      offsetX: dco_decode_f_32(arr[16]),
+      offsetY: dco_decode_f_32(arr[17]),
+      shadows: dco_decode_f_32(arr[18]),
+      highlights: dco_decode_f_32(arr[19]),
+      clarity: dco_decode_f_32(arr[20]),
+      texture: dco_decode_f_32(arr[21]),
+      sharpen: dco_decode_f_32(arr[22]),
+      sharpenRadius: dco_decode_f_32(arr[23]),
+      sharpenDetail: dco_decode_f_32(arr[24]),
+      sharpenMasking: dco_decode_f_32(arr[25]),
+      denoiseLuma: dco_decode_f_32(arr[26]),
+      denoiseChroma: dco_decode_f_32(arr[27]),
+      aiDenoise: dco_decode_f_32(arr[28]),
+      dehaze: dco_decode_f_32(arr[29]),
+      vignette: dco_decode_f_32(arr[30]),
+      vignetteMidpoint: dco_decode_f_32(arr[31]),
+      vignetteFeather: dco_decode_f_32(arr[32]),
+      vignetteRoundness: dco_decode_f_32(arr[33]),
+      vignetteHighlights: dco_decode_f_32(arr[34]),
+      grain: dco_decode_f_32(arr[35]),
+      grainSize: dco_decode_f_32(arr[36]),
+      grainRoughness: dco_decode_f_32(arr[37]),
+      filmHalation: dco_decode_f_32(arr[38]),
+      filmHalationRadius: dco_decode_f_32(arr[39]),
+      filmHalationThreshold: dco_decode_f_32(arr[40]),
+      filmBloom: dco_decode_f_32(arr[41]),
+      filmBloomRadius: dco_decode_f_32(arr[42]),
+      filmBloomThreshold: dco_decode_f_32(arr[43]),
+      filmDust: dco_decode_f_32(arr[44]),
+      filmScratches: dco_decode_f_32(arr[45]),
+      shaderLabPreset: dco_decode_u_32(arr[46]),
+      shaderParam1: dco_decode_f_32(arr[47]),
+      shaderParam2: dco_decode_f_32(arr[48]),
+      shaderParam3: dco_decode_f_32(arr[49]),
+      outputSharpenMedia: dco_decode_u_8(arr[50]),
+      outputSharpen: dco_decode_f_32(arr[51]),
+      removeChromaticAberration: dco_decode_bool(arr[52]),
+      defringePurpleAmount: dco_decode_f_32(arr[53]),
+      defringePurpleHueMin: dco_decode_f_32(arr[54]),
+      defringePurpleHueMax: dco_decode_f_32(arr[55]),
+      defringeGreenAmount: dco_decode_f_32(arr[56]),
+      defringeGreenHueMin: dco_decode_f_32(arr[57]),
+      defringeGreenHueMax: dco_decode_f_32(arr[58]),
+      profileCorrections: dco_decode_bool(arr[59]),
+      profileDistortion: dco_decode_f_32(arr[60]),
+      profileVignetting: dco_decode_f_32(arr[61]),
+      blurEnabled: dco_decode_bool(arr[62]),
+      blurAmount: dco_decode_f_32(arr[63]),
+      blurFocalPoint: dco_decode_f_32(arr[64]),
+      blurFocalRange: dco_decode_f_32(arr[65]),
+      blurBokehShape: dco_decode_u_8(arr[66]),
+      blurBokehBoost: dco_decode_f_32(arr[67]),
+      blurBackgroundBlur: dco_decode_bool(arr[68]),
+      blurSampleCount: dco_decode_u_8(arr[69]),
+      quality: dco_decode_u_8(arr[70]),
+      maxDim: dco_decode_u_32(arr[71]),
+      bandRows: dco_decode_u_32(arr[72]),
+      cancelToken: dco_decode_u_64(arr[73]),
+      colorSpace: dco_decode_u_32(arr[74]),
+      ultraHdr: dco_decode_bool(arr[75]),
+      hdrHeadroom: dco_decode_f_32(arr[76]),
+      lutAtlas: dco_decode_list_prim_u_8_strict(arr[77]),
+      lutSize: dco_decode_u_32(arr[78]),
     );
   }
 
@@ -9137,8 +9143,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreviewBaseSpec dco_decode_preview_base_spec(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 59)
-      throw Exception('unexpected arr length: expect 59 but see ${arr.length}');
+    if (arr.length != 65)
+      throw Exception('unexpected arr length: expect 65 but see ${arr.length}');
     return PreviewBaseSpec(
       flipH: dco_decode_bool(arr[0]),
       flipV: dco_decode_bool(arr[1]),
@@ -9199,6 +9205,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       blurBokehBoost: dco_decode_f_32(arr[56]),
       blurBackgroundBlur: dco_decode_bool(arr[57]),
       blurSampleCount: dco_decode_u_8(arr[58]),
+      vertical: dco_decode_f_32(arr[59]),
+      horizontal: dco_decode_f_32(arr[60]),
+      aspect: dco_decode_f_32(arr[61]),
+      scale: dco_decode_f_32(arr[62]),
+      offsetX: dco_decode_f_32(arr[63]),
+      offsetY: dco_decode_f_32(arr[64]),
     );
   }
 
@@ -10234,6 +10246,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_perspectiveY = sse_decode_f_32(deserializer);
     var var_skewX = sse_decode_f_32(deserializer);
     var var_skewY = sse_decode_f_32(deserializer);
+    var var_vertical = sse_decode_f_32(deserializer);
+    var var_horizontal = sse_decode_f_32(deserializer);
+    var var_aspect = sse_decode_f_32(deserializer);
+    var var_scale = sse_decode_f_32(deserializer);
+    var var_offsetX = sse_decode_f_32(deserializer);
+    var var_offsetY = sse_decode_f_32(deserializer);
     var var_shadows = sse_decode_f_32(deserializer);
     var var_highlights = sse_decode_f_32(deserializer);
     var var_clarity = sse_decode_f_32(deserializer);
@@ -10308,6 +10326,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       perspectiveY: var_perspectiveY,
       skewX: var_skewX,
       skewY: var_skewY,
+      vertical: var_vertical,
+      horizontal: var_horizontal,
+      aspect: var_aspect,
+      scale: var_scale,
+      offsetX: var_offsetX,
+      offsetY: var_offsetY,
       shadows: var_shadows,
       highlights: var_highlights,
       clarity: var_clarity,
@@ -11315,6 +11339,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_blurBokehBoost = sse_decode_f_32(deserializer);
     var var_blurBackgroundBlur = sse_decode_bool(deserializer);
     var var_blurSampleCount = sse_decode_u_8(deserializer);
+    var var_vertical = sse_decode_f_32(deserializer);
+    var var_horizontal = sse_decode_f_32(deserializer);
+    var var_aspect = sse_decode_f_32(deserializer);
+    var var_scale = sse_decode_f_32(deserializer);
+    var var_offsetX = sse_decode_f_32(deserializer);
+    var var_offsetY = sse_decode_f_32(deserializer);
     return PreviewBaseSpec(
       flipH: var_flipH,
       flipV: var_flipV,
@@ -11375,6 +11405,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       blurBokehBoost: var_blurBokehBoost,
       blurBackgroundBlur: var_blurBackgroundBlur,
       blurSampleCount: var_blurSampleCount,
+      vertical: var_vertical,
+      horizontal: var_horizontal,
+      aspect: var_aspect,
+      scale: var_scale,
+      offsetX: var_offsetX,
+      offsetY: var_offsetY,
     );
   }
 
@@ -12254,6 +12290,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.perspectiveY, serializer);
     sse_encode_f_32(self.skewX, serializer);
     sse_encode_f_32(self.skewY, serializer);
+    sse_encode_f_32(self.vertical, serializer);
+    sse_encode_f_32(self.horizontal, serializer);
+    sse_encode_f_32(self.aspect, serializer);
+    sse_encode_f_32(self.scale, serializer);
+    sse_encode_f_32(self.offsetX, serializer);
+    sse_encode_f_32(self.offsetY, serializer);
     sse_encode_f_32(self.shadows, serializer);
     sse_encode_f_32(self.highlights, serializer);
     sse_encode_f_32(self.clarity, serializer);
@@ -13142,6 +13184,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.blurBokehBoost, serializer);
     sse_encode_bool(self.blurBackgroundBlur, serializer);
     sse_encode_u_8(self.blurSampleCount, serializer);
+    sse_encode_f_32(self.vertical, serializer);
+    sse_encode_f_32(self.horizontal, serializer);
+    sse_encode_f_32(self.aspect, serializer);
+    sse_encode_f_32(self.scale, serializer);
+    sse_encode_f_32(self.offsetX, serializer);
+    sse_encode_f_32(self.offsetY, serializer);
   }
 
   @protected

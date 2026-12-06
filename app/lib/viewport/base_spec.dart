@@ -72,6 +72,12 @@ PreviewBaseSpec baseSpecFromRecipe(EditRecipe recipe) {
     blurBokehBoost: blur.bokehBoost,
     blurBackgroundBlur: recipe.blurBackgroundBlur,
     blurSampleCount: blur.blurSampleCount,
+    vertical: recipe.vertical,
+    horizontal: recipe.horizontal,
+    aspect: recipe.aspect,
+    scale: recipe.scale,
+    offsetX: recipe.offsetX,
+    offsetY: recipe.offsetY,
   );
 
 }

@@ -215,12 +215,24 @@ impl SettingsGroup {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct RedEyeSpot {
     pub x: f32,
     pub y: f32,
     pub radius: f32,
     pub darken: f32,
+}
+
+impl Default for RedEyeSpot {
+    fn default() -> Self {
+        Self {
+            x: 0.5,
+            y: 0.5,
+            radius: 0.02,
+            darken: 0.8,
+        }
+    }
 }
 
 /// Desaturates and darkens red-eye pupil pixels within each spot.
@@ -285,7 +297,8 @@ impl Default for XmpPrefs {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct XmpSidecarData {
     pub exposure: f32,
     pub contrast: f32,

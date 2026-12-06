@@ -172,6 +172,7 @@ void main() {
 
     expect(find.byKey(const Key('retouch-detect-dust')), findsOneWidget);
     expect(find.byKey(const Key('retouch-detect-blemishes')), findsOneWidget);
+    expect(find.byKey(const Key('retouch-add-redeye')), findsOneWidget);
     expect(find.text('Remove'), findsOneWidget);
     expect(find.text('Fill'), findsOneWidget);
   });

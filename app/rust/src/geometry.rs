@@ -242,6 +242,13 @@ pub struct GeometrySpec {
     pub perspective_y: f32,
     pub skew_x: f32,
     pub skew_y: f32,
+    /// Manual transform (LightCraft parity): vertical/horizontal keystone, aspect, scale, offsets.
+    pub vertical: f32,
+    pub horizontal: f32,
+    pub aspect: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
 }
 
 impl Default for GeometrySpec {
@@ -259,6 +266,12 @@ impl Default for GeometrySpec {
             perspective_y: 0.0,
             skew_x: 0.0,
             skew_y: 0.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
         }
     }
 }
@@ -480,13 +493,128 @@ pub fn apply_spec(rgba: &[u8], w: usize, h: usize, spec: &GeometrySpec) -> (Vec<
             spec.skew_y,
         ));
     }
+    if spec.vertical != 0.0
+        || spec.horizontal != 0.0
+        || spec.aspect != 0.0
+        || (spec.scale - 1.0).abs() > f32::EPSILON
+        || spec.offset_x != 0.0
+        || spec.offset_y != 0.0
+    {
+        let hmat = crate::transform::manual(
+            spec.vertical,
+            spec.horizontal,
+            0.0,
+            spec.aspect,
+            spec.scale,
+            spec.offset_x,
+            spec.offset_y,
+        );
+        buf = Cow::Owned(warp_homography_rgba(&buf, w, h, &hmat));
+    }
 
     (buf.into_owned(), w, h)
 }
 
-/// Transforms a single-channel float plane (e.g. depth map or segmentation mask)
-/// through the geometry pipeline (flip, rotate, crop, resize to target).
-/// Bilinear sample of a single-channel f32 plane with clamped edges.
+/// Bilinear sample of a single-channel RGBA plane with clamped edges.
+fn sample_rgba(rgba: &[u8], w: usize, h: usize, fx: f32, fy: f32) -> [u8; 4] {
+    if w == 0 || h == 0 {
+        return [0, 0, 0, 255];
+    }
+    let max_x = (w - 1) as f32;
+    let max_y = (h - 1) as f32;
+    let x = fx.clamp(0.0, max_x);
+    let y = fy.clamp(0.0, max_y);
+    let x0 = x.floor() as usize;
+    let y0 = y.floor() as usize;
+    let x1 = (x0 + 1).min(w - 1);
+    let y1 = (y0 + 1).min(h - 1);
+    let tx = x - x0 as f32;
+    let ty = y - y0 as f32;
+    let p = |ix: usize, iy: usize| {
+        let i = (iy * w + ix) * 4;
+        [
+            rgba[i] as f32,
+            rgba[i + 1] as f32,
+            rgba[i + 2] as f32,
+            rgba[i + 3] as f32,
+        ]
+    };
+    let p00 = p(x0, y0);
+    let p10 = p(x1, y0);
+    let p01 = p(x0, y1);
+    let p11 = p(x1, y1);
+    let mut out = [0u8; 4];
+    for c in 0..4 {
+        let top = p00[c] + (p10[c] - p00[c]) * tx;
+        let bot = p01[c] + (p11[c] - p01[c]) * tx;
+        out[c] = (top + (bot - top) * ty).round().clamp(0.0, 255.0) as u8;
+    }
+    out
+}
+
+pub fn warp_homography_rgba(rgba: &[u8], w: usize, h: usize, hmat: &[f32; 9]) -> Vec<u8> {
+    if w == 0 || h == 0 || rgba.len() != w * h * 4 {
+        return rgba.to_vec();
+    }
+    let mut out = vec![0u8; w * h * 4];
+    let max_w = (w.max(1) - 1) as f32;
+    let max_h = (h.max(1) - 1) as f32;
+    for y in 0..h {
+        let yn = if max_h > 0.0 {
+            (y as f32 / max_h) * 2.0 - 1.0
+        } else {
+            0.0
+        };
+        for x in 0..w {
+            let xn = if max_w > 0.0 {
+                (x as f32 / max_w) * 2.0 - 1.0
+            } else {
+                0.0
+            };
+            let d = hmat[6] * xn + hmat[7] * yn + hmat[8];
+            let d = if d.abs() < 1e-6 { 1e-6 } else { d };
+            let sxn = (hmat[0] * xn + hmat[1] * yn + hmat[2]) / d;
+            let syn = (hmat[3] * xn + hmat[4] * yn + hmat[5]) / d;
+            let sx = (sxn + 1.0) * 0.5 * max_w;
+            let sy = (syn + 1.0) * 0.5 * max_h;
+            let p = sample_rgba(rgba, w, h, sx, sy);
+            let i = (y * w + x) * 4;
+            out[i..i + 4].copy_from_slice(&p);
+        }
+    }
+    out
+}
+
+pub fn warp_homography_f32(plane: &[f32], w: usize, h: usize, hmat: &[f32; 9]) -> Vec<f32> {
+    if w == 0 || h == 0 || plane.len() != w * h {
+        return plane.to_vec();
+    }
+    let mut out = vec![0.0f32; w * h];
+    let max_w = (w.max(1) - 1) as f32;
+    let max_h = (h.max(1) - 1) as f32;
+    for y in 0..h {
+        let yn = if max_h > 0.0 {
+            (y as f32 / max_h) * 2.0 - 1.0
+        } else {
+            0.0
+        };
+        for x in 0..w {
+            let xn = if max_w > 0.0 {
+                (x as f32 / max_w) * 2.0 - 1.0
+            } else {
+                0.0
+            };
+            let d = hmat[6] * xn + hmat[7] * yn + hmat[8];
+            let d = if d.abs() < 1e-6 { 1e-6 } else { d };
+            let sxn = (hmat[0] * xn + hmat[1] * yn + hmat[2]) / d;
+            let syn = (hmat[3] * xn + hmat[4] * yn + hmat[5]) / d;
+            let sx = (sxn + 1.0) * 0.5 * max_w;
+            let sy = (syn + 1.0) * 0.5 * max_h;
+            out[y * w + x] = sample_f32(plane, w, h, sx, sy);
+        }
+    }
+    out
+}
 fn sample_f32(plane: &[f32], w: usize, h: usize, fx: f32, fy: f32) -> f32 {
     let x = fx.clamp(0.0, (w - 1) as f32);
     let y = fy.clamp(0.0, (h - 1) as f32);
@@ -663,6 +791,24 @@ pub fn transform_plane(
             spec.skew_x,
             spec.skew_y,
         );
+    }
+    if spec.vertical != 0.0
+        || spec.horizontal != 0.0
+        || spec.aspect != 0.0
+        || (spec.scale - 1.0).abs() > f32::EPSILON
+        || spec.offset_x != 0.0
+        || spec.offset_y != 0.0
+    {
+        let hmat = crate::transform::manual(
+            spec.vertical,
+            spec.horizontal,
+            0.0,
+            spec.aspect,
+            spec.scale,
+            spec.offset_x,
+            spec.offset_y,
+        );
+        data = warp_homography_f32(&data, w, h, &hmat);
     }
     if w != out_w || h != out_h {
         data = crate::ml::resize_mask(&data, w, h, out_w, out_h);
@@ -988,6 +1134,15 @@ mod tests {
             }
         }
         v
+    }
+
+    #[test]
+    fn manual_homography_warp_changes_content() {
+        let src = grid(4, 3);
+        let hmat = crate::transform::manual(0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0);
+        let out = warp_homography_rgba(&src, 4, 3, &hmat);
+        assert_eq!(out.len(), src.len());
+        assert_ne!(out, src, "manual homography warp must resample content");
     }
 
     #[test]
