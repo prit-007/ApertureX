@@ -203,8 +203,45 @@ pub fn presets() -> Vec<PresetInfo> {
 }
 
 pub fn apply_preset(id: String, amount: f32) -> Result<String, String> {
-    let clamped = amount.clamp(0.0, 2.0);
-    Ok(serde_json::json!({ "preset": id, "amount": clamped }).to_string())
+    let clamped = amount.clamp(0.0, 2.0) as f64;
+    let parsed_map: Option<serde_json::Map<String, serde_json::Value>> =
+        if id.trim_start().starts_with('{') {
+            Some(
+                serde_json::from_str::<serde_json::Value>(&id)
+                    .map_err(|e| format!("invalid preset JSON: {e}"))?
+                    .as_object()
+                    .ok_or_else(|| "preset JSON must be an object".to_string())?
+                    .clone(),
+            )
+        } else {
+            None
+        };
+    let mut s = lock_session();
+    let mut applied = 0usize;
+    if let Some(map) = parsed_map {
+        for (k, v) in map {
+            if let Some(val) = v.as_f64() {
+                s.controls.insert(k, val * clamped);
+                applied += 1;
+            }
+        }
+    } else {
+        let builtins: &[(&str, f64)] = match id.as_str() {
+            "natural" => &[("exposure", 0.15), ("vibrance", 10.0)],
+            "vivid" => &[("contrast", 18.0), ("vibrance", 25.0), ("saturation", 10.0)],
+            "bw_classic" => &[("contrast", 20.0), ("saturation", -100.0)],
+            "cinema_teal_orange" => &[("contrast", 15.0), ("temperature", 8.0), ("vibrance", 15.0)],
+            _ => &[],
+        };
+        for &(k, val) in builtins {
+            s.controls.insert(k.to_string(), val * clamped);
+            applied += 1;
+        }
+        if builtins.is_empty() {
+            return Err(format!("unknown preset: {id}"));
+        }
+    }
+    Ok(serde_json::json!({ "preset": id, "amount": clamped, "applied": applied }).to_string())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -373,7 +410,11 @@ pub fn spots(_id: u64) -> Vec<SpotInfo> {
 }
 
 pub fn selected_spot() -> Option<u32> {
-    None
+    lock_session()
+        .state
+        .get("selectedSpot")
+        .and_then(|v| v.as_u64())
+        .map(|v| v as u32)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -408,7 +449,11 @@ pub fn masks(_id: u64) -> Vec<MaskInfo> {
 }
 
 pub fn selected_mask() -> Option<u32> {
-    None
+    lock_session()
+        .state
+        .get("selectedMask")
+        .and_then(|v| v.as_u64())
+        .map(|v| v as u32)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -572,5 +617,27 @@ mod tests {
         let cf = crop_frame(1);
         assert!((cf.left - 0.1).abs() < 1e-5);
         assert!((cf.right - 0.9).abs() < 1e-5);
+    }
+
+    #[test]
+    fn apply_preset_applies_resolved_parameters() {
+        apply_preset(r#"{"light.exposure":1.0}"#.into(), 0.5).expect("preset applies");
+        let val = lock_session()
+            .controls
+            .get("light.exposure")
+            .copied()
+            .unwrap_or(0.0);
+        assert!((val - 0.5).abs() < 1e-3, "got {val}");
+    }
+
+    #[test]
+    fn selected_spot_and_mask_read_session() {
+        {
+            let mut s = lock_session();
+            s.state.insert("selectedSpot".into(), serde_json::json!(2));
+            s.state.insert("selectedMask".into(), serde_json::json!(1));
+        }
+        assert_eq!(selected_spot(), Some(2));
+        assert_eq!(selected_mask(), Some(1));
     }
 }
