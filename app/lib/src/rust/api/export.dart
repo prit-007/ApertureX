@@ -3,8 +3,10 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../advanced.dart';
 import '../blur.dart';
 import '../frb_generated.dart';
+import '../lib.dart';
 import '../watermark.dart';
 import 'color.dart';
 import 'mask.dart';
@@ -13,7 +15,7 @@ import 'retouch.dart';
 
 // These functions are ignored because they are not marked as `pub`: `cancel_flag`, `export_full_with_branding_inner`, `lock_cancels`, `optics_params`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CancelStore`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Encodes an RGBA8 buffer as a JPEG (alpha dropped). [exif] (a full APP1
 /// segment from the source, or empty) is injected to preserve metadata.
@@ -312,6 +314,36 @@ Future<ExportResult> exportFull({
   hsl: hsl,
   exif: exif,
 );
+
+/// The advanced grade (treatment, B&W mixer, HDR edit, red-eye) a recipe
+/// carries into the export pipeline.
+class AdvancedGrade {
+  final Treatment treatment;
+  final F32Array8 bwMix;
+  final HdrEdit hdr;
+  final List<RedEyeSpot> redeye;
+
+  const AdvancedGrade({
+    required this.treatment,
+    required this.bwMix,
+    required this.hdr,
+    required this.redeye,
+  });
+
+  @override
+  int get hashCode =>
+      treatment.hashCode ^ bwMix.hashCode ^ hdr.hashCode ^ redeye.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdvancedGrade &&
+          runtimeType == other.runtimeType &&
+          treatment == other.treatment &&
+          bwMix == other.bwMix &&
+          hdr == other.hdr &&
+          redeye == other.redeye;
+}
 
 /// Branded RGBA frame result for live mini-preview rendering.
 class BrandedFrame {
@@ -678,6 +710,36 @@ class ExportSpec {
   /// Dimension of the 3D LUT cube (e.g. 33 or 65; 0 = no imported LUT).
   final int lutSize;
 
+  /// Treatment index: 0 = color, 1 = black & white.
+  final int treatment;
+
+  /// B&W mixer band weights (8 bands, `-1..1`).
+  final Float32List bwMix;
+
+  /// HDR headroom in EV stops used by the HDR edit tone mapper.
+  final double hdrMaxEv;
+
+  /// HDR edit SDR brightness in stops.
+  final double hdrSdrBrightness;
+
+  /// HDR edit SDR contrast (`-1..1`).
+  final double hdrSdrContrast;
+
+  /// HDR edit SDR highlights (`-1..1`).
+  final double hdrSdrHighlights;
+
+  /// HDR edit SDR shadows (`-1..1`).
+  final double hdrSdrShadows;
+
+  /// HDR edit SDR whites (`-1..1`).
+  final double hdrSdrWhites;
+
+  /// HDR edit SDR clarity (`-1..1`).
+  final double hdrSdrClarity;
+
+  /// Red-eye correction spots (normalized coordinates).
+  final List<RedeyeSpot> redeyeSpots;
+
   const ExportSpec({
     required this.flipH,
     required this.flipV,
@@ -758,7 +820,22 @@ class ExportSpec {
     required this.hdrHeadroom,
     required this.lutAtlas,
     required this.lutSize,
+    required this.treatment,
+    required this.bwMix,
+    required this.hdrMaxEv,
+    required this.hdrSdrBrightness,
+    required this.hdrSdrContrast,
+    required this.hdrSdrHighlights,
+    required this.hdrSdrShadows,
+    required this.hdrSdrWhites,
+    required this.hdrSdrClarity,
+    required this.redeyeSpots,
   });
+
+  /// Maps the flat advanced fields onto the engine's treatment, B&W mixer,
+  /// HDR edit, and red-eye spot types.
+  Future<AdvancedGrade> advancedGrade() =>
+      RustLib.instance.api.crateApiExportExportSpecAdvancedGrade(that: this);
 
   /// Maps the flat blur fields onto the engine's [`crate::blur::LensBlurParams`].
   Future<LensBlurParams> blurParams() =>
@@ -844,7 +921,17 @@ class ExportSpec {
       ultraHdr.hashCode ^
       hdrHeadroom.hashCode ^
       lutAtlas.hashCode ^
-      lutSize.hashCode;
+      lutSize.hashCode ^
+      treatment.hashCode ^
+      bwMix.hashCode ^
+      hdrMaxEv.hashCode ^
+      hdrSdrBrightness.hashCode ^
+      hdrSdrContrast.hashCode ^
+      hdrSdrHighlights.hashCode ^
+      hdrSdrShadows.hashCode ^
+      hdrSdrWhites.hashCode ^
+      hdrSdrClarity.hashCode ^
+      redeyeSpots.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -929,7 +1016,17 @@ class ExportSpec {
           ultraHdr == other.ultraHdr &&
           hdrHeadroom == other.hdrHeadroom &&
           lutAtlas == other.lutAtlas &&
-          lutSize == other.lutSize;
+          lutSize == other.lutSize &&
+          treatment == other.treatment &&
+          bwMix == other.bwMix &&
+          hdrMaxEv == other.hdrMaxEv &&
+          hdrSdrBrightness == other.hdrSdrBrightness &&
+          hdrSdrContrast == other.hdrSdrContrast &&
+          hdrSdrHighlights == other.hdrSdrHighlights &&
+          hdrSdrShadows == other.hdrSdrShadows &&
+          hdrSdrWhites == other.hdrSdrWhites &&
+          hdrSdrClarity == other.hdrSdrClarity &&
+          redeyeSpots == other.redeyeSpots;
 }
 
 /// One bracketed exposure for HDR merge (#20).
@@ -962,4 +1059,33 @@ class HdrExposureSpec {
           width == other.width &&
           height == other.height &&
           ev == other.ev;
+}
+
+/// A red-eye correction spot in normalized image coordinates.
+class RedeyeSpot {
+  final double x;
+  final double y;
+  final double radius;
+  final double darken;
+
+  const RedeyeSpot({
+    required this.x,
+    required this.y,
+    required this.radius,
+    required this.darken,
+  });
+
+  @override
+  int get hashCode =>
+      x.hashCode ^ y.hashCode ^ radius.hashCode ^ darken.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RedeyeSpot &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y &&
+          radius == other.radius &&
+          darken == other.darken;
 }

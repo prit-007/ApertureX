@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'advanced.dart';
 import 'api/blur.dart';
 import 'api/c2pa.dart';
 import 'api/color.dart';
@@ -35,6 +36,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'exif.dart';
 import 'frb_generated.dart';
+import 'lib.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 import 'watermark.dart';
 
@@ -54,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  AdvancedGrade dco_decode_advanced_grade(dynamic raw);
 
   @protected
   AlbumInfo dco_decode_album_info(dynamic raw);
@@ -229,6 +234,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_32(dynamic raw);
 
   @protected
+  F32Array8 dco_decode_f_32_array_8(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -239,6 +247,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GeometryResult dco_decode_geometry_result(dynamic raw);
+
+  @protected
+  HdrEdit dco_decode_hdr_edit(dynamic raw);
 
   @protected
   HdrExposureSpec dco_decode_hdr_exposure_spec(dynamic raw);
@@ -355,6 +366,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<(String, double)> dco_decode_list_record_string_f_64(dynamic raw);
 
   @protected
+  List<RedEyeSpot> dco_decode_list_red_eye_spot(dynamic raw);
+
+  @protected
+  List<RedeyeSpot> dco_decode_list_redeye_spot(dynamic raw);
+
+  @protected
   List<SpotInfo> dco_decode_list_spot_info(dynamic raw);
 
   @protected
@@ -444,6 +461,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, double) dco_decode_record_string_f_64(dynamic raw);
 
   @protected
+  RedEyeSpot dco_decode_red_eye_spot(dynamic raw);
+
+  @protected
+  RedeyeSpot dco_decode_redeye_spot(dynamic raw);
+
+  @protected
   RenderedSize dco_decode_rendered_size(dynamic raw);
 
   @protected
@@ -454,6 +477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToneCurveInfo dco_decode_tone_curve_info(dynamic raw);
+
+  @protected
+  Treatment dco_decode_treatment(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -494,6 +520,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AdvancedGrade sse_decode_advanced_grade(SseDeserializer deserializer);
 
   @protected
   AlbumInfo sse_decode_album_info(SseDeserializer deserializer);
@@ -703,6 +732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
+  F32Array8 sse_decode_f_32_array_8(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -713,6 +745,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GeometryResult sse_decode_geometry_result(SseDeserializer deserializer);
+
+  @protected
+  HdrEdit sse_decode_hdr_edit(SseDeserializer deserializer);
 
   @protected
   HdrExposureSpec sse_decode_hdr_exposure_spec(SseDeserializer deserializer);
@@ -853,6 +888,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RedEyeSpot> sse_decode_list_red_eye_spot(SseDeserializer deserializer);
+
+  @protected
+  List<RedeyeSpot> sse_decode_list_redeye_spot(SseDeserializer deserializer);
+
+  @protected
   List<SpotInfo> sse_decode_list_spot_info(SseDeserializer deserializer);
 
   @protected
@@ -958,6 +999,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, double) sse_decode_record_string_f_64(SseDeserializer deserializer);
 
   @protected
+  RedEyeSpot sse_decode_red_eye_spot(SseDeserializer deserializer);
+
+  @protected
+  RedeyeSpot sse_decode_redeye_spot(SseDeserializer deserializer);
+
+  @protected
   RenderedSize sse_decode_rendered_size(SseDeserializer deserializer);
 
   @protected
@@ -968,6 +1015,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToneCurveInfo sse_decode_tone_curve_info(SseDeserializer deserializer);
+
+  @protected
+  Treatment sse_decode_treatment(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -1010,6 +1060,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_advanced_grade(AdvancedGrade self, SseSerializer serializer);
 
   @protected
   void sse_encode_album_info(AlbumInfo self, SseSerializer serializer);
@@ -1285,6 +1338,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_32_array_8(F32Array8 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -1298,6 +1354,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     GeometryResult self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_hdr_edit(HdrEdit self, SseSerializer serializer);
 
   @protected
   void sse_encode_hdr_exposure_spec(
@@ -1492,6 +1551,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_red_eye_spot(
+    List<RedEyeSpot> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_redeye_spot(
+    List<RedeyeSpot> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_spot_info(List<SpotInfo> self, SseSerializer serializer);
 
   @protected
@@ -1624,6 +1695,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_red_eye_spot(RedEyeSpot self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_redeye_spot(RedeyeSpot self, SseSerializer serializer);
+
+  @protected
   void sse_encode_rendered_size(RenderedSize self, SseSerializer serializer);
 
   @protected
@@ -1634,6 +1711,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tone_curve_info(ToneCurveInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_treatment(Treatment self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

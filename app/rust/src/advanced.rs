@@ -18,6 +18,10 @@ mod treatment_test;
 #[path = "advanced/xmp_test.rs"]
 mod xmp_test;
 
+#[cfg(test)]
+#[path = "advanced/hdr_test.rs"]
+mod hdr_test;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoToneSettings {
@@ -152,10 +156,31 @@ pub fn apply_hdr_edit(rgb: [f32; 3], hdr: &HdrEdit) -> [f32; 3] {
         let v = (rgb[c] * gain).max(0.0);
         // Extended Reinhard tone-mapping
         let tm = v * (1.0 + v / (white * white)) / (1.0 + v);
-        let contrasted = ((tm - 0.5) * (1.0 + hdr.sdr_contrast * 0.5) + 0.5).clamp(0.0, 1.0);
+        let toned = apply_sdr_tones(tm, hdr);
+        let contrasted = ((toned - 0.5) * (1.0 + hdr.sdr_contrast * 0.5) + 0.5).clamp(0.0, 1.0);
         out[c] = contrasted;
     }
     out
+}
+
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Applies the SDR tone controls (highlights, shadows, whites, clarity) that
+/// the HDR edit exposes on top of the tone-mapped signal.
+fn apply_sdr_tones(v: f32, hdr: &HdrEdit) -> f32 {
+    let mut x = v.clamp(0.0, 1.0);
+    let highlight_weight = smoothstep(0.5, 1.0, x);
+    x -= highlight_weight * hdr.sdr_highlights * 0.5;
+    let shadow_weight = 1.0 - smoothstep(0.0, 0.5, x);
+    x += shadow_weight * hdr.sdr_shadows * 0.5;
+    let white_weight = smoothstep(0.6, 1.0, x);
+    x += white_weight * hdr.sdr_whites * 0.3;
+    let clarity_weight = 1.0 - (2.0 * x - 1.0).abs();
+    x += hdr.sdr_clarity * 0.3 * (x - 0.5) * clarity_weight;
+    x.clamp(0.0, 1.0)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

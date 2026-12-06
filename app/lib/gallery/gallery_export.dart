@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
+import '../color/advanced_spec.dart';
 import '../color/blur_spec.dart';
 import '../color/grade_spec.dart';
 import '../color/optics_spec.dart';
@@ -22,6 +23,7 @@ import '../platform/photo_saver.dart';
 import '../settings/export_settings.dart';
 import 'gallery_controller.dart' show gallerySourceProvider;
 import 'gallery_source.dart';
+import '../settings/xmp_sidecar_preference.dart';
 
 /// Per-item work for [GalleryExporter.exportBatch] (decode → full-res export →
 /// save). Injectable so tests can drive the pool, progress and cancel without
@@ -143,6 +145,7 @@ class ExportSpecs {
     required this.optics,
     required this.geometry,
     required this.blur,
+    required this.advanced,
     required this.layers,
     this.maskGroups = const [],
   });
@@ -152,6 +155,7 @@ class ExportSpecs {
   final OpticsSpec optics;
   final GeometrySpec geometry;
   final LensBlurSpec blur;
+  final AdvancedSpec advanced;
   final List<AdjustmentLayer> layers;
   final List<MaskGroup> maskGroups;
 }
@@ -174,6 +178,7 @@ ExportSpecs specsFor(EditRecipe recipe) => ExportSpecs(
   optics: OpticsSpec.fromRecipe(recipe),
   geometry: GeometrySpec.fromRecipe(recipe),
   blur: LensBlurSpec.fromRecipe(recipe),
+  advanced: AdvancedSpec.fromRecipe(recipe),
   layers: recipe.layers,
   maskGroups: recipe.maskGroups,
 );
@@ -208,6 +213,7 @@ class GalleryExporter {
     this.maxConcurrent = 2,
     this.item,
     this.sidecar,
+    this.writeSidecar = true,
     this.settings = const ExportSettings(),
     this.isDesktop = false,
     this.sink = const RealGalSink(),
@@ -228,6 +234,11 @@ class GalleryExporter {
   /// (#77); `null` skips the write (tests, or a caller that wants raw
   /// images only).
   final XmpSidecarSink? sidecar;
+
+  /// Whether exports should write the `.xmp` sidecar at all (Phase 13: the
+  /// user-facing "Auto XMP sidecar" preference). `true` keeps the historical
+  /// behaviour of always writing it.
+  final bool writeSidecar;
 
   /// User export preferences (quality / max size / color space / HDR);
   /// defaults to [ExportSettings] defaults so bare constructions (tests)
@@ -314,6 +325,7 @@ class GalleryExporter {
         optics: specs.optics,
         geometry: specs.geometry,
         blur: specs.blur,
+        advanced: specs.advanced,
         layers: specs.layers,
         maskGroups: specs.maskGroups,
         exif: exif,
@@ -335,7 +347,9 @@ class GalleryExporter {
       } else {
         await sink.putImageBytes(out, name: 'aperturex_$assetId');
       }
-      await emitXmpSidecar(sidecar, 'aperturex_$assetId', recipe);
+      if (writeSidecar) {
+        await emitXmpSidecar(sidecar, 'aperturex_$assetId', recipe);
+      }
       return true;
     } finally {
       poller?.stop();
@@ -441,6 +455,7 @@ final galleryExporterProvider = Provider<GalleryExporter>(
   (ref) => GalleryExporter(
     ref.watch(gallerySourceProvider),
     sidecar: ref.watch(exportSidecarSinkProvider),
+    writeSidecar: ref.watch(xmpSidecarPreferenceProvider),
     settings: ref.watch(exportSettingsProvider),
     isDesktop: ref.watch(isDesktopPlatformProvider),
     sink: ref.watch(gallerySinkProvider),

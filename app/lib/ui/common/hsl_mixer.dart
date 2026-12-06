@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -197,15 +199,31 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                           key: const Key('hsl-auto-bw-mix'),
                           label: const Text('Auto', style: TextStyle(fontSize: 11)),
                           visualDensity: VisualDensity.compact,
-                          onPressed: () {
+                          onPressed: () async {
                             HapticFeedback.selectionClick();
-                            if (AxEngine.isNativeInitialized) {
-                              AxEngine.engineExecute('develop.autoBwMix').catchError((_) => '{}');
-                            }
                             final notifier = ref.read(recipeControllerProvider.notifier);
-                            const presetMix = [0.18, 0.24, 0.12, -0.08, -0.14, -0.22, -0.1, 0.08];
+                            var mix = const <double>[
+                              0.18, 0.24, 0.12, -0.08, -0.14, -0.22, -0.1, 0.08,
+                            ];
+                            if (AxEngine.isNativeInitialized) {
+                              try {
+                                final raw = await AxEngine.engineExecute(
+                                  'develop.autoBwMix',
+                                );
+                                final decoded = jsonDecode(raw);
+                                if (decoded is Map && decoded['bwMix'] is List) {
+                                  final bands = (decoded['bwMix'] as List)
+                                      .map((v) => (v as num).toDouble())
+                                      .toList();
+                                  if (bands.length == 8) mix = bands;
+                                }
+                              } catch (_) {
+                                // Keep the authored fallback mix.
+                              }
+                            }
+                            notifier.setBwMix(mix);
                             for (var b = 0; b < 8; b++) {
-                              notifier.setHsl(b, luminance: presetMix[b]);
+                              notifier.setHsl(b, luminance: mix[b]);
                             }
                             notifier.commit(label: 'Auto B&W Mix');
                           },

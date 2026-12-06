@@ -20,6 +20,16 @@ const List<double> neutralHsl = <double>[
 /// A crop covering the whole frame: normalized `[left, top, right, bottom]`.
 const List<double> fullCrop = <double>[0, 0, 1, 1];
 
+/// Reads the 8-band B&W mixer from JSON, padding missing bands with zero.
+List<double> _bwMixFromJson(Object? raw) {
+  if (raw is! List) return const <double>[0, 0, 0, 0, 0, 0, 0, 0];
+  final out = List<double>.filled(8, 0);
+  for (var i = 0; i < 8 && i < raw.length; i++) {
+    out[i] = (raw[i] as num?)?.toDouble() ?? 0;
+  }
+  return out;
+}
+
 /// The non-destructive edit recipe — the single source of truth every UI shell
 /// reads and writes (ARCHITECTURE §16, ADR 0008).
 ///
@@ -100,6 +110,8 @@ class EditRecipe {
     this.offsetX = 0.0,
     this.offsetY = 0.0,
     this.treatment = 'color',
+    this.bwMix = const <double>[0, 0, 0, 0, 0, 0, 0, 0],
+    this.redeyeSpots = const <RedEyeSpot>[],
     this.processVersion = 7,
     this.hdrMaxEv = 0,
     this.sdrBrightness = 0,
@@ -262,6 +274,16 @@ class EditRecipe {
       offsetX: asDouble('offsetX'),
       offsetY: asDouble('offsetY'),
       treatment: (json['treatment'] as String?) ?? 'color',
+      bwMix: _bwMixFromJson(json['bwMix']),
+      redeyeSpots:
+          (json['redeyeSpots'] as List?)
+              ?.map(
+                (e) => RedEyeSpot.fromJson(
+                  Map<String, Object?>.from(e as Map),
+                ),
+              )
+              .toList() ??
+          const <RedEyeSpot>[],
       processVersion: (json['processVersion'] as num?)?.toInt() ?? 7,
       hdrMaxEv: asDouble('hdrMaxEv'),
       sdrBrightness: asDouble('sdrBrightness'),
@@ -503,6 +525,8 @@ class EditRecipe {
   final double offsetY; // normalized offset, neutral 0, range ~[-1,1]
   // Advanced (LightCraft parity).
   final String treatment; // 'color' | 'bw'
+  final List<double> bwMix; // 8 B&W mixer band weights, range [-1,1]
+  final List<RedEyeSpot> redeyeSpots;
   final int processVersion; // 1..7
   final double hdrMaxEv;
   final double sdrBrightness;
@@ -596,6 +620,8 @@ class EditRecipe {
     double? offsetX,
     double? offsetY,
     String? treatment,
+    List<double>? bwMix,
+    List<RedEyeSpot>? redeyeSpots,
     int? processVersion,
     double? hdrMaxEv,
     double? sdrBrightness,
@@ -728,6 +754,8 @@ class EditRecipe {
       offsetX: offsetX ?? this.offsetX,
       offsetY: offsetY ?? this.offsetY,
       treatment: treatment ?? this.treatment,
+      bwMix: bwMix ?? this.bwMix,
+      redeyeSpots: redeyeSpots ?? this.redeyeSpots,
       processVersion: processVersion ?? this.processVersion,
       hdrMaxEv: hdrMaxEv ?? this.hdrMaxEv,
       sdrBrightness: sdrBrightness ?? this.sdrBrightness,
@@ -961,6 +989,8 @@ class EditRecipe {
     'offsetX': offsetX,
     'offsetY': offsetY,
     'treatment': treatment,
+    'bwMix': bwMix,
+    'redeyeSpots': [for (final spot in redeyeSpots) spot.toJson()],
     'processVersion': processVersion,
     'hdrMaxEv': hdrMaxEv,
     'sdrBrightness': sdrBrightness,
@@ -1089,6 +1119,8 @@ class EditRecipe {
       other.offsetX == offsetX &&
       other.offsetY == offsetY &&
       other.treatment == treatment &&
+      listEquals(other.bwMix, bwMix) &&
+      listEquals(other.redeyeSpots, redeyeSpots) &&
       other.processVersion == processVersion &&
       other.hdrMaxEv == hdrMaxEv &&
       other.sdrBrightness == sdrBrightness &&
@@ -1204,6 +1236,8 @@ class EditRecipe {
       Object.hash(perspectiveX, perspectiveY, skewX, skewY, vertical, horizontal, aspect, scale),
       Object.hash(offsetX, offsetY, treatment, processVersion, hdrMaxEv, sdrBrightness, sdrContrast, sdrHighlights),
       Object.hash(sdrShadows, sdrWhites, sdrClarity),
+      Object.hashAll(bwMix),
+      Object.hashAll(redeyeSpots),
       Object.hashAll(layers),
       Object.hashAll(maskGroups),
       Object.hashAll(retouchPatches),
@@ -1215,9 +1249,6 @@ class EditRecipe {
       blurBokehBoost,
       blurBackgroundBlur,
       blurSampleCount,
-      depthSidecar,
-      depthSidecarPath,
-      depthField,
     ),
     Object.hash(
       filmHalation,
@@ -1232,6 +1263,9 @@ class EditRecipe {
       shaderParam1,
       shaderParam2,
       shaderParam3,
+      depthSidecar,
+      depthSidecarPath,
+      depthField,
       Object.hash(
         calibrationShadowTint,
         calibrationRedHue,
@@ -1254,6 +1288,58 @@ class EditRecipe {
 
 /// Point Color adjustment definition targeting a specific hue, saturation, and
 /// luminance range with customizable falloff and shifts.
+/// A red-eye correction spot in normalized image coordinates (`0..1`).
+class RedEyeSpot {
+  const RedEyeSpot({
+    this.x = 0.5,
+    this.y = 0.5,
+    this.radius = 0.02,
+    this.darken = 0.8,
+  });
+
+  factory RedEyeSpot.fromJson(Map<String, Object?> json) => RedEyeSpot(
+    x: (json['x'] as num?)?.toDouble() ?? 0.5,
+    y: (json['y'] as num?)?.toDouble() ?? 0.5,
+    radius: (json['radius'] as num?)?.toDouble() ?? 0.02,
+    darken: (json['darken'] as num?)?.toDouble() ?? 0.8,
+  );
+
+  final double x;
+  final double y;
+  final double radius;
+  final double darken;
+
+  Map<String, Object?> toJson() => {
+    'x': x,
+    'y': y,
+    'radius': radius,
+    'darken': darken,
+  };
+
+  RedEyeSpot copyWith({
+    double? x,
+    double? y,
+    double? radius,
+    double? darken,
+  }) => RedEyeSpot(
+    x: x ?? this.x,
+    y: y ?? this.y,
+    radius: radius ?? this.radius,
+    darken: darken ?? this.darken,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RedEyeSpot &&
+      other.x == x &&
+      other.y == y &&
+      other.radius == radius &&
+      other.darken == darken;
+
+  @override
+  int get hashCode => Object.hash(x, y, radius, darken);
+}
+
 class PointColorDef {
   const PointColorDef({
     this.targetHue = 0.0,

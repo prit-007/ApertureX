@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aperturex/edit/parameter.dart';
+import 'package:aperturex/edit/recipe.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 
 void main() {
@@ -21,6 +22,28 @@ void main() {
     expect(recorded.last.$1, 'develop.set');
     expect(recorded.last.$2['control'], 'exposure');
     expect(recorded.last.$2['value'], 1.25);
+  });
+
+  test('bwMixAndRedEyeSpotsRouteThroughTheCommandSink', () {
+    final recorded = <(String, Map<String, dynamic>)>[];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final controller = container.read(recipeControllerProvider.notifier);
+    controller.commandSink = (cmd, paramsJson) {
+      recorded.add((cmd, jsonDecode(paramsJson) as Map<String, dynamic>));
+    };
+
+    controller.setBwMix(const <double>[0.5, -0.5]);
+    expect(recorded.last.$1, 'develop.bwMix');
+    expect(recorded.last.$2['bwMix'], hasLength(8));
+    expect((recorded.last.$2['bwMix'] as List)[1], -0.5);
+    expect(container.read(recipeControllerProvider).recipe.bwMix[0], 0.5);
+
+    controller.setRedEyeSpots(const <RedEyeSpot>[RedEyeSpot(x: 0.25, y: 0.75)]);
+    expect(recorded.last.$1, 'develop.redeye.set');
+    expect(recorded.last.$2['spots'], hasLength(1));
+    expect(container.read(recipeControllerProvider).recipe.redeyeSpots, hasLength(1));
   });
 
   test('recipeControllerUndoRedoRespectsEditFloor', () {

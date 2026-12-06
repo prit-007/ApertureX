@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 import 'image_format.dart';
+import '../color/advanced_spec.dart';
 import '../color/blur_spec.dart';
 import '../color/grade_spec.dart';
 import '../color/optics_spec.dart';
@@ -1622,6 +1623,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -1720,6 +1722,24 @@ class AxEngine {
       hdrHeadroom: hdrHeadroom,
       lutAtlas: lutAtlas ?? Uint8List(0),
       lutSize: lutSize,
+      treatment: advanced.treatmentIndex,
+      bwMix: Float32List.fromList(advanced.bwMix),
+      hdrMaxEv: advanced.hdrMaxEv,
+      hdrSdrBrightness: advanced.sdrBrightness,
+      hdrSdrContrast: advanced.sdrContrast,
+      hdrSdrHighlights: advanced.sdrHighlights,
+      hdrSdrShadows: advanced.sdrShadows,
+      hdrSdrWhites: advanced.sdrWhites,
+      hdrSdrClarity: advanced.sdrClarity,
+      redeyeSpots: [
+        for (final spot in advanced.redeyeSpots)
+          rust_export.RedeyeSpot(
+            x: spot.x,
+            y: spot.y,
+            radius: spot.radius,
+            darken: spot.darken,
+          ),
+      ],
     );
 
 
@@ -1779,6 +1799,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -1877,6 +1898,24 @@ class AxEngine {
       hdrHeadroom: hdrHeadroom,
       lutAtlas: lutAtlas ?? Uint8List(0),
       lutSize: lutSize,
+      treatment: advanced.treatmentIndex,
+      bwMix: Float32List.fromList(advanced.bwMix),
+      hdrMaxEv: advanced.hdrMaxEv,
+      hdrSdrBrightness: advanced.sdrBrightness,
+      hdrSdrContrast: advanced.sdrContrast,
+      hdrSdrHighlights: advanced.sdrHighlights,
+      hdrSdrShadows: advanced.sdrShadows,
+      hdrSdrWhites: advanced.sdrWhites,
+      hdrSdrClarity: advanced.sdrClarity,
+      redeyeSpots: [
+        for (final spot in advanced.redeyeSpots)
+          rust_export.RedeyeSpot(
+            x: spot.x,
+            y: spot.y,
+            radius: spot.radius,
+            darken: spot.darken,
+          ),
+      ],
     );
 
     final mappedLayers = _mapLayers(layers, maskGroups);
@@ -1922,6 +1961,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -1978,6 +2018,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],

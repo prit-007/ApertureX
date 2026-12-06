@@ -23,6 +23,7 @@ import 'ai_consent.dart';
 import 'app_settings.dart';
 import 'export_settings.dart';
 import 'shell_preference.dart';
+import 'xmp_sidecar_preference.dart';
 
 /// Provider to dynamically extract the app version from [PackageInfo] with fallback to '0.3.9+9'.
 final appVersionProvider = FutureProvider<String>((ref) async {
@@ -41,14 +42,6 @@ final appVersionProvider = FutureProvider<String>((ref) async {
 ///
 /// Centralizes appearance, interface shell, stylus controls, engine performance,
 /// export presets, local AI privacy, and diagnostics into clean Material 3 card sections.
-class _XmpSidecarNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-  void setEnabled(bool val) => state = val;
-}
-
-final _xmpSidecarProvider = NotifierProvider<_XmpSidecarNotifier, bool>(_XmpSidecarNotifier.new);
-
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -263,9 +256,9 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.description_outlined,
                   title: AppStrings.of(context).settingsXmpSidecar,
                   subtitle: AppStrings.of(context).settingsXmpSidecarDesc,
-                  value: ref.watch(_xmpSidecarProvider),
+                  value: ref.watch(xmpSidecarPreferenceProvider),
                   onChanged: (val) {
-                    ref.read(_xmpSidecarProvider.notifier).setEnabled(val);
+                    ref.read(xmpSidecarPreferenceProvider.notifier).setEnabled(val);
                     if (AxEngine.isNativeInitialized) {
                       AxEngine.engineExecute(
                         'xmp.prefs',

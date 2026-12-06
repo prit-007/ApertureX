@@ -15,6 +15,9 @@ pub struct EngineSession {
     pub memory_budget_mb: u32,
     pub process_version: u8,
     pub hdr: crate::advanced::HdrEdit,
+    pub xmp_prefs: crate::advanced::XmpPrefs,
+    pub bw_mix: [f32; 8],
+    pub redeye: Vec<crate::advanced::RedEyeSpot>,
     pub mask_effects: Vec<crate::mask_effects::MaskEffect>,
     pub tool_effects: HashMap<String, String>,
 }
@@ -32,6 +35,9 @@ impl Default for EngineSession {
             memory_budget_mb: 512,
             process_version: 7,
             hdr: crate::advanced::HdrEdit::default(),
+            xmp_prefs: crate::advanced::XmpPrefs::default(),
+            bw_mix: [0.0; 8],
+            redeye: Vec::new(),
             mask_effects: Vec::new(),
             tool_effects: HashMap::new(),
         }

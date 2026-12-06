@@ -304,6 +304,45 @@ pub struct ExportSpec {
     pub lut_atlas: Vec<u8>,
     /// Dimension of the 3D LUT cube (e.g. 33 or 65; 0 = no imported LUT).
     pub lut_size: u32,
+    /// Treatment index: 0 = color, 1 = black & white.
+    pub treatment: u8,
+    /// B&W mixer band weights (8 bands, `-1..1`).
+    pub bw_mix: Vec<f32>,
+    /// HDR headroom in EV stops used by the HDR edit tone mapper.
+    pub hdr_max_ev: f32,
+    /// HDR edit SDR brightness in stops.
+    pub hdr_sdr_brightness: f32,
+    /// HDR edit SDR contrast (`-1..1`).
+    pub hdr_sdr_contrast: f32,
+    /// HDR edit SDR highlights (`-1..1`).
+    pub hdr_sdr_highlights: f32,
+    /// HDR edit SDR shadows (`-1..1`).
+    pub hdr_sdr_shadows: f32,
+    /// HDR edit SDR whites (`-1..1`).
+    pub hdr_sdr_whites: f32,
+    /// HDR edit SDR clarity (`-1..1`).
+    pub hdr_sdr_clarity: f32,
+    /// Red-eye correction spots (normalized coordinates).
+    pub redeye_spots: Vec<RedeyeSpot>,
+}
+
+/// A red-eye correction spot in normalized image coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedeyeSpot {
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub darken: f32,
+}
+
+/// The advanced grade (treatment, B&W mixer, HDR edit, red-eye) a recipe
+/// carries into the export pipeline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdvancedGrade {
+    pub treatment: crate::advanced::Treatment,
+    pub bw_mix: [f32; 8],
+    pub hdr: crate::advanced::HdrEdit,
+    pub redeye: Vec<crate::advanced::RedEyeSpot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -436,6 +475,42 @@ impl ExportSpec {
             profile_corrections: self.profile_corrections,
             profile_distortion: self.profile_distortion,
             profile_vignetting: self.profile_vignetting,
+        }
+    }
+
+    /// Maps the flat advanced fields onto the engine's treatment, B&W mixer,
+    /// HDR edit, and red-eye spot types.
+    pub fn advanced_grade(&self) -> AdvancedGrade {
+        let mut bw_mix = [0.0f32; 8];
+        for (i, slot) in bw_mix.iter_mut().enumerate() {
+            *slot = self.bw_mix.get(i).copied().unwrap_or(0.0);
+        }
+        AdvancedGrade {
+            treatment: if self.treatment == 1 {
+                crate::advanced::Treatment::Bw
+            } else {
+                crate::advanced::Treatment::Color
+            },
+            bw_mix,
+            hdr: crate::advanced::HdrEdit {
+                max_ev: self.hdr_max_ev,
+                sdr_brightness: self.hdr_sdr_brightness,
+                sdr_contrast: self.hdr_sdr_contrast,
+                sdr_highlights: self.hdr_sdr_highlights,
+                sdr_shadows: self.hdr_sdr_shadows,
+                sdr_whites: self.hdr_sdr_whites,
+                sdr_clarity: self.hdr_sdr_clarity,
+            },
+            redeye: self
+                .redeye_spots
+                .iter()
+                .map(|s| crate::advanced::RedEyeSpot {
+                    x: s.x,
+                    y: s.y,
+                    radius: s.radius,
+                    darken: s.darken,
+                })
+                .collect(),
         }
     }
 }
@@ -786,6 +861,7 @@ fn export_full_with_branding_inner(
 ) -> Result<ExportResult, String> {
     let (w, h) = (width as usize, height as usize);
 
+    let advanced = spec.advanced_grade();
     let recipe = ExportRecipe {
         geometry: GeometrySpec {
             flip_h: spec.flip_h,
@@ -854,10 +930,10 @@ fn export_full_with_branding_inner(
         hsl: to_hsl24(&hsl),
         lut_atlas: spec.lut_atlas.clone(),
         lut_size: spec.lut_size,
-        treatment: crate::advanced::Treatment::Color,
-        bw_mix: [0.0; 8],
-        hdr: crate::advanced::HdrEdit::default(),
-        redeye: Vec::new(),
+        treatment: advanced.treatment,
+        bw_mix: advanced.bw_mix,
+        hdr: advanced.hdr,
+        redeye: advanced.redeye,
     };
 
     let token_parts = cancel_flag(spec.cancel_token);
@@ -1125,6 +1201,16 @@ mod tests {
             hdr_headroom: 2.0,
             lut_atlas: Vec::new(),
             lut_size: 0,
+            treatment: 0,
+            bw_mix: Vec::new(),
+            hdr_max_ev: 0.0,
+            hdr_sdr_brightness: 0.0,
+            hdr_sdr_contrast: 0.0,
+            hdr_sdr_highlights: 0.0,
+            hdr_sdr_shadows: 0.0,
+            hdr_sdr_whites: 0.0,
+            hdr_sdr_clarity: 0.0,
+            redeye_spots: Vec::new(),
         }
     }
 
@@ -1181,6 +1267,72 @@ mod tests {
                 ..Default::default()
             },
             "profile fields must forward verbatim (1.0 = authored-profile neutral)"
+        );
+    }
+
+    /// The advanced grade fields must reach the export recipe — the previous
+    /// wiring hardcoded color treatment, a zero B&W mixer, a neutral HDR edit,
+    /// and no red-eye spots.
+    #[test]
+    fn export_spec_advanced_fields_map_to_grade() {
+        let s = spec();
+        let grade = s.advanced_grade();
+        assert_eq!(grade.treatment, crate::advanced::Treatment::Color);
+        assert_eq!(grade.bw_mix, [0.0; 8]);
+        assert_eq!(grade.hdr, crate::advanced::HdrEdit::default());
+        assert!(grade.redeye.is_empty());
+
+        let mut s = spec();
+        s.treatment = 1;
+        s.bw_mix = vec![0.1, -0.2, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0];
+        s.hdr_max_ev = 1.5;
+        s.hdr_sdr_brightness = 0.25;
+        s.hdr_sdr_highlights = -0.5;
+        s.redeye_spots = vec![RedeyeSpot {
+            x: 0.5,
+            y: 0.5,
+            radius: 0.02,
+            darken: 0.8,
+        }];
+        let grade = s.advanced_grade();
+        assert_eq!(grade.treatment, crate::advanced::Treatment::Bw);
+        assert_eq!(grade.bw_mix[1], -0.2);
+        assert_eq!(grade.hdr.max_ev, 1.5);
+        assert_eq!(grade.hdr.sdr_brightness, 0.25);
+        assert_eq!(grade.hdr.sdr_highlights, -0.5);
+        assert_eq!(grade.redeye.len(), 1);
+        assert_eq!(grade.redeye[0].x, 0.5);
+        assert_eq!(grade.redeye[0].darken, 0.8);
+    }
+
+    /// The B&W treatment must reach the exported pixels: a saturated source
+    /// comes out neutral when the recipe asks for the B&W treatment.
+    #[test]
+    fn bw_treatment_reaches_the_exported_pixels() {
+        let src = solid(32, 24, 200, 100, 50);
+        let mut s = spec();
+        s.treatment = 1;
+        let out = export_full(
+            src,
+            32,
+            24,
+            s,
+            Vec::new(),
+            Vec::new(),
+            ColorParams::default(),
+            neutral_curves(),
+            vec![0.0; 24],
+            Vec::new(),
+        )
+        .unwrap();
+        let img = decode::decode_rgba(&out.jpeg).unwrap();
+        let px = img.rgba;
+        let r = px[0] as i32;
+        let g = px[1] as i32;
+        let b = px[2] as i32;
+        assert!(
+            (r - g).abs() <= 12 && (g - b).abs() <= 12,
+            "B&W export must be neutral, got rgb({r}, {g}, {b})"
         );
     }
 

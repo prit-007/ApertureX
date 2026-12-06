@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../color/advanced_spec.dart';
 import '../../color/blur_spec.dart';
 import '../../color/grade_spec.dart';
 import '../../color/optics_spec.dart';
@@ -53,6 +54,7 @@ import '../../ui/common/history_tree_sheet.dart';
 import '../../ui/settings/settings_hub.dart';
 import '../../ui/edit_activity.dart';
 import '../../edit/active_image.dart' show currentEditingAssetProvider;
+import '../../settings/xmp_sidecar_preference.dart';
 
 /// The full-screen editor: a top app bar (back · undo · redo · export ·
 /// overflow) over the shared [AppShell] (canvas + active shell toolbar). One
@@ -542,6 +544,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           geometry: GeometrySpec.fromRecipe(recipe),
           optics: OpticsSpec.fromRecipe(recipe),
           blur: LensBlurSpec.fromRecipe(recipe),
+  advanced: AdvancedSpec.fromRecipe(recipe),
           layers: recipe.layers,
           maskGroups: recipe.maskGroups,
           retouchPatches: recipe.retouchPatches,
@@ -691,6 +694,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           geometry: GeometrySpec.fromRecipe(recipe),
           optics: OpticsSpec.fromRecipe(recipe),
           blur: LensBlurSpec.fromRecipe(recipe),
+  advanced: AdvancedSpec.fromRecipe(recipe),
           layers: recipe.layers,
           maskGroups: recipe.maskGroups,
           retouchPatches: recipe.retouchPatches,
@@ -737,11 +741,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         }
         // Sidecar next to the export (#77): the same recipe as a Lightroom-
         // readable .xmp, best effort (a failure logs, never fails the export).
-        await emitXmpSidecar(
-          ref.read(exportSidecarSinkProvider),
-          outName,
-          recipe,
-        );
+        if (ref.read(xmpSidecarPreferenceProvider)) {
+          await emitXmpSidecar(
+            ref.read(exportSidecarSinkProvider),
+            outName,
+            recipe,
+          );
+        }
         axLog(
           LogDomain.export,
           'Exported $width×$height '
@@ -965,6 +971,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           geometry: GeometrySpec.fromRecipe(recipe),
           optics: OpticsSpec.fromRecipe(recipe),
           blur: LensBlurSpec.fromRecipe(recipe),
+  advanced: AdvancedSpec.fromRecipe(recipe),
           layers: recipe.layers,
           maskGroups: recipe.maskGroups,
           retouchPatches: recipe.retouchPatches,
@@ -1014,11 +1021,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           return;
         }
 
-        await emitXmpSidecar(
-          ref.read(exportSidecarSinkProvider),
-          outName,
-          recipe,
-        );
+        if (ref.read(xmpSidecarPreferenceProvider)) {
+          await emitXmpSidecar(
+            ref.read(exportSidecarSinkProvider),
+            outName,
+            recipe,
+          );
+        }
 
         axLog(LogDomain.export, 'Exported PNG lossless (${png.length} bytes)');
         if (mounted) {
@@ -1067,6 +1076,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           geometry: GeometrySpec.fromRecipe(recipe),
           optics: OpticsSpec.fromRecipe(recipe),
           blur: LensBlurSpec.fromRecipe(recipe),
+  advanced: AdvancedSpec.fromRecipe(recipe),
           layers: recipe.layers,
           maskGroups: recipe.maskGroups,
           retouchPatches: recipe.retouchPatches,
@@ -1117,11 +1127,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           return;
         }
 
-        await emitXmpSidecar(
-          ref.read(exportSidecarSinkProvider),
-          outName,
-          recipe,
-        );
+        if (ref.read(xmpSidecarPreferenceProvider)) {
+          await emitXmpSidecar(
+            ref.read(exportSidecarSinkProvider),
+            outName,
+            recipe,
+          );
+        }
 
         axLog(LogDomain.export, 'Exported HEIC (${heic.length} bytes)');
         if (mounted) {
@@ -1171,6 +1183,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           geometry: GeometrySpec.fromRecipe(recipe),
           optics: OpticsSpec.fromRecipe(recipe),
           blur: LensBlurSpec.fromRecipe(recipe),
+  advanced: AdvancedSpec.fromRecipe(recipe),
           layers: recipe.layers,
           maskGroups: recipe.maskGroups,
           retouchPatches: recipe.retouchPatches,

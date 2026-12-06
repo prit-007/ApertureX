@@ -744,6 +744,26 @@ class RecipeController extends Notifier<RecipeState> {
     commit(label: 'Treatment');
   }
 
+  /// Stores the 8-band B&W mixer and dispatches `develop.bwMix`.
+  void setBwMix(List<double> bands) {
+    final mix = List<double>.filled(8, 0);
+    for (var i = 0; i < 8 && i < bands.length; i++) {
+      mix[i] = bands[i].clamp(-1.0, 1.0);
+    }
+    state = state.copyWith(recipe: state.recipe.copyWith(bwMix: mix));
+    _sendCommand('develop.bwMix', {'bwMix': mix});
+    commit(label: 'B&W Mix');
+  }
+
+  /// Stores the red-eye correction spots and dispatches `develop.redeye.set`.
+  void setRedEyeSpots(List<RedEyeSpot> spots) {
+    state = state.copyWith(recipe: state.recipe.copyWith(redeyeSpots: spots));
+    _sendCommand('develop.redeye.set', {
+      'spots': [for (final spot in spots) spot.toJson()],
+    });
+    commit(label: 'Red Eye');
+  }
+
   /// Pastes selected settings groups from [previous] onto the current recipe.
   void pasteFromPrevious(EditRecipe previous, {Set<String>? groups}) {
     final applyAll = groups == null;

@@ -8,6 +8,7 @@ import 'package:universal_io/io.dart';
 
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
+import '../../color/advanced_spec.dart';
 import '../../color/blur_spec.dart';
 import '../../color/grade_spec.dart';
 import '../../color/optics_spec.dart';
@@ -649,6 +650,7 @@ class BackgroundExportWorker extends Notifier<List<ExportTask>> {
               optics: OpticsSpec.fromRecipe(task.recipe),
               geometry: GeometrySpec.fromRecipe(task.recipe),
               blur: LensBlurSpec.fromRecipe(task.recipe),
+              advanced: AdvancedSpec.fromRecipe(task.recipe),
               quality: task.quality,
               maxDim: task.maxDim,
               cancelToken: cancelToken,

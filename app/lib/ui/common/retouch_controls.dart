@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
+import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/retouch_patch.dart';
 import '../../engine/engine.dart';
@@ -75,6 +76,9 @@ class RetouchControls extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final patches = ref.watch(
       recipeControllerProvider.select((s) => s.recipe.retouchPatches),
+    );
+    final redeyeSpots = ref.watch(
+      recipeControllerProvider.select((s) => s.recipe.redeyeSpots),
     );
     final notifier = ref.read(recipeControllerProvider.notifier);
     final selectedIndex = ref.watch(selectedRetouchPatchIndexProvider);
@@ -319,13 +323,18 @@ class RetouchControls extends ConsumerWidget {
                       ),
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        addSpot(RetouchMode.remove);
-                        if (AxEngine.isNativeInitialized) {
-                          AxEngine.engineExecute(
-                            'develop.set',
-                            paramsJson: '{"redeye":[{"x":0.5,"y":0.5,"radius":0.03}]}',
-                          ).catchError((_) => '{}');
-                        }
+                        final transform = ref.read(canvasTransformProvider);
+                        final centerNorm = transform?.viewportCenterNormalized();
+                        final spot = RedEyeSpot(
+                          x: (centerNorm?.dx ?? 0.5).clamp(0.02, 0.98),
+                          y: (centerNorm?.dy ?? 0.5).clamp(0.02, 0.98),
+                          radius: brush.radius.clamp(0.01, 0.1),
+                          darken: 0.8,
+                        );
+                        notifier.setRedEyeSpots(<RedEyeSpot>[
+                          ...redeyeSpots,
+                          spot,
+                        ]);
                       },
                       icon: const Icon(Icons.visibility_off_outlined, size: 16),
                       label: Text(AppStrings.of(context).retouchRedEyeSpotPlus),

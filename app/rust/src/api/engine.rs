@@ -237,6 +237,13 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
             s.process_version = crate::advanced::migrate_process(from, to_v) as u8;
             Ok(serde_json::json!({ "processVersion": s.process_version }))
         }
+        "xmp.prefs" => {
+            let mut s = lock_session();
+            if let Some(auto_write) = params.get("autoWrite").and_then(|v| v.as_bool()) {
+                s.xmp_prefs.auto_write = auto_write;
+            }
+            Ok(serde_json::json!({ "autoWrite": s.xmp_prefs.auto_write }))
+        }
         "develop.xmp.write" => {
             let path = params["path"]
                 .as_str()
@@ -435,7 +442,33 @@ fn dispatch_command(command: &str, params: &Value) -> Result<Value, EngineError>
                     .unwrap_or_else(|| serde_json::json!([])),
             )
             .unwrap_or_default();
-            Ok(serde_json::json!({ "applied": spots.len() }))
+            let mut s = lock_session();
+            s.redeye = spots;
+            Ok(serde_json::json!({ "applied": s.redeye.len() }))
+        }
+        "develop.redeye.set" => {
+            let spots: Vec<crate::advanced::RedEyeSpot> = params
+                .get("spots")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let mut s = lock_session();
+            s.redeye = spots;
+            Ok(serde_json::json!({ "count": s.redeye.len() }))
+        }
+        "develop.bwMix" => {
+            let mut mix = [0.0f32; 8];
+            if let Some(arr) = params.get("bwMix").and_then(|v| v.as_array()) {
+                for (i, slot) in mix.iter_mut().enumerate() {
+                    *slot = arr
+                        .get(i)
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0)
+                        .clamp(-1.0, 1.0) as f32;
+                }
+            }
+            let mut s = lock_session();
+            s.bw_mix = mix;
+            Ok(serde_json::json!({ "bwMix": mix }))
         }
         _ => Err(EngineError::Command(format!("UnknownCommand: {command}"))),
     }
@@ -599,5 +632,56 @@ mod tests {
     fn engine_set_memory_budget_returns_current_budget() {
         let before = set_memory_budget(512);
         assert_eq!(before, 512);
+    }
+
+    /// The B&W mixer and red-eye commands must land in the session so the
+    /// export pipeline can read them back.
+    #[test]
+    fn engine_execute_stores_the_bw_mix_and_redeye_spots() {
+        let res = engine_execute(
+            "develop.bwMix".into(),
+            serde_json::json!({ "bwMix": [0.1, -0.2, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0] }).to_string(),
+        )
+        .expect("develop.bwMix");
+        let parsed: serde_json::Value = serde_json::from_str(&res).expect("valid json");
+        assert!(
+            (parsed["bwMix"][1].as_f64().unwrap() - (-0.2)).abs() < 1e-6,
+            "the B&W mix must round-trip, got {}",
+            parsed["bwMix"][1]
+        );
+
+        let res = engine_execute(
+            "develop.redeye.set".into(),
+            serde_json::json!({ "spots": [{ "x": 0.25, "y": 0.75, "radius": 0.03, "darken": 0.9 }] })
+                .to_string(),
+        )
+        .expect("develop.redeye.set");
+        let parsed: serde_json::Value = serde_json::from_str(&res).expect("valid json");
+        assert_eq!(parsed["count"], 1);
+
+        let session = lock_session();
+        assert!((session.bw_mix[1] - (-0.2)).abs() < 1e-6);
+        assert_eq!(session.redeye.len(), 1);
+        assert_eq!(session.redeye[0].x, 0.25);
+    }
+
+    /// The sidecar preference must be remembered by the engine session.
+    #[test]
+    fn engine_execute_xmp_prefs_remembers_the_auto_write_flag() {
+        let res = engine_execute(
+            "xmp.prefs".into(),
+            serde_json::json!({ "autoWrite": false }).to_string(),
+        )
+        .expect("xmp.prefs");
+        let parsed: serde_json::Value = serde_json::from_str(&res).expect("valid json");
+        assert_eq!(parsed["autoWrite"], false);
+        assert!(!lock_session().xmp_prefs.auto_write);
+
+        engine_execute(
+            "xmp.prefs".into(),
+            serde_json::json!({ "autoWrite": true }).to_string(),
+        )
+        .expect("xmp.prefs");
+        assert!(lock_session().xmp_prefs.auto_write);
     }
 }
