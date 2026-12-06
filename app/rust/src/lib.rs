@@ -32,6 +32,7 @@ pub mod preview;
 pub mod preview_cache;
 pub mod raw;
 pub mod retouch;
+pub mod segment;
 pub mod session;
 pub mod sha256;
 pub mod sha512;

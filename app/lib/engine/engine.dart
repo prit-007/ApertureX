@@ -2757,4 +2757,33 @@ class AxEngine {
     targetLong: targetLong,
     cancelToken: BigInt.from(cancelToken),
   );
+
+  /// Opens a promptable segmentation session for [rgba] and returns its handle.
+  static Future<int> segmentOpen({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+  }) => rust_mask
+      .segmentOpen(rgba: rgba, width: width, height: height)
+      .then((h) => h.toInt());
+
+  /// Decodes a click/text prompt JSON against cached features for [handle].
+  static Future<List<double>> segmentPrompt({
+    required int handle,
+    required String promptJson,
+    required int outW,
+    required int outH,
+  }) => rust_mask.segmentPrompt(
+    handle: BigInt.from(handle),
+    promptJson: promptJson,
+    outW: outW,
+    outH: outH,
+  );
+
+  /// Releases cached segmentation features for [handle].
+  static Future<void> segmentReset(int handle) =>
+      rust_mask.segmentReset(handle: BigInt.from(handle));
+
+  /// Reports the active promptable segmentation backend status.
+  static Future<String> segmentModelStatus() => rust_mask.segmentModelStatus();
 }

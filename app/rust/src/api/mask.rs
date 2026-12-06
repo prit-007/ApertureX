@@ -388,6 +388,55 @@ pub fn preview_mask(
     })
 }
 
+fn segmenters(
+) -> &'static std::sync::Mutex<std::collections::HashMap<u64, crate::segment::Segmenter>> {
+    static MAP: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u64, crate::segment::Segmenter>>,
+    > = std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// Opens a promptable segmentation session for an RGBA8 image and returns its handle.
+pub fn segment_open(rgba: Vec<u8>, width: u32, height: u32) -> Result<u64, String> {
+    crate::validate::validate_rgba(&rgba, width, height)?;
+    static NEXT_HANDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let handle = NEXT_HANDLE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let seg = crate::segment::Segmenter::open(&rgba, width as usize, height as usize);
+    segmenters()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(handle, seg);
+    Ok(handle)
+}
+
+/// Runs click/text prompt decoding against the cached features of [handle].
+pub fn segment_prompt(
+    handle: u64,
+    prompt_json: String,
+    out_w: u32,
+    out_h: u32,
+) -> Result<Vec<f32>, String> {
+    let prompt = crate::segment::Prompt::from_json(&prompt_json)?;
+    let mut guard = segmenters().lock().unwrap_or_else(|e| e.into_inner());
+    let seg = guard
+        .get_mut(&handle)
+        .ok_or_else(|| format!("unknown segment handle {handle}"))?;
+    Ok(seg.segment(&prompt, out_w as usize, out_h as usize))
+}
+
+/// Releases cached encoder features for [handle].
+pub fn segment_reset(handle: u64) {
+    segmenters()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&handle);
+}
+
+/// Reports whether external ONNX promptable segmentation weights are registered.
+pub fn segment_model_status() -> String {
+    "builtin-feature-decoder".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

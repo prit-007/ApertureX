@@ -8,7 +8,7 @@ import 'color.dart';
 import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `to_core`
+// These functions are ignored because they are not marked as `pub`: `segmenters`, `to_core`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// Composites [layers] over [rgba] (RGBA8, `width*height*4`), in order.
@@ -136,6 +136,38 @@ Future<RgbaImage> previewMask({
   layer: layer,
   maxEdge: maxEdge,
 );
+
+/// Opens a promptable segmentation session for an RGBA8 image and returns its handle.
+Future<BigInt> segmentOpen({
+  required List<int> rgba,
+  required int width,
+  required int height,
+}) => RustLib.instance.api.crateApiMaskSegmentOpen(
+  rgba: rgba,
+  width: width,
+  height: height,
+);
+
+/// Runs click/text prompt decoding against the cached features of [handle].
+Future<Float32List> segmentPrompt({
+  required BigInt handle,
+  required String promptJson,
+  required int outW,
+  required int outH,
+}) => RustLib.instance.api.crateApiMaskSegmentPrompt(
+  handle: handle,
+  promptJson: promptJson,
+  outW: outW,
+  outH: outH,
+);
+
+/// Releases cached encoder features for [handle].
+Future<void> segmentReset({required BigInt handle}) =>
+    RustLib.instance.api.crateApiMaskSegmentReset(handle: handle);
+
+/// Reports whether external ONNX promptable segmentation weights are registered.
+Future<String> segmentModelStatus() =>
+    RustLib.instance.api.crateApiMaskSegmentModelStatus();
 
 /// Detected face from YuNet face detection.
 class DetectedFace {
