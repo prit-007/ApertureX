@@ -2797,3 +2797,63 @@ mod mask_algebra_test;
 #[cfg(test)]
 #[path = "mask/refine_edges_test.rs"]
 mod refine_edges_test;
+
+#[cfg(test)]
+#[path = "mask/mask_range_test.rs"]
+mod mask_range_test;
+
+/// Parametric range mask shapes for luminance and depth-map selection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MaskShape {
+    LuminanceRange {
+        lo: f32,
+        hi: f32,
+        feather: f32,
+    },
+    DepthRange {
+        min: f32,
+        max: f32,
+        feather: f32,
+        use_depth_map: bool,
+    },
+}
+
+impl MaskShape {
+    pub fn to_mask_spec(self) -> MaskSpec {
+        match self {
+            Self::LuminanceRange { lo, hi, .. } => MaskSpec::luminance(lo, hi),
+            Self::DepthRange {
+                min, max, feather, ..
+            } => MaskSpec::depth_range(min, max, feather),
+        }
+    }
+
+    /// Evaluates ranked `[0.0, 1.0]` alpha across luminance or depth values.
+    pub fn evaluate_alpha(self, values: &[f32]) -> Vec<f32> {
+        match self {
+            Self::LuminanceRange { lo, hi, feather } => {
+                let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+                let f = feather.max(1e-4);
+                values
+                    .iter()
+                    .map(|&v| {
+                        let up = ((v - (lo - f)) / f).clamp(0.0, 1.0);
+                        let dn = (((hi + f) - v) / f).clamp(0.0, 1.0);
+                        up.min(dn)
+                    })
+                    .collect()
+            }
+            Self::DepthRange {
+                min,
+                max,
+                feather,
+                use_depth_map,
+            } => {
+                if !use_depth_map || values.is_empty() {
+                    return vec![0.0; values.len()];
+                }
+                generate_depth_range_mask(values, values.len(), 1, min, max, feather)
+            }
+        }
+    }
+}
