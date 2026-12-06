@@ -361,6 +361,21 @@ pub fn enforce_budget_now() {
     enforce_memory_budget(&mut store, 0);
 }
 
+/// Returns `(used_bytes, budget_bytes, resident_count)` for the resident preview store.
+pub fn memory_stats() -> (usize, usize, usize) {
+    let store = lock_store();
+    let used: usize = store
+        .images
+        .values()
+        .map(|r| {
+            r.source.len() + r.base.as_ref().map_or(0, |b| b.rgba.len()) + r.stage_cache.bytes()
+        })
+        .sum();
+    let budget =
+        (crate::session::lock_session().memory_budget_mb as usize).saturating_mul(1024 * 1024);
+    (used, budget, store.images.len())
+}
+
 /// Uploads decoded RGBA pixels into the resident store; returns a handle.
 ///
 /// `Arc::from(Vec)` reuses the FFI-delivered allocation, so this is O(1).

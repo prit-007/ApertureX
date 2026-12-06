@@ -70,6 +70,11 @@ Future<PhotoInfo> openPhoto({required BigInt id}) =>
 Future<BigInt?> activePhoto() =>
     RustLib.instance.api.crateApiQueryActivePhoto();
 
+/// Deterministic settings hash for the photo's current develop controls,
+/// used to invalidate thumbnail / preview caches when the edit changes.
+Future<BigInt> photoSettingsHash({required BigInt id}) =>
+    RustLib.instance.api.crateApiQueryPhotoSettingsHash(id: id);
+
 class AlbumInfo {
   final BigInt id;
   final String name;

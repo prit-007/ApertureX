@@ -442,11 +442,14 @@ pub fn parse_cube_lut(text: &str) -> Result<(u32, Vec<[f32; 3]>), String> {
     Ok((s, entries))
 }
 
-pub fn settings_hash64(exposure: f32, contrast: f32, treatment: &str) -> u64 {
+/// Deterministic 64-bit hash of a canonical settings representation, used to
+/// invalidate thumbnail / preview caches when the edit changes (Phase 13, item 14).
+///
+/// The caller is responsible for producing a canonical (e.g. key-sorted) JSON
+/// string so the same settings always yield the same hash.
+pub fn settings_hash64(canonical_settings_json: &str) -> u64 {
     let mut h = DefaultHasher::new();
-    exposure.to_bits().hash(&mut h);
-    contrast.to_bits().hash(&mut h);
-    treatment.hash(&mut h);
+    canonical_settings_json.hash(&mut h);
     h.finish()
 }
 

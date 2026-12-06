@@ -591,6 +591,21 @@ pub fn active_photo() -> Option<u64> {
     lock_session().active_photo
 }
 
+/// Deterministic settings hash for the photo's current develop controls,
+/// used to invalidate thumbnail / preview caches when the edit changes.
+pub fn photo_settings_hash(id: u64) -> u64 {
+    let s = lock_session();
+    let prefix = format!("photo.{id}.");
+    let mut pairs: Vec<(String, f64)> = s
+        .controls
+        .iter()
+        .filter(|(k, _)| k.starts_with(&prefix))
+        .map(|(k, v)| (k[prefix.len()..].to_string(), *v))
+        .collect();
+    pairs.sort_by(|a, b| a.0.cmp(&b.0));
+    crate::advanced::settings_hash64(&pairs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -639,5 +654,26 @@ mod tests {
         }
         assert_eq!(selected_spot(), Some(2));
         assert_eq!(selected_mask(), Some(1));
+    }
+
+    #[test]
+    fn photo_settings_hash_changes_with_controls() {
+        let h1 = photo_settings_hash(1);
+        {
+            let mut s = lock_session();
+            s.controls.insert("photo.1.exposure".into(), 1.0);
+        }
+        let h2 = photo_settings_hash(1);
+        assert_ne!(
+            h1, h2,
+            "adding a control must change the photo settings hash"
+        );
+        {
+            let mut s = lock_session();
+            s.controls.insert("photo.1.exposure".into(), 1.0);
+            s.controls.insert("photo.1.contrast".into(), 0.5);
+        }
+        let h3 = photo_settings_hash(1);
+        assert_ne!(h2, h3, "adding another control must change the hash");
     }
 }

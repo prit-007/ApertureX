@@ -1053,4 +1053,44 @@ mod tests {
         let err = match_reference_look(vec![0; 12], 4, 4, vec![0; 64], 4, 4);
         assert!(err.is_err());
     }
+
+    #[test]
+    fn apply_point_colors_moves_only_the_sampled_range() {
+        let orange_and_blue = vec![240, 120, 30, 255, 30, 90, 240, 255];
+        let pt = ApiPointColor {
+            target_h: 0.07,
+            target_s: 0.85,
+            target_l: 0.53,
+            range_h: 0.15,
+            range_s: 0.4,
+            range_l: 0.4,
+            falloff: 0.5,
+            shift_h: 0.25,
+            shift_s: 0.0,
+            shift_l: 0.0,
+        };
+        let out = apply_point_colors(orange_and_blue.clone(), 2, 1, vec![pt]);
+        assert_ne!(&out[0..3], &orange_and_blue[0..3], "orange must shift");
+        assert_eq!(
+            &out[4..7],
+            &orange_and_blue[4..7],
+            "blue must stay unchanged"
+        );
+    }
+
+    #[test]
+    fn apply_camera_calibration_shifts_the_shadows() {
+        let dark = vec![20, 20, 20, 255];
+        let calib = ApiCalibrationParams {
+            shadow_tint: 80.0,
+            red_hue: 0.0,
+            red_sat: 0.0,
+            green_hue: 0.0,
+            green_sat: 0.0,
+            blue_hue: 0.0,
+            blue_sat: 0.0,
+        };
+        let out = apply_camera_calibration(dark.clone(), 1, 1, calib);
+        assert_ne!(out, dark);
+    }
 }

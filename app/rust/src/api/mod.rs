@@ -1,3 +1,4 @@
+pub mod advanced;
 pub mod blur;
 pub mod c2pa;
 pub mod color;
@@ -7,6 +8,7 @@ pub mod engine;
 pub mod exif;
 pub mod expand;
 pub mod export;
+pub mod export_options;
 pub mod geometry;
 pub mod head_pose;
 pub mod histogram;
@@ -21,4 +23,5 @@ pub mod query;
 pub mod raw;
 pub mod retouch;
 pub mod roi;
+pub mod session;
 pub mod spatial;

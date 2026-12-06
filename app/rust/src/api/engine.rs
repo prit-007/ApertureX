@@ -842,4 +842,39 @@ mod tests {
         .expect("xmp.prefs");
         assert!(lock_session().xmp_prefs.auto_write);
     }
+
+    #[test]
+    fn engine_execute_mask_effects_round_trip() {
+        engine_execute(
+            "mask.saveEffect".into(),
+            r#"{"name":"Warm","adjust":{}}"#.into(),
+        )
+        .expect("save");
+        let list = engine_execute("mask.effects".into(), "{}".into()).expect("list");
+        assert!(list.contains("Warm"));
+        engine_execute("mask.deleteEffect".into(), r#"{"name":"Warm"}"#.into()).expect("delete");
+    }
+
+    #[test]
+    fn engine_execute_paste_settings_applies_requested_groups_only() {
+        {
+            let mut s = lock_session();
+            s.controls.insert("light.exposure".into(), 1.5);
+            s.controls.insert("color.saturation".into(), 20.0);
+        }
+        engine_execute("develop.copySettings".into(), "{}".into()).expect("copy");
+        {
+            let mut s = lock_session();
+            s.controls.insert("light.exposure".into(), 0.0);
+            s.controls.insert("color.saturation".into(), 0.0);
+        }
+        engine_execute(
+            "develop.pasteSettings".into(),
+            r#"{"groups":["light"]}"#.into(),
+        )
+        .expect("paste");
+        let s = lock_session();
+        assert_eq!(s.controls.get("light.exposure").copied(), Some(1.5));
+        assert_eq!(s.controls.get("color.saturation").copied(), Some(0.0));
+    }
 }

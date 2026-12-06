@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'advanced.dart';
+import 'api/advanced.dart';
 import 'api/blur.dart';
 import 'api/c2pa.dart';
 import 'api/color.dart';
@@ -13,6 +14,7 @@ import 'api/engine.dart';
 import 'api/exif.dart';
 import 'api/expand.dart';
 import 'api/export.dart';
+import 'api/export_options.dart';
 import 'api/geometry.dart';
 import 'api/head_pose.dart';
 import 'api/histogram.dart';
@@ -27,6 +29,7 @@ import 'api/query.dart';
 import 'api/raw.dart';
 import 'api/retouch.dart';
 import 'api/roi.dart';
+import 'api/session.dart';
 import 'api/spatial.dart';
 import 'blur.dart';
 import 'dart:async';
@@ -392,6 +395,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MaskLayer dco_decode_mask_layer(dynamic raw);
+
+  @protected
+  MemoryStats dco_decode_memory_stats(dynamic raw);
 
   @protected
   MuseumFrameTheme dco_decode_museum_frame_theme(dynamic raw);
@@ -929,6 +935,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MaskLayer sse_decode_mask_layer(SseDeserializer deserializer);
+
+  @protected
+  MemoryStats sse_decode_memory_stats(SseDeserializer deserializer);
 
   @protected
   MuseumFrameTheme sse_decode_museum_frame_theme(SseDeserializer deserializer);
@@ -1614,6 +1623,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_mask_layer(MaskLayer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_memory_stats(MemoryStats self, SseSerializer serializer);
 
   @protected
   void sse_encode_museum_frame_theme(
