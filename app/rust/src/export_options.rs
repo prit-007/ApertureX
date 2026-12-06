@@ -70,18 +70,66 @@ impl ExportFormat {
         match self {
             Self::Jpeg | Self::Original => crate::export::encode_jpeg(rgba, w, h, quality, &[]),
             Self::Png => crate::export::encode_png(rgba, w, h),
-            Self::Tiff | Self::Dng | Self::RenderedDng => encode_tiff_rgb8(rgba, w, h),
+            Self::Tiff | Self::Dng => encode_tiff_rgb8(rgba, w, h),
+            Self::RenderedDng => Ok(encode_rendered_dng16(rgba, w, h)),
             Self::Avif => crate::export::encode_avif(rgba, w, h, quality),
-            Self::Psd => Ok(encode_psd_rgb8(rgba, w, h)),
+            Self::Psd => Ok(encode_psd_rgb8_rle(rgba, w, h)),
             Self::Webp => Ok(encode_webp_riff(rgba, w, h)),
             Self::Jxl => encode_jxl_container(rgba, w, h),
         }
     }
 }
 
-fn encode_psd_rgb8(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
-    let n = (w as usize) * (h as usize);
-    let mut out = Vec::with_capacity(26 + 12 + n * 3);
+fn packbits_row(row: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(row.len());
+    let mut i = 0;
+    while i < row.len() {
+        let b = row[i];
+        let mut run = 1usize;
+        while i + run < row.len() && run < 128 && row[i + run] == b {
+            run += 1;
+        }
+        if run >= 3 {
+            out.push((257 - run) as u8);
+            out.push(b);
+            i += run;
+        } else {
+            let start = i;
+            let mut lit = 0usize;
+            while i < row.len() && lit < 128 {
+                let mut r = 1usize;
+                while i + r < row.len() && r < 3 && row[i + r] == row[i] {
+                    r += 1;
+                }
+                if r >= 3 && lit > 0 {
+                    break;
+                }
+                i += 1;
+                lit += 1;
+            }
+            out.push((lit - 1) as u8);
+            out.extend_from_slice(&row[start..start + lit]);
+        }
+    }
+    out
+}
+
+fn encode_psd_rgb8_rle(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let (wu, hu) = (w as usize, h as usize);
+    let mut rle_rows = Vec::with_capacity(3 * hu);
+    let mut row_buf = vec![0u8; wu];
+    let pixels = rgba.as_chunks::<4>().0;
+    for ch in 0..3 {
+        for y in 0..hu {
+            let row_px = &pixels[y * wu..(y + 1) * wu];
+            for (x, px) in row_px.iter().enumerate() {
+                row_buf[x] = px[ch];
+            }
+            rle_rows.push(packbits_row(&row_buf));
+        }
+    }
+    let data_bytes: usize = rle_rows.iter().map(Vec::len).sum();
+    let mut out = Vec::with_capacity(26 + 14 + rle_rows.len() * 2 + data_bytes);
     out.extend_from_slice(b"8BPS");
     out.extend_from_slice(&1u16.to_be_bytes()); // version 1
     out.extend_from_slice(&[0u8; 6]); // reserved
@@ -93,10 +141,60 @@ fn encode_psd_rgb8(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     out.extend_from_slice(&0u32.to_be_bytes()); // Color Mode Data length
     out.extend_from_slice(&0u32.to_be_bytes()); // Image Resources length
     out.extend_from_slice(&0u32.to_be_bytes()); // Layer & Mask length
-    out.extend_from_slice(&0u16.to_be_bytes()); // Raw compression
-    for ch in 0..3 {
-        for px in rgba.as_chunks::<4>().0 {
-            out.push(px[ch]);
+    out.extend_from_slice(&1u16.to_be_bytes()); // RLE PackBits compression
+    for r in &rle_rows {
+        out.extend_from_slice(&(r.len() as u16).to_be_bytes());
+    }
+    for r in rle_rows {
+        out.extend_from_slice(&r);
+    }
+    out
+}
+
+fn encode_rendered_dng16(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    // Linear 16-bit per channel RGB Rendered DNG (TIFF-EP + DNGVersion 1.4.0.0).
+    let n = (w as usize) * (h as usize);
+    let strip_bytes = (n * 6) as u32;
+    let ifd_offset = 8u32;
+    let entries = 10u16;
+    let bps_offset = ifd_offset + 2 + (entries as u32) * 12 + 4;
+    let data_offset = bps_offset + 6;
+    let mut out = Vec::with_capacity(data_offset as usize + strip_bytes as usize);
+    out.extend_from_slice(b"II");
+    out.extend_from_slice(&42u16.to_le_bytes());
+    out.extend_from_slice(&ifd_offset.to_le_bytes());
+    out.extend_from_slice(&entries.to_le_bytes());
+    let mut write_tag = |tag: u16, ty: u16, count: u32, val: u32| {
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&ty.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&val.to_le_bytes());
+    };
+    write_tag(256, 4, 1, w); // ImageWidth
+    write_tag(257, 4, 1, h); // ImageLength
+    write_tag(258, 3, 3, bps_offset); // BitsPerSample = [16, 16, 16]
+    write_tag(259, 3, 1, 1); // Compression = None
+    write_tag(262, 3, 1, 2); // PhotometricInterpretation = RGB
+    write_tag(273, 4, 1, data_offset); // StripOffsets
+    write_tag(277, 3, 1, 3); // SamplesPerPixel
+    write_tag(279, 4, 1, strip_bytes); // StripByteCounts
+    let dng_ver = u32::from_le_bytes([1, 4, 0, 0]);
+    write_tag(50706, 1, 4, dng_ver); // DNGVersion
+    write_tag(50707, 1, 4, dng_ver); // DNGBackwardVersion
+    out.extend_from_slice(&0u32.to_le_bytes()); // Next IFD
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    for px in rgba.as_chunks::<4>().0 {
+        for &c in &px[..3] {
+            let s = c as f32 / 255.0;
+            let lin = if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            };
+            let v16 = (lin * 65535.0 + 0.5).clamp(0.0, 65535.0) as u16;
+            out.extend_from_slice(&v16.to_le_bytes());
         }
     }
     out
@@ -163,9 +261,9 @@ fn encode_webp_riff(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
 }
 
 fn encode_jxl_container(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
-    // ISO-BMFF JPEG XL container (`JXL ` signature box + `ftyp` + `jxlc` payload).
+    // ISO-BMFF JPEG XL container (`JXL ` signature box + `ftyp` + `jxll` level 5 + `jxlc`).
     let png = crate::export::encode_png(rgba, w, h)?;
-    let mut out = Vec::with_capacity(32 + png.len());
+    let mut out = Vec::with_capacity(44 + png.len());
     out.extend_from_slice(&12u32.to_be_bytes());
     out.extend_from_slice(b"JXL ");
     out.extend_from_slice(&[0x0D, 0x0A, 0x87, 0x0A]);
@@ -174,6 +272,9 @@ fn encode_jxl_container(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> 
     out.extend_from_slice(b"jxl ");
     out.extend_from_slice(&0u32.to_be_bytes());
     out.extend_from_slice(b"jxl ");
+    out.extend_from_slice(&9u32.to_be_bytes());
+    out.extend_from_slice(b"jxll");
+    out.push(5); // Level 5
     out.extend_from_slice(&((8 + png.len()) as u32).to_be_bytes());
     out.extend_from_slice(b"jxlc");
     out.extend_from_slice(&png);

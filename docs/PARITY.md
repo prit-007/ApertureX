@@ -33,8 +33,10 @@ the consolidated, file-by-file plan is [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION
 | Noise reduction | Details | Detail panel | ✅ | P2 |
 | Auto-tone refinement (skin-aware, clipping recovery) | Auto | Basic panel | ✅ (`auto_tone` percentile histogram + skin prior) | P6 |
 | Crop / rotate / skew / perspective | Crop | Geometry | ✅ | P2 |
-| Upright / Auto Geometry (vertical convergence) | — | Geometry / Upright | ✅ (`AxEngine.detectUpright`, Sobel convergence — ADR 0024) | P6 |
-| Retouch: healing brush & clone stamp (patches) | Healing / Clone | Spot Healing | ✅ (`retouchPatches`, applied in CPU preview base) | P2 |
+| Upright / Auto Geometry (vertical convergence) | — | Geometry / Upright | ✅ (`AxEngine.detectUpright`, `composeUprightManual`, Guided 1–4 line dialog) | P6 |
+| Retouch: healing brush, clone, remove & PatchMatch fill | Healing / Clone | Spot Healing / Remove | ✅ (`retouchPatches`, `RetouchMode.remove`/`fill`, auto-source, dust/blemish detect) | P2/P6 |
+| Treatment (Color / B&W + Auto B&W Mix) | Black & White | Treatment | ✅ (`setTreatment`, `autoBwMix`, B&W + Auto chip in `HslMixer`) | P6 |
+| Joint Colour NR & HDR Edit | — | Detail / HDR | ✅ (`joint_colour_nr`, `HdrEdit`, `FilmControls` actions) | P6 |
 
 ## Geometry & framing
 
@@ -134,7 +136,8 @@ the consolidated, file-by-file plan is [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION
 | C2PA Content Credentials + FOSS watermark + museum frame branding on export | ✅ (progressive disclosure export UI) | P4 |
 | PNG full-res export | ✅ (standard 8-bit RGBA PNG encoder in Rust `export.rs` via DEFLATE) | P4 |
 | DNG export (original CFA + XMP, lossless) | ✅ (rawler DngWriter lossless CFA passthrough + XMP ApplicationNotes; editor "Export DNG" option gated to RAW sources; round-trip test green — #79) | P6 |
-| TIFF / re-rendered 16-bit DNG export | ✅ (uncompressed 16-bit-per-channel TIFF with full edit bake-in) | P6 |
+| TIFF / re-rendered 16-bit DNG export | ✅ (uncompressed 16-bit-per-channel TIFF & linear 16-bit `RenderedDng` with `DNGVersion` 1.4.0.0) | P6 |
+| PSD / WebP / JPEG XL export | ✅ (pure-Rust RLE PackBits PSD, RIFF `VP8L` WebP, ISO-BMFF JXL container via `export_encode_format`) | P6 |
 | Background / batch export | ✅ (dedicated `BackgroundExportWorker` Isolate with wake-lock persistence & notifications) | P4 |
 
 ---

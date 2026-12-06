@@ -71,4 +71,16 @@ fn all_export_formats_encode_valid_headers() {
         .encode_rgba(&rgba, 4, 4, 90)
         .unwrap()
         .starts_with(b"II"));
+
+    // Verify PSD uses PackBits RLE (compression = 1) and shrinks uniform frames.
+    let big = vec![128u8; 64 * 64 * 4];
+    let psd = ExportFormat::Psd.encode_rgba(&big, 64, 64, 90).unwrap();
+    assert_eq!(u16::from_be_bytes([psd[38], psd[39]]), 1);
+    assert!(psd.len() < 64 * 64 * 3);
+
+    // Verify RenderedDNG embeds 16-bit strip size (6 bytes/px).
+    let dng = ExportFormat::RenderedDng
+        .encode_rgba(&rgba, 4, 4, 90)
+        .unwrap();
+    assert!(dng.len() >= 16 * 6 + 130);
 }
