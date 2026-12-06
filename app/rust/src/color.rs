@@ -1044,17 +1044,59 @@ pub fn bake_lut3d(size: u32, params: GradeParams) -> Vec<u8> {
 /// **Atlas layout** (matches `shaders/lut.frag`):
 ///   width = `size * size`, height = `size`; blue slice `b` at columns
 ///   `[b*size, b*size+size)`; within a slice `x = red index`, `y = green index`.
+/// Point-wise advanced grade stage (HDR tone mapping → B&W treatment) shared
+/// by the 3D LUT baker, preview, and export paths.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AdvancedGrade {
+    pub treatment: crate::advanced::Treatment,
+    pub bw_mix: [f32; 8],
+    pub hdr: crate::advanced::HdrEdit,
+}
+
+impl AdvancedGrade {
+    pub fn is_neutral(&self) -> bool {
+        self.treatment == crate::advanced::Treatment::Color
+            && self.hdr == crate::advanced::HdrEdit::default()
+    }
+}
+
+/// Applies the point-wise advanced grade (HDR edit then B&W treatment) to an
+/// sRGB [0, 1] triple.
+#[inline]
+pub fn apply_advanced(mut rgb: [f32; 3], adv: &AdvancedGrade) -> [f32; 3] {
+    if adv.hdr != crate::advanced::HdrEdit::default() {
+        rgb = crate::advanced::apply_hdr_edit(rgb, &adv.hdr);
+    }
+    if adv.treatment != crate::advanced::Treatment::Color {
+        rgb = crate::advanced::apply_treatment(rgb, adv.treatment, &adv.bw_mix);
+    }
+    rgb
+}
+
 pub fn bake_lut3d_curves(
     size: u32,
     params: GradeParams,
     curves: Option<&CurveSet>,
     hsl: &[f32; 24],
 ) -> Vec<u8> {
+    bake_lut3d_curves_advanced(size, params, curves, hsl, &AdvancedGrade::default())
+}
+
+/// Same as [`bake_lut3d_curves`] plus the point-wise [`AdvancedGrade`] stage
+/// (HDR tone mapping + B&W treatment) so live GPU LUT previews match export.
+pub fn bake_lut3d_curves_advanced(
+    size: u32,
+    params: GradeParams,
+    curves: Option<&CurveSet>,
+    hsl: &[f32; 24],
+    adv: &AdvancedGrade,
+) -> Vec<u8> {
     use rayon::prelude::*;
     let n = size.clamp(2, 256) as usize;
     let (w, h) = (n * n, n);
     let inv = 1.0 / (n - 1) as f32;
     let mut rgba = vec![0u8; w * h * 4];
+    let has_adv = !adv.is_neutral();
 
     // Precompute linear coordinate values for the n lattice grid points.
     // This turns 3 * N^3 sRGB EOTF (powf) calls into exactly N calls,
@@ -1068,12 +1110,15 @@ pub fn bake_lut3d_curves(
             for (bi, &b_lin) in lin_steps.iter().enumerate() {
                 let bi_n = bi * n;
                 for (ri, &r_lin) in lin_steps.iter().enumerate() {
-                    let out = grade_from_linear([r_lin, g_lin, b_lin], params, curves, hsl);
+                    let mut out = grade_from_linear([r_lin, g_lin, b_lin], params, curves, hsl);
+                    if has_adv {
+                        out = apply_advanced(out, adv);
+                    }
                     let x = bi_n + ri;
                     let idx = x * 4;
-                    row[idx] = (out[0] * 255.0 + 0.5) as u8;
-                    row[idx + 1] = (out[1] * 255.0 + 0.5) as u8;
-                    row[idx + 2] = (out[2] * 255.0 + 0.5) as u8;
+                    row[idx] = (out[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                    row[idx + 1] = (out[1].clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                    row[idx + 2] = (out[2].clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                     row[idx + 3] = 255;
                 }
             }
@@ -2562,3 +2607,7 @@ mod band_weights_test;
 #[cfg(test)]
 #[path = "color/grade_test.rs"]
 mod grade_test;
+
+#[cfg(test)]
+#[path = "color/advanced_grade_test.rs"]
+mod advanced_grade_test;

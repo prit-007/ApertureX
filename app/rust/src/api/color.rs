@@ -144,12 +144,77 @@ pub struct LutData {
     pub rgba: Vec<u8>,
 }
 
+/// Bridge struct for the point-wise advanced grade (B&W treatment + HDR edit).
+#[derive(Clone, Debug)]
+pub struct AdvancedGradeSpec {
+    pub treatment: u8,
+    pub bw_mix: Vec<f32>,
+    pub hdr_max_ev: f32,
+    pub hdr_sdr_brightness: f32,
+    pub hdr_sdr_contrast: f32,
+    pub hdr_sdr_highlights: f32,
+    pub hdr_sdr_shadows: f32,
+    pub hdr_sdr_whites: f32,
+    pub hdr_sdr_clarity: f32,
+}
+
+impl AdvancedGradeSpec {
+    pub(crate) fn to_core(&self) -> color::AdvancedGrade {
+        let mut mix = [0.0f32; 8];
+        for (i, &v) in self.bw_mix.iter().take(8).enumerate() {
+            mix[i] = v;
+        }
+        color::AdvancedGrade {
+            treatment: if self.treatment == 1 {
+                crate::advanced::Treatment::Bw
+            } else {
+                crate::advanced::Treatment::Color
+            },
+            bw_mix: mix,
+            hdr: crate::advanced::HdrEdit {
+                max_ev: self.hdr_max_ev,
+                sdr_brightness: self.hdr_sdr_brightness,
+                sdr_contrast: self.hdr_sdr_contrast,
+                sdr_highlights: self.hdr_sdr_highlights,
+                sdr_shadows: self.hdr_sdr_shadows,
+                sdr_whites: self.hdr_sdr_whites,
+                sdr_clarity: self.hdr_sdr_clarity,
+            },
+        }
+    }
+}
+
 /// Bakes the grade (tone curves + HSL mix) into a 3D LUT atlas.
 pub fn bake_lut3d(size: u32, params: ColorParams, curves: CurveParams, hsl: Vec<f32>) -> LutData {
     let clamped_size = size.clamp(2, 256);
     let set = curves.to_set();
     let rgba =
         color::bake_lut3d_curves(clamped_size, params.to_core(), Some(&set), &to_hsl24(&hsl));
+    LutData {
+        size: clamped_size,
+        width: clamped_size * clamped_size,
+        height: clamped_size,
+        rgba,
+    }
+}
+
+/// Bakes the grade + point-wise [`AdvancedGradeSpec`] (B&W + HDR) into a 3D LUT atlas.
+pub fn bake_lut3d_advanced(
+    size: u32,
+    params: ColorParams,
+    curves: CurveParams,
+    hsl: Vec<f32>,
+    advanced: AdvancedGradeSpec,
+) -> LutData {
+    let clamped_size = size.clamp(2, 256);
+    let set = curves.to_set();
+    let rgba = color::bake_lut3d_curves_advanced(
+        clamped_size,
+        params.to_core(),
+        Some(&set),
+        &to_hsl24(&hsl),
+        &advanced.to_core(),
+    );
     LutData {
         size: clamped_size,
         width: clamped_size * clamped_size,

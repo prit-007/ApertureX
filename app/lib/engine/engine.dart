@@ -553,8 +553,36 @@ class AxEngine {
   static Future<rust_color.LutData> bakeLut3d(
     GradeSpec spec, {
     int size = 65,
+    AdvancedSpec advanced = const AdvancedSpec(),
   }) {
     assert(size >= 2 && size <= 256, 'LUT size must be in [2, 256]');
+    final hasAdvanced = advanced.treatmentIndex != 0 ||
+        advanced.hdrMaxEv != 0.0 ||
+        advanced.sdrBrightness != 0.0 ||
+        advanced.sdrContrast != 0.0 ||
+        advanced.sdrHighlights != 0.0 ||
+        advanced.sdrShadows != 0.0 ||
+        advanced.sdrWhites != 0.0 ||
+        advanced.sdrClarity != 0.0;
+    if (hasAdvanced) {
+      return rust_color.bakeLut3DAdvanced(
+        size: size,
+        params: _colorParams(spec),
+        curves: _curveParams(spec),
+        hsl: spec.hsl,
+        advanced: rust_color.AdvancedGradeSpec(
+          treatment: advanced.treatmentIndex,
+          bwMix: Float32List.fromList(advanced.bwMix),
+          hdrMaxEv: advanced.hdrMaxEv,
+          hdrSdrBrightness: advanced.sdrBrightness,
+          hdrSdrContrast: advanced.sdrContrast,
+          hdrSdrHighlights: advanced.sdrHighlights,
+          hdrSdrShadows: advanced.sdrShadows,
+          hdrSdrWhites: advanced.sdrWhites,
+          hdrSdrClarity: advanced.sdrClarity,
+        ),
+      );
+    }
     return rust_color.bakeLut3D(
       size: size,
       params: _colorParams(spec),

@@ -61,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AdvancedGrade dco_decode_advanced_grade(dynamic raw);
 
   @protected
+  AdvancedGradeSpec dco_decode_advanced_grade_spec(dynamic raw);
+
+  @protected
   AlbumInfo dco_decode_album_info(dynamic raw);
 
   @protected
@@ -104,6 +107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AdvancedGradeSpec dco_decode_box_autoadd_advanced_grade_spec(dynamic raw);
 
   @protected
   ApiCalibrationParams dco_decode_box_autoadd_api_calibration_params(
@@ -528,6 +534,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AdvancedGrade sse_decode_advanced_grade(SseDeserializer deserializer);
 
   @protected
+  AdvancedGradeSpec sse_decode_advanced_grade_spec(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AlbumInfo sse_decode_album_info(SseDeserializer deserializer);
 
   @protected
@@ -581,6 +592,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AdvancedGradeSpec sse_decode_box_autoadd_advanced_grade_spec(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ApiCalibrationParams sse_decode_box_autoadd_api_calibration_params(
@@ -1071,6 +1087,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_advanced_grade(AdvancedGrade self, SseSerializer serializer);
 
   @protected
+  void sse_encode_advanced_grade_spec(
+    AdvancedGradeSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_album_info(AlbumInfo self, SseSerializer serializer);
 
   @protected
@@ -1141,6 +1163,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_advanced_grade_spec(
+    AdvancedGradeSpec self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_api_calibration_params(

@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 
+import '../color/advanced_spec.dart';
 import '../color/grade_spec.dart';
 import '../color/histogram_view.dart';
 import '../color/imported_lut.dart';
@@ -1592,7 +1593,11 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       final isScrubbing =
           !forceFullRes && (_isScrubbing || ref.read(editActivityProvider));
       final targetSize = isScrubbing ? _scrubLutSize : _previewLutSize;
-      final data = await AxEngine.bakeLut3d(spec, size: targetSize);
+      final data = await AxEngine.bakeLut3d(
+        spec,
+        size: targetSize,
+        advanced: AdvancedSpec.fromRecipe(recipe),
+      );
       if (token != _bakeToken) return;
       lutImage = await lutAtlasToImage(
         LutAtlas(size: data.size, rgba: data.rgba),

@@ -154,6 +154,9 @@ pub fn run_export_single(recipe: &ExportRecipe, src: &[u8], w: usize, h: usize) 
             crate::retouch::apply_patch(&mut buf, gw, gh, patch);
         }
     }
+    if !recipe.redeye.is_empty() {
+        buf = crate::advanced::apply_redeye(&buf, gw, gh, &recipe.redeye);
+    }
     if !recipe.blur.is_neutral() {
         let mut blur_params = recipe.blur;
         if blur_params.sample_count < 64 {
@@ -176,6 +179,7 @@ pub fn run_export_single(recipe: &ExportRecipe, src: &[u8], w: usize, h: usize) 
         None
     };
     grade_in_place(&mut buf, grade, &recipe.curves, &recipe.hsl, lut);
+    apply_advanced_grade_in_place(&mut buf, recipe.treatment, &recipe.bw_mix, &recipe.hdr);
     ExportFrame {
         rgba: buf,
         width: gw as u32,
@@ -373,23 +377,23 @@ fn apply_advanced_grade_in_place(
     bw_mix: &[f32; 8],
     hdr: &crate::advanced::HdrEdit,
 ) {
-    let has_treatment = treatment != crate::advanced::Treatment::Color;
-    let has_hdr = *hdr != crate::advanced::HdrEdit::default();
-    if !has_treatment && !has_hdr {
+    let adv = crate::color::AdvancedGrade {
+        treatment,
+        bw_mix: *bw_mix,
+        hdr: *hdr,
+    };
+    if adv.is_neutral() {
         return;
     }
     buf.par_chunks_exact_mut(4).for_each(|px| {
-        let mut rgb = [
-            px[0] as f32 / 255.0,
-            px[1] as f32 / 255.0,
-            px[2] as f32 / 255.0,
-        ];
-        if has_hdr {
-            rgb = crate::advanced::apply_hdr_edit(rgb, hdr);
-        }
-        if has_treatment {
-            rgb = crate::advanced::apply_treatment(rgb, treatment, bw_mix);
-        }
+        let rgb = crate::color::apply_advanced(
+            [
+                px[0] as f32 / 255.0,
+                px[1] as f32 / 255.0,
+                px[2] as f32 / 255.0,
+            ],
+            &adv,
+        );
         px[0] = (rgb[0] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
         px[1] = (rgb[1] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
         px[2] = (rgb[2] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;

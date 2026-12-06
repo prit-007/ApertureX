@@ -249,3 +249,58 @@ fn export_encoded_unknown_format_errors() {
     .unwrap_err();
     assert!(err.contains("unknown export format"), "{err}");
 }
+
+#[test]
+fn export_single_matches_tiled_with_advanced_grade() {
+    let recipe = crate::export_pipeline::ExportRecipe {
+        geometry: crate::geometry::GeometrySpec::default(),
+        optics: crate::optics::OpticsParams::default(),
+        retouch: Vec::new(),
+        blur: crate::blur::LensBlurParams::default(),
+        precomputed_depth_map: None,
+        depth_field: None,
+        spatial: crate::spatial::SpatialParams::default(),
+        layers: Vec::new(),
+        grade: crate::color::GradeParams::default(),
+        curves: crate::color::CurveSet::identity(),
+        hsl: [0.0; 24],
+        lut_atlas: Vec::new(),
+        lut_size: 0,
+        treatment: crate::advanced::Treatment::Bw,
+        bw_mix: [0.5, 0.2, 0.0, -0.2, 0.0, 0.0, 0.0, 0.0],
+        hdr: crate::advanced::HdrEdit {
+            max_ev: 1.5,
+            sdr_brightness: 0.1,
+            sdr_contrast: 0.2,
+            sdr_highlights: -0.2,
+            sdr_shadows: 0.3,
+            sdr_whites: 0.1,
+            sdr_clarity: 0.2,
+        },
+        redeye: vec![crate::advanced::RedEyeSpot {
+            x: 0.5,
+            y: 0.5,
+            radius: 0.25,
+            darken: 0.8,
+        }],
+    };
+    let src = solid_rgba(16, 16, 200, 60, 40);
+    let single = crate::export_pipeline::run_export_single(&recipe, &src, 16, 16);
+    let tiled = crate::export_pipeline::run_export_tiled(&recipe, &src, 16, 16, 4, None, None)
+        .expect("tiled")
+        .into_frame()
+        .expect("frame");
+    assert_eq!(
+        single.rgba, tiled.rgba,
+        "single and tiled exports must agree"
+    );
+    assert!(
+        single
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|px| px[0] == px[1] && px[1] == px[2]),
+        "B&W treatment must neutralize pixels in both single and tiled"
+    );
+}
