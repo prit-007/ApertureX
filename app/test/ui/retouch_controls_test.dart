@@ -155,4 +155,24 @@ void main() {
       }
     },
   );
+
+  testWidgets('RetouchControls renders Remove, Fill, Detect Dust, and Detect Blemishes', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(body: RetouchControls()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('retouch-detect-dust')), findsOneWidget);
+    expect(find.byKey(const Key('retouch-detect-blemishes')), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text('Fill'), findsOneWidget);
+  });
 }

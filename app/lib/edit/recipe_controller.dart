@@ -657,6 +657,8 @@ class RecipeController extends Notifier<RecipeState> {
 
   /// Dispatches `develop.treatment` (`color` or `bw`) through the command sink / engine.
   void setTreatment(String mode) {
+    final isBw = mode == 'bw';
+    update(Parameter.saturation, isBw ? -1.0 : 0.0);
     final payload = jsonEncode({'treatment': mode});
     if (commandSink != null) {
       commandSink!.call('develop.treatment', payload);

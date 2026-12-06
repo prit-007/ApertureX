@@ -75,4 +75,19 @@ void main() {
     expect(hsl[2 * 3], greaterThan(0)); // yellow hue
     expect(hsl[0], 0); // red untouched
   });
+
+  testWidgets('B&W treatment chip toggles monochrome saturation', (tester) async {
+    await pump(tester);
+
+    final bwChip = find.byKey(const Key('hsl-treatment-bw'));
+    expect(bwChip, findsOneWidget);
+
+    await tester.tap(bwChip);
+    await tester.pumpAndSettle();
+    expect(container.read(recipeControllerProvider).recipe.saturation, -1.0);
+
+    await tester.tap(bwChip);
+    await tester.pumpAndSettle();
+    expect(container.read(recipeControllerProvider).recipe.saturation, 0.0);
+  });
 }
