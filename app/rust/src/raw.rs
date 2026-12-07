@@ -1465,8 +1465,12 @@ pub mod color {
     }
 }
 
+pub mod gaintable;
 /// Radial optics corrections (ARCHITECTURE §8, step 2).
 ///
+pub mod highlight;
+pub mod semantic;
+
 /// Both models use a 3-term radial polynomial in the normalised radius `r`
 /// (0 at the centre, 1 at the half-diagonal). Distortion follows the standard
 /// Brown–Conrady model; vignetting corrects the radial falloff multiplicatively.
@@ -2575,3 +2579,12 @@ impl DenoiseTwin {
 #[cfg(test)]
 #[path = "raw/denoise_twin_test.rs"]
 mod denoise_twin_test;
+
+#[cfg(test)]
+#[cfg(test)]
+#[path = "raw/semantic_matte_test.rs"]
+mod semantic_matte_test;
+
+#[cfg(test)]
+#[path = "raw/gain_table_test.rs"]
+mod gain_table_test;
