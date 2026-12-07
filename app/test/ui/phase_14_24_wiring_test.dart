@@ -97,6 +97,8 @@ void main() {
       expect(strings.galleryImportPhotos, isNotEmpty);
       expect(strings.galleryBuildPreviews, isNotEmpty);
       expect(strings.galleryPeopleAndFaces, isNotEmpty);
+      expect(strings.galleryCatalogUndo, isNotEmpty);
+      expect(strings.galleryCatalogRedo, isNotEmpty);
       expect(strings.settingsClearPreviewCache, isNotEmpty);
       expect(strings.settingsPreviewCacheTitle, isNotEmpty);
       expect(ImportSheet, isNotNull);

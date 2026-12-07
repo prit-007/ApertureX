@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:aperturex/engine/engine.dart';
+import 'package:aperturex/src/rust/api/export.dart' show HdrExposureSpec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -48,6 +49,13 @@ void main() {
       expect(webpBytes.length, greaterThan(12));
       expect(String.fromCharCodes(webpBytes.sublist(0, 4)), 'RIFF');
       expect(String.fromCharCodes(webpBytes.sublist(8, 12)), 'WEBP');
+
+      final hdrDng = await AxEngine.exportHdrDng([
+        HdrExposureSpec(rgba: rgba, width: w, height: h, ev: -1.0),
+        HdrExposureSpec(rgba: rgba, width: w, height: h, ev: 0.0),
+      ]);
+      expect(hdrDng.length, greaterThan(16));
+      expect(String.fromCharCodes(hdrDng.sublist(0, 2)), 'II');
     },
     skip: rustEngineSkipReason,
   );

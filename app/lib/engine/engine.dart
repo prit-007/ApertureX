@@ -2916,7 +2916,12 @@ class AxEngine {
     crossfadeFrames: crossfadeFrames,
   );
 
-  // ── Phase 30: HEIF Probe & Double Exposure ─────────────────────────────────
+  /// Phase 25: merges bracketed exposures into a linear 16-bit DNG.
+  static Future<Uint8List> exportHdrDng(
+    List<rust_export.HdrExposureSpec> exposures,
+  ) => rust_export.exportHdrDng(exposures: exposures);
+
+  /// Phase 30: HEIF Probe & Double Exposure
   static Future<String> heifProbe(Uint8List bytes) =>
       rust_advanced.heifProbe(bytes: bytes);
 

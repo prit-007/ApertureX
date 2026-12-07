@@ -1,6 +1,6 @@
-//! Flutter Rust Bridge API for panoramic stitching (#104).
+//! Flutter Rust Bridge API for panoramic stitching (#104, Phase 25).
 
-use crate::panorama::{stitch_panorama as core_stitch, PanoramaInput, PanoramaProjection};
+use crate::merge::pano::{stitch as core_stitch, PanoramaInput, PanoramaProjection};
 
 #[derive(Debug, Clone)]
 pub struct ApiPanoramaInput {

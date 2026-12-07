@@ -74,13 +74,23 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
     setState(() => _isGeneratingPdf = true);
     try {
       if (AxEngine.isNativeInitialized && widget.items.isNotEmpty) {
-        await AxEngine.printAutoLayout(
-          photoCount: widget.items.length,
-          pageWidthPx: 2480,
-          pageHeightPx: 3508,
-          cellWidthPx: 1100,
-          cellHeightPx: 1500,
-        );
+        if (config.layoutMode == PrintLayoutMode.contactSheet) {
+          await AxEngine.contactSheetRender(
+            photoIds: List<int>.generate(widget.items.length, (i) => i + 1),
+            columns: config.contactSheetGrid.columns.clamp(1, 8),
+            rows: config.contactSheetGrid.rows.clamp(1, 10),
+            captions: true,
+            paperA4: config.paperSize == PaperSize.a4,
+          );
+        } else {
+          await AxEngine.printAutoLayout(
+            photoCount: widget.items.length,
+            pageWidthPx: 2480,
+            pageHeightPx: 3508,
+            cellWidthPx: 1100,
+            cellHeightPx: 1500,
+          );
+        }
       }
       final pdf = PrintPdfGenerator.generate(
         config: config,

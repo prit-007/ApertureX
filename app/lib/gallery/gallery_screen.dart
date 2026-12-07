@@ -1000,6 +1000,26 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         ),
                       ),
                       PopupMenuItem(
+                        value: 'catalog_undo',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.undo_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryCatalogUndo),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'catalog_redo',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.redo_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryCatalogRedo),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
                         value: 'tether',
                         child: Row(
                           children: [
@@ -1085,6 +1105,18 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         showAppSheet(context, const PeopleSheet());
                       } else if (val == 'places') {
                         showAppSheet(context, const PlaceSheet());
+                      } else if (val == 'catalog_undo') {
+                        if (AxEngine.isNativeInitialized) {
+                          AxEngine.catalogJournalUndo().then(
+                            (_) => ref.read(libraryCatalogProvider.notifier).syncFromEngine(),
+                          );
+                        }
+                      } else if (val == 'catalog_redo') {
+                        if (AxEngine.isNativeInitialized) {
+                          AxEngine.catalogJournalRedo().then(
+                            (_) => ref.read(libraryCatalogProvider.notifier).syncFromEngine(),
+                          );
+                        }
                       } else if (val == 'tether') {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(builder: (_) => const TetherScreen()),

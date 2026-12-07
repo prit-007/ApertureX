@@ -142,6 +142,10 @@ Future<Uint8List> exportHdrMerge({
   exif: exif,
 );
 
+/// Merges bracketed exposures into a linear 16-bit DNG using Phase 25 `merge::hdr`.
+Future<Uint8List> exportHdrDng({required List<HdrExposureSpec> exposures}) =>
+    RustLib.instance.api.crateApiExportExportHdrDng(exposures: exposures);
+
 /// Validates a JSON string of `ExportOptions` (rejects unknown keys / invalid ranges).
 Future<void> exportOptionsValidate({required String optionsJson}) => RustLib
     .instance

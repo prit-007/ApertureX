@@ -400,6 +400,50 @@ fn apply_advanced_grade_in_place(
     });
 }
 
+/// Applies Phase 30 camera calibration in place during export.
+pub fn apply_calibration_in_place(buf: &mut [u8], calib: &crate::color::CalibrationParams) {
+    if calib.shadow_tint == 0.0
+        && calib.red_hue == 0.0
+        && calib.red_sat == 0.0
+        && calib.green_hue == 0.0
+        && calib.green_sat == 0.0
+        && calib.blue_hue == 0.0
+        && calib.blue_sat == 0.0
+    {
+        return;
+    }
+    buf.par_chunks_exact_mut(4).for_each(|px| {
+        let rgb = crate::color::apply_calibration(
+            [
+                px[0] as f32 / 255.0,
+                px[1] as f32 / 255.0,
+                px[2] as f32 / 255.0,
+            ],
+            calib,
+        );
+        px[0] = (rgb[0] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[1] = (rgb[1] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[2] = (rgb[2] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+    });
+}
+
+/// Applies Phase 30 double-exposure compositing in place during export.
+pub fn apply_double_exposure_in_place(
+    buf: &mut [u8],
+    overlay: &[u8],
+    width: u32,
+    height: u32,
+    opacity: f32,
+    mode: crate::double_exposure::BlendMode,
+) -> Result<(), String> {
+    if opacity <= 0.0 {
+        return Ok(());
+    }
+    let blended = crate::double_exposure::blend_frames(buf, overlay, width, height, opacity, mode)?;
+    buf.copy_from_slice(&blended);
+    Ok(())
+}
+
 /// Estimates depth from a downscaled proxy without cloning the multi-megapixel frame (P4).
 fn estimate_fallback_depth(frame: &[u8], gw: usize, gh: usize) -> Option<Vec<f32>> {
     const MAX_DIM: usize = 1024;
@@ -795,5 +839,29 @@ mod tests {
         assert_eq!(out.width, w as u32);
         assert_eq!(out.height, h as u32);
         assert!(!out.rgba.is_empty());
+    }
+
+    #[test]
+    fn calibration_and_double_exposure_shift_export_pixels() {
+        let mut buf = vec![40u8, 40, 40, 255];
+        let calib = crate::color::CalibrationParams {
+            shadow_tint: 60.0,
+            ..Default::default()
+        };
+        apply_calibration_in_place(&mut buf, &calib);
+        assert_ne!(buf, vec![40u8, 40, 40, 255]);
+
+        let overlay = vec![200u8, 100, 50, 255];
+        let before = buf.clone();
+        apply_double_exposure_in_place(
+            &mut buf,
+            &overlay,
+            1,
+            1,
+            0.5,
+            crate::double_exposure::BlendMode::Screen,
+        )
+        .unwrap();
+        assert_ne!(buf, before);
     }
 }

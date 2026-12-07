@@ -2187,6 +2187,22 @@ class AppStrings {
         'zh': '地点与 GPX 轨迹...',
       }, 'Places & GPX...');
 
+  String get galleryCatalogUndo => _t({
+        'es': 'Deshacer acción de catálogo',
+        'de': 'Katalog-Aktion rückgängig',
+        'fr': 'Annuler l\'action du catalogue',
+        'ja': 'カタログ操作を元に戻す',
+        'zh': '撤销目录操作',
+      }, 'Undo catalogue action');
+
+  String get galleryCatalogRedo => _t({
+        'es': 'Rehacer acción de catálogo',
+        'de': 'Katalog-Aktion wiederholen',
+        'fr': 'Rétablir l\'action du catalogue',
+        'ja': 'カタログ操作をやり直す',
+        'zh': '重做目录操作',
+      }, 'Redo catalogue action');
+
   String get settingsDenoiseModels => _t({
         'es': 'Modelos de reducción de ruido',
         'de': 'Rauschunterdrückungs-Modelle',

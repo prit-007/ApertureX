@@ -55,13 +55,35 @@ fn frb_generated_routes_only_through_api_modules() {
     let frb = std::fs::read_to_string(frb_generated_path()).expect("read src/frb_generated.rs");
     let modules = declared_api_modules();
 
-    // Every api/<mod>.rs must have at least one `crate::api::<mod>::` call in frb_generated.rs
+    // Every api/<mod>.rs top-level `pub fn <name>(` must have a generated binding
+    // (`crate::api::<mod>::<name>(` or `api_<mod>_<name>`) in src/frb_generated.rs.
     for m in &modules {
         let needle = format!("crate::api::{m}::");
         assert!(
             frb.contains(&needle),
             "api/{m}.rs has no generated Dart binding in src/frb_generated.rs (run flutter_rust_bridge_codegen)"
         );
+
+        let src = std::fs::read_to_string(api_dir().join(format!("{m}.rs")))
+            .expect("read api module source");
+        for line in src.lines() {
+            // Only top-level `pub fn` (skip indented impl/test functions)
+            if let Some(rest) = line.strip_prefix("pub fn ") {
+                let fn_name = rest
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .next()
+                    .unwrap_or("");
+                if fn_name.is_empty() {
+                    continue;
+                }
+                let call_needle = format!("crate::api::{m}::{fn_name}(");
+                let alt_needle = format!("crate::api::{m}::{fn_name} ");
+                assert!(
+                    frb.contains(&call_needle) || frb.contains(&alt_needle),
+                    "api/{m}.rs::pub fn {fn_name} has no generated binding in src/frb_generated.rs"
+                );
+            }
+        }
     }
 
     // No `wire__crate__<non_api>` FFI entrypoints may bypass src/api/

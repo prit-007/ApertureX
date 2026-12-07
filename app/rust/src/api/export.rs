@@ -18,7 +18,6 @@ use crate::api::retouch::{to_engine_patches, ApiRetouchPatch};
 use crate::export;
 use crate::export_pipeline::{self, ExportOutcome, ExportRecipe};
 use crate::geometry::{self, GeometrySpec};
-use crate::hdr_merge;
 use crate::optics::OpticsParams;
 use crate::spatial::SpatialParams;
 use crate::ultrahdr;
@@ -158,10 +157,10 @@ pub fn export_hdr_merge(
         return Err("at least one exposure required".to_string());
     }
 
-    // Convert Dart-facing specs to internal HdrExposure structs
-    let exps: Vec<hdr_merge::HdrExposure> = exposures
+    // Convert Dart-facing specs to Phase 25 merge::hdr::HdrExposure structs
+    let exps: Vec<crate::merge::hdr::HdrExposure> = exposures
         .iter()
-        .map(|e| hdr_merge::HdrExposure {
+        .map(|e| crate::merge::hdr::HdrExposure {
             rgba: e.rgba.clone(),
             width: e.width as usize,
             height: e.height as usize,
@@ -169,13 +168,13 @@ pub fn export_hdr_merge(
         })
         .collect();
 
-    // Merge into linear HDR radiance
-    let radiance = hdr_merge::merge_exposures(&exps)?;
+    // Merge into linear HDR radiance with Phase 25 saturation-aware deghosting
+    let radiance = crate::merge::hdr::merge_with_deghost(&exps)?;
 
     // Tone map to SDR
     let w = exposures[0].width as usize;
     let h = exposures[0].height as usize;
-    let sdr = hdr_merge::tone_map_to_sdr(&radiance, w, h);
+    let sdr = crate::merge::hdr::tone_map_to_sdr(&radiance, w, h);
 
     // Encode Ultra HDR JPEG with embedded gain map
     let metadata = ultrahdr::UltraHdrMetadata {
@@ -194,6 +193,26 @@ pub fn export_hdr_merge(
     )?;
 
     Ok(jpeg)
+}
+
+/// Merges bracketed exposures into a linear 16-bit DNG using Phase 25 `merge::hdr`.
+pub fn export_hdr_dng(exposures: Vec<HdrExposureSpec>) -> Result<Vec<u8>, String> {
+    if exposures.is_empty() {
+        return Err("at least one exposure required".to_string());
+    }
+    let exps: Vec<crate::merge::hdr::HdrExposure> = exposures
+        .iter()
+        .map(|e| crate::merge::hdr::HdrExposure {
+            rgba: e.rgba.clone(),
+            width: e.width as usize,
+            height: e.height as usize,
+            ev: e.ev,
+        })
+        .collect();
+    let radiance = crate::merge::hdr::merge_with_deghost(&exps)?;
+    let w = exposures[0].width as usize;
+    let h = exposures[0].height as usize;
+    crate::merge::hdr::write_linear_dng(&radiance, w, h, crate::merge::hdr::DngSamples::Sixteen)
 }
 
 /// Everything [`export_full`] bakes, in one bridge struct — geometry, spatial,
