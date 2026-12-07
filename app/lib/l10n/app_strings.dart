@@ -1551,6 +1551,14 @@ class AppStrings {
         'zh': '启用配置文件修正',
       }, 'Enable Profile Corrections');
 
+  String get opticsMatchLensProfile => _t({
+        'es': 'Coincidir perfil de lente',
+        'de': 'Objektivprofil zuordnen',
+        'fr': 'Associer un profil d\'objectif',
+        'ja': 'レンズプロファイルを一致',
+        'zh': '匹配镜头配置文件',
+      }, 'Match lens profile');
+
   String get opticsProfileSubtitle => _t({
         'es': 'Perfiles de distorsión geométrica y viñeteado',
         'de': 'Geometrische Verzerrungs- und Vignettierungsprofile',
@@ -2146,6 +2154,30 @@ class AppStrings {
         'ja': '自動インポートフォルダ監視',
         'zh': '自动导入文件夹监视器',
       }, 'Auto-Import Folder Watcher');
+
+  String get galleryImportPhotos => _t({
+        'es': 'Importar fotos...',
+        'de': 'Fotos importieren...',
+        'fr': 'Importer des photos...',
+        'ja': '写真をインポート...',
+        'zh': '导入照片...',
+      }, 'Import photos...');
+
+  String get galleryBuildPreviews => _t({
+        'es': 'Generar vistas previas',
+        'de': 'Vorschauen erstellen',
+        'fr': 'Générer les aperçus',
+        'ja': 'プレビューを生成',
+        'zh': '生成预览图',
+      }, 'Build previews');
+
+  String get galleryPeopleAndFaces => _t({
+        'es': 'Personas y rostros...',
+        'de': 'Personen & Gesichter...',
+        'fr': 'Personnes et visages...',
+        'ja': '人物と顔...',
+        'zh': '人物与人脸...',
+      }, 'People & Faces...');
 
   String get galleryPhotos => _t({
         'es': 'Fotos',
@@ -3210,6 +3242,30 @@ class AppStrings {
         'ja': 'タイル LRU キャッシュ上限',
         'zh': '图块 LRU 缓存上限',
       }, 'Tile LRU Cache Limit');
+
+  String get settingsPreviewCacheTitle => _t({
+        'es': 'Caché de vistas previas en disco',
+        'de': 'Vorschau-Festplattencache',
+        'fr': 'Cache disque des aperçus',
+        'ja': 'プレビューディスクキャッシュ',
+        'zh': '预览磁盘缓存',
+      }, 'Preview Disk Cache');
+
+  String get settingsClearPreviewCache => _t({
+        'es': 'Limpiar caché de vistas previas',
+        'de': 'Vorschau-Cache leeren',
+        'fr': 'Vider le cache des aperçus',
+        'ja': 'プレビューキャッシュを消去',
+        'zh': '清除预览缓存',
+      }, 'Clear preview cache');
+
+  String get settingsPreviewCacheCleared => _t({
+        'es': 'Caché de vistas previas limpiada',
+        'de': 'Vorschau-Cache geleert',
+        'fr': 'Cache des aperçus vidé',
+        'ja': 'プレビューキャッシュを消去しました',
+        'zh': '预览缓存已清除',
+      }, 'Preview cache cleared');
 
   String get settingsMaximumDimension => _t({
         'es': 'Dimensión máxima',

@@ -12,8 +12,10 @@ import '../features/ai_plugins/ai_plugins_screen.dart';
 import '../features/guide/app_guide_screen.dart';
 import '../features/logs/logs_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
+import '../features/people/people_sheet.dart';
 import '../l10n/app_strings.dart';
 import '../ui/common/app_primitives.dart';
+import '../ui/common/app_sheet.dart';
 import '../ui/common/editor_guide_sheet.dart';
 import '../ui/common/pro_controls.dart';
 import '../ui/settings/settings_about_sheet.dart' show kOfflineClaim;
@@ -235,6 +237,46 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.storage_outlined),
+                title: Text(AppStrings.of(context).settingsPreviewCacheTitle),
+                subtitle: AxEngine.isNativeInitialized
+                    ? FutureBuilder<List<Object>>(
+                        future: Future.wait<Object>([
+                          AxEngine.previewCacheStats(),
+                          AxEngine.sessionMemoryStats(),
+                        ]),
+                        builder: (context, snap) {
+                          if (!snap.hasData) return const SizedBox.shrink();
+                          final cache = snap.data![0] as dynamic;
+                          final mem = snap.data![1] as dynamic;
+                          final mb = ((cache.bytes as BigInt).toInt() / (1024 * 1024))
+                              .toStringAsFixed(1);
+                          final memMb = ((mem.residentBytes as BigInt).toInt() / (1024 * 1024))
+                              .toStringAsFixed(1);
+                          return Text('$mb MB (${cache.entries}) · $memMb MB');
+                        },
+                      )
+                    : null,
+                trailing: TextButton(
+                  key: const Key('settings-clear-preview-cache'),
+                  onPressed: () async {
+                    if (AxEngine.isNativeInitialized) {
+                      await AxEngine.previewCacheClear();
+                    }
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          AppStrings.of(context).settingsPreviewCacheCleared,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Text(AppStrings.of(context).settingsClearPreviewCache),
+                ),
+              ),
+              const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Insets.md),
                 child: ProToggleRow(
@@ -354,6 +396,14 @@ class SettingsScreen extends ConsumerWidget {
                     }
                   },
                 ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const Key('settings-people-index'),
+                leading: const Icon(Icons.face_retouching_natural_outlined),
+                title: Text(AppStrings.of(context).galleryPeopleAndFaces),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showAppSheet(context, const PeopleSheet()),
               ),
               const Divider(height: 1),
               Padding(

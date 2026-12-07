@@ -43,6 +43,7 @@ import '../src/rust/api/preview.dart' show PreviewBaseSpec;
 import '../src/rust/api/query.dart' as rust_query;
 import '../src/rust/api/raw.dart' as rust_raw;
 import '../src/rust/api/retouch.dart' as rust_retouch;
+import '../src/rust/api/session.dart' as rust_session;
 import '../src/rust/api/roi.dart' as rust_roi;
 import '../src/rust/api/spatial.dart' as rust_spatial;
 import '../src/rust/frb_generated.dart';
@@ -2814,4 +2815,8 @@ class AxEngine {
 
   /// Reports the active promptable segmentation backend status.
   static Future<String> segmentModelStatus() => rust_mask.segmentModelStatus();
+
+  /// Returns current Rust session memory statistics (Phase 17).
+  static Future<rust_session.MemoryStats> sessionMemoryStats() =>
+      rust_session.sessionMemoryStats();
 }

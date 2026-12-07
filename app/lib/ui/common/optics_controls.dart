@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
+import '../../features/lens/lens_database.dart';
 import '../../l10n/app_strings.dart';
 import 'app_primitives.dart';
+import 'app_sheet.dart';
 import 'parameter_control.dart';
 import 'pro_controls.dart';
 
@@ -49,6 +51,47 @@ class OpticsControls extends ConsumerWidget {
           const ParameterControl(parameter: Parameter.profileDistortion),
           const ParameterControl(parameter: Parameter.profileVignetting),
         ],
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const Key('optics-match-lens-profile'),
+          icon: const Icon(Icons.lens_outlined, size: 18),
+          label: Text(AppStrings.of(context).opticsMatchLensProfile),
+          onPressed: () {
+            showAppSheet(
+              context,
+              SafeArea(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: LensDatabase.lenses.length,
+                    itemBuilder: (sheetContext, index) {
+                      final profile = LensDatabase.lenses[index];
+                      return ListTile(
+                        title: Text(profile.displayName),
+                        subtitle: Text(
+                          '${profile.mount} · ${profile.focalRangeLabel}',
+                        ),
+                        onTap: () {
+                          notifier.setProfileCorrections(true);
+                          notifier.update(
+                            Parameter.profileDistortion,
+                            profile.distortionCorrection / 100.0,
+                          );
+                          notifier.update(
+                            Parameter.profileVignetting,
+                            profile.vignetteCorrection / 100.0,
+                          );
+                          Navigator.of(sheetContext).maybePop();
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ],
     );
   }

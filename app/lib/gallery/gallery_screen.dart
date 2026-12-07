@@ -15,6 +15,8 @@ import '../edit/recipe_store.dart';
 import '../edit/settings_clipboard.dart';
 import '../engine/engine.dart';
 import '../features/editor/editor_screen.dart';
+import '../features/import/import_sheet.dart';
+import '../features/people/people_sheet.dart';
 import '../settings/settings_screen.dart';
 import '../ui/common/app_primitives.dart';
 import '../features/onboarding/onboarding_screen.dart';
@@ -957,6 +959,36 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                     icon: const Icon(Icons.more_vert),
                     itemBuilder: (context) =>  [
                       PopupMenuItem(
+                        value: 'import_photos',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.add_photo_alternate_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryImportPhotos),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'build_previews',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.photo_size_select_large_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryBuildPreviews),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'people',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.face_retouching_natural_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryPeopleAndFaces),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
                         value: 'tether',
                         child: Row(
                           children: [
@@ -1028,7 +1060,19 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                       ),
                     ],
                     onSelected: (val) {
-                      if (val == 'tether') {
+                      if (val == 'import_photos') {
+                        showAppSheet(context, const ImportSheet());
+                      } else if (val == 'build_previews') {
+                        final paths = state.assets
+                            .map((a) => a.relativePath ?? a.id)
+                            .where((p) => p.isNotEmpty)
+                            .toList();
+                        if (AxEngine.isNativeInitialized && paths.isNotEmpty) {
+                          AxEngine.libraryBuildPreviews(paths: paths);
+                        }
+                      } else if (val == 'people') {
+                        showAppSheet(context, const PeopleSheet());
+                      } else if (val == 'tether') {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(builder: (_) => const TetherScreen()),
                         );

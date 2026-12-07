@@ -14,6 +14,7 @@ import '../common/mask_controls.dart'
 import 'mask_color_grading_section.dart';
 import '../../edit/brush_mask_params.dart';
 import 'mask_effects_sheet.dart';
+import 'range_mask_controls.dart';
 
 const List<String> _zoneRomans = [
   '0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'
@@ -510,6 +511,24 @@ class MaskInlineCard extends ConsumerWidget {
                       ),
                     );
                   },
+                ),
+              ],
+              if (layer.maskKind == MaskKind.depthRange) ...[
+                const SizedBox(height: 6),
+                RangeMaskControls(
+                  isDepth: true,
+                  lo: layer.depthMin,
+                  hi: layer.depthMax,
+                  feather: layer.depthFeather,
+                  useDepthMap: layer.aiIntent != 'no_depth',
+                  onRangeChanged: (lo, hi) => notifier.updateLayerAt(
+                    i,
+                    layer.copyWith(maskParams: [lo, hi, layer.depthFeather]),
+                  ),
+                  onUseDepthMapChanged: (use) => notifier.updateLayerAt(
+                    i,
+                    layer.copyWith(aiIntent: use ? 'depth' : 'no_depth'),
+                  ),
                 ),
               ],
               const SizedBox(height: 6),
