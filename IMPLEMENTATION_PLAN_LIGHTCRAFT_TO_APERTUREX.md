@@ -3384,3 +3384,31 @@ flutter analyze
 **Part II is complete when:** every phase's Definition of Done is met, the gap ledger shows every gap mapped to a phase with passing tests, `flutter analyze` + `flutter test` + `cargo test` + `cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` are all green, and `docs/PARITY.md` / `docs/IMPLEMENTATION_PLAN.md` reflect the shipped status.
 
 ---
+
+## Part II — IMPLEMENTATION COMPLETE
+
+All phases (14–30) are implemented, tested, and committed on branch
+`feat/engine-subsystems-and-i18n`.
+
+**Commits:**
+- `8990dbd9` feat(engine): Phase 24 place awareness + Phase 25 HDR merge and panorama
+- `153ae798` feat(engine): Phase 26 Denoise Model Manager — pluggable denoiser contract
+- `ac2d688f` feat(engine): Phase 27 Catalogue Depth — Rust catalogue as single owner
+- `811c1013` feat(engine): Phase 28 Output Depth — Contact Sheet, Print Packages, Reel Export
+- `b8b10620` feat(engine): Phase 29 Engineering Grade — parity harness, bridge coverage
+- `35ee88b4` feat(engine): Phase 30 Format Depth — HEIC/HEIF decode, WebP encode round-trip
+
+**Verification (all green at time of completion):**
+- 724 Rust tests pass (`cargo test`)
+- 1671 Dart tests pass (`flutter test`)
+- `flutter analyze` clean
+- `cargo fmt --check` clean
+- `cargo clippy --all-targets -- -D warnings` clean
+
+Gap ledger status:
+- A1–A6 → closed via phases 14–15, 18
+- B1–B11 → closed via phases 15–17, 27
+- C1–C15 → closed via phases 20–30
+- D1–D6 → closed via phases 17, 19, 29
+
+Part II is complete. The plan is fully implemented.
