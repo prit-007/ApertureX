@@ -1,6 +1,7 @@
 pub mod advanced;
 pub mod blur;
 pub mod c2pa;
+pub mod catalog;
 pub mod color;
 pub mod compositing;
 pub mod decode;
