@@ -7,6 +7,8 @@ use rayon::prelude::*;
 
 use crate::color::{hsl_to_rgb, rgb_to_hsl};
 
+pub mod lensdb;
+
 /// Parameters for lens optics and chromatic aberration corrections.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OpticsParams {
@@ -798,3 +800,7 @@ pub fn apply_dng_opcodes(rgba: &[u8], w: usize, h: usize, opcodes: &[DngOpcode])
 #[cfg(test)]
 #[path = "optics/defringe_test.rs"]
 mod defringe_test;
+
+#[cfg(test)]
+#[path = "optics/lensdb_test.rs"]
+mod lensdb_test;
