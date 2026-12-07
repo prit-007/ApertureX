@@ -19,6 +19,7 @@ pub mod logging;
 pub mod mask;
 pub mod optics;
 pub mod panorama;
+pub mod place;
 pub mod preview;
 pub mod query;
 pub mod raw;

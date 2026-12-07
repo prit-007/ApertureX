@@ -23,12 +23,14 @@ pub mod icc;
 pub mod inpaint;
 pub mod mask;
 pub mod mask_effects;
+pub mod merge;
 pub mod ml;
 pub mod nr;
 pub mod optics;
 #[cfg(feature = "ai")]
 pub mod ort_runtime;
 pub mod panorama;
+pub mod place;
 pub mod preview;
 pub mod preview_cache;
 pub mod raw;
