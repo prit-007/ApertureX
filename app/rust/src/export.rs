@@ -160,6 +160,10 @@ mod fidelity_test;
 #[path = "export/parity_test.rs"]
 mod parity_test;
 
+#[cfg(test)]
+#[path = "export/webp_test.rs"]
+mod webp_test;
+
 const CRC_TABLE: [u32; 256] = {
     let mut table = [0u32; 256];
     let mut i = 0;

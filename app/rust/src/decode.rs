@@ -9,6 +9,8 @@
 use std::io::Cursor;
 use std::sync::{LazyLock, Mutex};
 
+pub mod heif;
+
 use crate::disk_cache::DiskCache;
 use zune_jpeg::{
     zune_core::{colorspace::ColorSpace, options::DecoderOptions},
@@ -140,6 +142,7 @@ pub fn decode_heic(data: &[u8]) -> Result<DecodedImage, String> {
 }
 
 /// A fully decoded RGBA8 image.
+#[derive(Debug)]
 pub struct DecodedImage {
     pub width: usize,
     pub height: usize,
@@ -197,6 +200,10 @@ pub fn decode_rgba(data: &[u8]) -> Result<DecodedImage, String> {
 #[cfg(test)]
 #[path = "decode/decode_level_test.rs"]
 mod decode_level_test;
+
+#[cfg(test)]
+#[path = "decode/heif_test.rs"]
+mod heif_test;
 
 /// Crops an RGBA image to the region `(x, y, width, height)`.
 ///
