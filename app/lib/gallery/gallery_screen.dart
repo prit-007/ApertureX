@@ -17,6 +17,7 @@ import '../engine/engine.dart';
 import '../features/editor/editor_screen.dart';
 import '../features/import/import_sheet.dart';
 import '../features/people/people_sheet.dart';
+import '../features/places/place_sheet.dart';
 import '../settings/settings_screen.dart';
 import '../ui/common/app_primitives.dart';
 import '../features/onboarding/onboarding_screen.dart';
@@ -989,6 +990,16 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         ),
                       ),
                       PopupMenuItem(
+                        value: 'places',
+                        child: Row(
+                          children: [
+                            const Icon(Icons.location_on_outlined, size: 20),
+                            const SizedBox(width: 12),
+                            Text(AppStrings.of(context).galleryPlacesAndGpx),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
                         value: 'tether',
                         child: Row(
                           children: [
@@ -1072,6 +1083,8 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         }
                       } else if (val == 'people') {
                         showAppSheet(context, const PeopleSheet());
+                      } else if (val == 'places') {
+                        showAppSheet(context, const PlaceSheet());
                       } else if (val == 'tether') {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(builder: (_) => const TetherScreen()),

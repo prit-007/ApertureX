@@ -128,6 +128,14 @@ jobs:
           APERTUREX_REQUIRE_RUST: '1'
         run: flutter test
 
+      - name: Export format validity & GPU LUT parity gate
+        env:
+          APERTUREX_REQUIRE_RUST: '1'
+        run: bash tool/ci/check_export_formats.sh
+
+      - name: Doc truth gate
+        run: python3 tool/ci/check_doc_truth.py
+
       - name: Rust format check
         working-directory: app/rust
         run: cargo fmt --check

@@ -1,0 +1,138 @@
+import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:io' show File;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/design_tokens.dart';
+import '../../engine/engine.dart';
+
+/// Phase 24 offline GeoNames reverse geocoding & GPX tracklog sheet.
+class PlaceSheet extends StatefulWidget {
+  const PlaceSheet({super.key});
+
+  @override
+  State<PlaceSheet> createState() => _PlaceSheetState();
+}
+
+class _PlaceSheetState extends State<PlaceSheet> {
+  String _statusText = 'No GeoNames city dump imported yet.';
+  String _gpxSummary = '';
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStatus();
+  }
+
+  Future<void> _refreshStatus() async {
+    if (!AxEngine.isNativeInitialized) return;
+    try {
+      final raw = await AxEngine.placeStatus();
+      final map = jsonDecode(raw);
+      if (map is Map<String, dynamic> && mounted) {
+        final count = map['count'] ?? 0;
+        setState(() {
+          _statusText = 'Indexed places: $count';
+        });
+      }
+    } catch (_) {
+      // Non-fatal in offline/mock environments.
+    }
+  }
+
+  Future<void> _importGeoNamesDump() async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      if (picked.isEmpty || picked.first.path == null) return;
+      final bytes = await File(picked.first.path!).readAsBytes();
+      if (AxEngine.isNativeInitialized) {
+        final res = await AxEngine.placeImportDump(
+          jsonEncode({'bytes': bytes}),
+        );
+        if (mounted) {
+          setState(() => _statusText = 'GeoNames imported: $res');
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importGpxTrack() async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      if (picked.isEmpty || picked.first.path == null) return;
+      final bytes = await File(picked.first.path!).readAsBytes();
+      if (AxEngine.isNativeInitialized) {
+        final res = await AxEngine.placeParseGpx(jsonEncode({'bytes': bytes}));
+        if (mounted) {
+          setState(() => _gpxSummary = 'Parsed GPX track: $res');
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(Insets.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.location_on_outlined),
+                const SizedBox(width: Insets.sm),
+                Expanded(
+                  child: Text(
+                    'Places & GPX Tracklog',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Insets.xs),
+            Text(_statusText, style: theme.textTheme.bodySmall),
+            if (_gpxSummary.isNotEmpty) ...[
+              const SizedBox(height: Insets.xs),
+              Text(_gpxSummary, style: theme.textTheme.bodySmall),
+            ],
+            const SizedBox(height: Insets.md),
+            FilledButton.icon(
+              key: const Key('place-import-geonames'),
+              onPressed: _busy ? null : _importGeoNamesDump,
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Import GeoNames cities dump'),
+            ),
+            const SizedBox(height: Insets.sm),
+            OutlinedButton.icon(
+              key: const Key('place-import-gpx'),
+              onPressed: _busy ? null : _importGpxTrack,
+              icon: const Icon(Icons.route_outlined),
+              label: const Text('Tag from GPX tracklog'),
+            ),
+            const SizedBox(height: Insets.sm),
+            Text(
+              'Place names: GeoNames (geonames.org), CC-BY 4.0 · 100% offline',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

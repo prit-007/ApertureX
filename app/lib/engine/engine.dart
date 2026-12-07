@@ -20,10 +20,12 @@ import '../edit/retouch_patch.dart';
 import '../settings/export_branding_settings.dart' show ExportBrandingSettings;
 import '../src/rust/api/advanced.dart' as rust_advanced;
 import '../src/rust/api/blur.dart' as rust_blur;
+import '../src/rust/api/catalog.dart' as rust_catalog;
 import '../src/rust/api/color.dart' as rust_color;
 import '../src/rust/api/compositing.dart' as rust_compositing;
 import '../src/rust/api/decode.dart' show ImageDims, RgbaImage;
 import '../src/rust/api/decode.dart' as rust_decode;
+import '../src/rust/api/denoise.dart' as rust_denoise;
 import '../src/rust/api/engine.dart' as rust_engine;
 import '../src/rust/api/exif.dart' as rust_exif;
 import '../src/rust/exif.dart' show ImageMetadata;
@@ -37,7 +39,10 @@ import '../src/rust/api/icc.dart' as rust_icc;
 import '../src/rust/api/import.dart' as rust_import;
 import '../src/rust/api/logging.dart' as rust_logging;
 import '../src/rust/api/mask.dart' as rust_mask;
+import '../src/rust/api/optics.dart' as rust_optics;
+import '../src/rust/api/output.dart' as rust_output;
 import '../src/rust/api/panorama.dart' as rust_panorama;
+import '../src/rust/api/place.dart' as rust_place;
 import '../src/rust/api/preview.dart' as rust_preview;
 import '../src/rust/api/preview.dart' show PreviewBaseSpec;
 import '../src/rust/api/query.dart' as rust_query;
@@ -2819,4 +2824,115 @@ class AxEngine {
   /// Returns current Rust session memory statistics (Phase 17).
   static Future<rust_session.MemoryStats> sessionMemoryStats() =>
       rust_session.sessionMemoryStats();
+
+  // ── Phase 23: Lens Database Runtime ────────────────────────────────────────
+  static Future<String> opticsMatchLens({
+    required Uint8List xmlBytes,
+    required List<String> exifStrings,
+    required double focal,
+    required double aperture,
+  }) => rust_optics.opticsMatchLens(
+    xmlBytes: xmlBytes,
+    exifStrings: exifStrings,
+    focal: focal,
+    aperture: aperture,
+  );
+
+  // ── Phase 24: Place Awareness (Offline GeoNames & GPX) ─────────────────────
+  static Future<String> placeStatus() => rust_place.placeStatus();
+  static Future<String> placeImportDump(String payloadJson) =>
+      rust_place.placeImportDump(payload: payloadJson);
+  static Future<String> placeReverseGeocode(String payloadJson) =>
+      rust_place.placeReverseGeocode(payload: payloadJson);
+  static Future<String> placeParseGpx(String payloadJson) =>
+      rust_place.placeParseGpx(payload: payloadJson);
+  static Future<String> placeMatchTrack(String payloadJson) =>
+      rust_place.placeMatchTrack(payload: payloadJson);
+
+  // ── Phase 26: Denoise Model Manager ────────────────────────────────────────
+  static Future<String> denoiseModelsList([String payloadJson = '{}']) =>
+      rust_denoise.denoiseModelsList(payload: payloadJson);
+  static Future<String> denoiseModelSelect(String payloadJson) =>
+      rust_denoise.denoiseModelSelect(payload: payloadJson);
+  static Future<String> denoiseProductStatus([String payloadJson = '{}']) =>
+      rust_denoise.denoiseProductStatus(payload: payloadJson);
+
+  // ── Phase 27: Rust Catalogue Depth ─────────────────────────────────────────
+  static Future<String> catalogInit([String payloadJson = '{}']) =>
+      rust_catalog.catalogInit(payload: payloadJson);
+  static Future<String> catalogQuery(String payloadJson) =>
+      rust_catalog.catalogQuery(payload: payloadJson);
+  static Future<String> catalogStack(String payloadJson) =>
+      rust_catalog.catalogStack(payload: payloadJson);
+  static Future<String> catalogUnstack(String payloadJson) =>
+      rust_catalog.catalogUnstack(payload: payloadJson);
+  static Future<String> catalogSetLabel(String payloadJson) =>
+      rust_catalog.catalogSetLabel(payload: payloadJson);
+  static Future<String> catalogJournalUndo([String payloadJson = '{}']) =>
+      rust_catalog.catalogJournalUndo(payload: payloadJson);
+  static Future<String> catalogJournalRedo([String payloadJson = '{}']) =>
+      rust_catalog.catalogJournalRedo(payload: payloadJson);
+
+  // ── Phase 28: Contact Sheet, Print Auto-Layout & Reel Export ───────────────
+  static Future<rust_output.ApiContactSheetSummary> contactSheetRender({
+    required List<int> photoIds,
+    required int columns,
+    required int rows,
+    bool captions = true,
+    bool paperA4 = true,
+  }) => rust_output.contactSheetRender(
+    photoIds: Uint32List.fromList(photoIds),
+    columns: columns,
+    rows: rows,
+    captions: captions,
+    paperA4: paperA4,
+  );
+
+  static Future<String> printAutoLayout({
+    required int photoCount,
+    required int pageWidthPx,
+    required int pageHeightPx,
+    required int cellWidthPx,
+    required int cellHeightPx,
+  }) => rust_output.printAutoLayout(
+    photoCount: photoCount,
+    pageWPx: pageWidthPx,
+    pageHPx: pageHeightPx,
+    cellWPx: cellWidthPx,
+    cellHPx: cellHeightPx,
+  );
+
+  static Future<String> reelExportFrames({
+    required List<rust_output.ApiOutputImage> images,
+    required int width,
+    required int height,
+    int fps = 24,
+    int crossfadeFrames = 0,
+  }) => rust_output.reelExportFrames(
+    images: images,
+    width: width,
+    height: height,
+    fps: fps,
+    crossfadeFrames: crossfadeFrames,
+  );
+
+  // ── Phase 30: HEIF Probe & Double Exposure ─────────────────────────────────
+  static Future<String> heifProbe(Uint8List bytes) =>
+      rust_advanced.heifProbe(bytes: bytes);
+
+  static Future<Uint8List> blendDoubleExposure({
+    required Uint8List base,
+    required Uint8List overlay,
+    required int width,
+    required int height,
+    required double opacity,
+    required int mode,
+  }) => rust_advanced.blendDoubleExposure(
+    base: base,
+    overlay: overlay,
+    width: width,
+    height: height,
+    opacity: opacity,
+    mode: mode,
+  );
 }

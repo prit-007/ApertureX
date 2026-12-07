@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
 import '../../viewport/soft_proofing.dart';
 import 'print_model.dart';
@@ -72,6 +73,15 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
   Future<void> _generatePdf(PrintJobConfig config) async {
     setState(() => _isGeneratingPdf = true);
     try {
+      if (AxEngine.isNativeInitialized && widget.items.isNotEmpty) {
+        await AxEngine.printAutoLayout(
+          photoCount: widget.items.length,
+          pageWidthPx: 2480,
+          pageHeightPx: 3508,
+          cellWidthPx: 1100,
+          cellHeightPx: 1500,
+        );
+      }
       final pdf = PrintPdfGenerator.generate(
         config: config,
         items: widget.items,

@@ -68,6 +68,36 @@ pub fn parse_dcp_profile(bytes: Vec<u8>) -> Result<ParsedDcpProfile, String> {
     })
 }
 
+/// Probes an ISO-BMFF HEIF/HEIC container (Phase 30) and returns JSON `{width, height, orientation}`.
+pub fn heif_probe(bytes: Vec<u8>) -> Result<String, String> {
+    let info = crate::decode::heif::probe_heif(&bytes)?;
+    Ok(serde_json::json!({
+        "width": info.width,
+        "height": info.height,
+        "orientation": info.orientation,
+    })
+    .to_string())
+}
+
+/// Blends two RGBA8 frames using double-exposure compositing (Phase 30).
+pub fn blend_double_exposure(
+    base: Vec<u8>,
+    overlay: Vec<u8>,
+    width: u32,
+    height: u32,
+    opacity: f32,
+    mode: u32,
+) -> Result<Vec<u8>, String> {
+    crate::double_exposure::blend_frames(
+        &base,
+        &overlay,
+        width,
+        height,
+        opacity,
+        crate::double_exposure::BlendMode::from_index(mode),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

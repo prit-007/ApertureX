@@ -9,6 +9,7 @@ pub mod contact_sheet;
 pub mod decode;
 pub mod depth;
 pub mod disk_cache;
+pub mod double_exposure;
 pub mod ed25519;
 pub mod exif;
 pub mod expand;

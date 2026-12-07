@@ -3,7 +3,10 @@ import 'dart:typed_data';
 import 'package:aperturex/edit/active_image.dart';
 import 'package:aperturex/edit/adjustment_layer.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
+import 'package:aperturex/engine/engine.dart';
+import 'package:aperturex/features/denoise/denoise_manager_sheet.dart';
 import 'package:aperturex/features/import/import_sheet.dart';
+import 'package:aperturex/features/places/place_sheet.dart';
 import 'package:aperturex/l10n/app_strings.dart';
 import 'package:aperturex/settings/ai_consent.dart';
 import 'package:aperturex/settings/settings_screen.dart';
@@ -16,6 +19,8 @@ import 'package:aperturex/ui/mask/range_mask_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../helpers/rust_engine.dart';
 
 void main() {
   group('Phase 14-24 UI wiring', () {
@@ -170,5 +175,71 @@ void main() {
       expect(recipe.profileDistortion, closeTo(0.32, 0.001));
       expect(recipe.profileVignetting, closeTo(0.45, 0.001));
     });
+
+    testWidgets('PlaceSheet renders GeoNames import, GPX action, and CC-BY attribution', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: Scaffold(body: PlaceSheet())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('place-import-geonames')), findsOneWidget);
+      expect(find.byKey(const Key('place-import-gpx')), findsOneWidget);
+      expect(find.textContaining('GeoNames (geonames.org), CC-BY 4.0'), findsOneWidget);
+    });
+
+    testWidgets('DenoiseManagerSheet displays models with licence and speed badges', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: DenoiseManagerSheet(
+                initialModels: [
+                  {
+                    'id': 'bm3d-cpu',
+                    'name': 'BM3D Bayer Denoiser',
+                    'licence': 'GPL-3.0',
+                    'speed': 'medium',
+                  },
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('BM3D Bayer Denoiser'), findsOneWidget);
+      expect(find.textContaining('GPL-3.0'), findsOneWidget);
+      expect(find.textContaining('medium'), findsOneWidget);
+    });
+
+    test(
+      'Phase 30 blendDoubleExposure and heifProbe bridge works',
+      () async {
+        await initRustEngine();
+        final base = Uint8List.fromList([0, 0, 0, 255]);
+        final overlay = Uint8List.fromList([200, 100, 50, 255]);
+        final out = await AxEngine.blendDoubleExposure(
+          base: base,
+          overlay: overlay,
+          width: 1,
+          height: 1,
+          opacity: 0.5,
+          mode: 0,
+        );
+        expect(out[0], closeTo(100, 2));
+        expect(
+          () => AxEngine.heifProbe(Uint8List.fromList([1, 2, 3, 4])),
+          throwsA(anything),
+        );
+      },
+      skip: rustEngineSkipReason,
+    );
   });
 }

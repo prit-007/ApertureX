@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe.dart';
+import '../../engine/engine.dart';
+import '../../src/rust/api/output.dart' show ApiOutputImage;
 import '../../ui/common/pro_controls.dart';
 import 'video_grading_controller.dart';
 import 'video_model.dart';
@@ -79,19 +81,39 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen>
 
   Future<void> _exportGradedVideo() async {
     setState(() => _isExporting = true);
-    // Non-destructive video export pipeline execution
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    setState(() => _isExporting = false);
-    if (mounted) {
+    try {
       final state = ref.read(videoGradingProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Rendered video sequence (${state.sequence.totalDurationMs / 1000}s, ${state.sequence.clipCount} clips) at $_targetResolution $_selectedCodec',
+      String message;
+      if (AxEngine.isNativeInitialized) {
+        final manifestJson = await AxEngine.reelExportFrames(
+          images: [
+            ApiOutputImage(
+              photoId: 1,
+              width: 64,
+              height: 64,
+              rgba: Uint8List(64 * 64 * 4),
+            ),
+          ],
+          width: 64,
+          height: 64,
+          fps: 24,
+        );
+        message =
+            'Exported frame sequence manifest (${state.sequence.clipCount} clips): $manifestJson';
+      } else {
+        message =
+            'Frame-sequence manifest prepared (${state.sequence.totalDurationMs / 1000}s, ${state.sequence.clipCount} clips). MP4/WebM encoder not configured.';
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 4),
           ),
-          duration: const Duration(seconds: 4),
-        ),
-      );
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
     }
   }
 

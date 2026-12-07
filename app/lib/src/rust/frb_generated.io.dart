@@ -7,9 +7,11 @@ import 'advanced.dart';
 import 'api/advanced.dart';
 import 'api/blur.dart';
 import 'api/c2pa.dart';
+import 'api/catalog.dart';
 import 'api/color.dart';
 import 'api/compositing.dart';
 import 'api/decode.dart';
+import 'api/denoise.dart';
 import 'api/engine.dart';
 import 'api/exif.dart';
 import 'api/expand.dart';
@@ -24,7 +26,9 @@ import 'api/import.dart';
 import 'api/logging.dart';
 import 'api/mask.dart';
 import 'api/optics.dart';
+import 'api/output.dart';
 import 'api/panorama.dart';
+import 'api/place.dart';
 import 'api/preview.dart';
 import 'api/query.dart';
 import 'api/raw.dart';
@@ -72,6 +76,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiCalibrationParams dco_decode_api_calibration_params(dynamic raw);
 
   @protected
+  ApiContactSheetSummary dco_decode_api_contact_sheet_summary(dynamic raw);
+
+  @protected
   ApiDetectedSpot dco_decode_api_detected_spot(dynamic raw);
 
   @protected
@@ -88,6 +95,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApiLensBlurParams dco_decode_api_lens_blur_params(dynamic raw);
+
+  @protected
+  ApiOutputImage dco_decode_api_output_image(dynamic raw);
 
   @protected
   ApiPanoramaInput dco_decode_api_panorama_input(dynamic raw);
@@ -308,6 +318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ApiGuideLine> dco_decode_list_api_guide_line(dynamic raw);
 
   @protected
+  List<ApiOutputImage> dco_decode_list_api_output_image(dynamic raw);
+
+  @protected
   List<ApiPanoramaInput> dco_decode_list_api_panorama_input(dynamic raw);
 
   @protected
@@ -351,6 +364,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
 
   @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
@@ -561,6 +577,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ApiContactSheetSummary sse_decode_api_contact_sheet_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ApiDetectedSpot sse_decode_api_detected_spot(SseDeserializer deserializer);
 
   @protected
@@ -583,6 +604,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiLensBlurParams sse_decode_api_lens_blur_params(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ApiOutputImage sse_decode_api_output_image(SseDeserializer deserializer);
 
   @protected
   ApiPanoramaInput sse_decode_api_panorama_input(SseDeserializer deserializer);
@@ -835,6 +859,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ApiOutputImage> sse_decode_list_api_output_image(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ApiPanoramaInput> sse_decode_list_api_panorama_input(
     SseDeserializer deserializer,
   );
@@ -890,6 +919,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
 
   @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
@@ -1130,6 +1162,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_api_contact_sheet_summary(
+    ApiContactSheetSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_api_detected_spot(
     ApiDetectedSpot self,
     SseSerializer serializer,
@@ -1156,6 +1194,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_api_lens_blur_params(
     ApiLensBlurParams self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_api_output_image(
+    ApiOutputImage self,
     SseSerializer serializer,
   );
 
@@ -1493,6 +1537,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_api_output_image(
+    List<ApiOutputImage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_api_panorama_input(
     List<ApiPanoramaInput> self,
     SseSerializer serializer,
@@ -1567,6 +1617,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_f_32_strict(
     Float32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
     SseSerializer serializer,
   );
 

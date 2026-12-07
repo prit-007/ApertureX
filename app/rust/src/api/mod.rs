@@ -20,6 +20,7 @@ pub mod import;
 pub mod logging;
 pub mod mask;
 pub mod optics;
+pub mod output;
 pub mod panorama;
 pub mod place;
 pub mod preview;

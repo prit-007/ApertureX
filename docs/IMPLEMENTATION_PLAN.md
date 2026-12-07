@@ -82,21 +82,16 @@ tracking-new, not a carryover from this plan.
 | Photo quality sharpness & closed-eye culling | ADR 0025 | Laplacian variance $\sigma^2$ and YuNet eye openness in `photo_quality_evaluator.dart` |
 | Debounced folder watching / auto-import | ADR 0025 | `AutoImportFolderWatcher` debounced `Directory.watch` in `folder_watcher.dart` |
 
-### 🟡 Partial — none
+### Part II — Engine Subsystems & Format Depth (Phases 14–30)
 
-All previously "partial" items are now wired:
-- #66 RAW lens corrections → called by `decode_from_raw` (closes #66)
-- #59 whites/blacks + Adobe vibrance → rendered (closes #59)
-- #15 wide gamut/P3 → wired into JPEG decode + export pipeline (closes #15)
-- #64 DCP HueSatMap → parsed from DNG files (closes #64)
-- #21 ML runtime → ONNX Runtime + U²-NetP + YuNet (closes #21)
-
-### ⬜ Not started — none
-
-All previously "not started" items are done:
-- #60 Golden-image tolerance corpus → done
-- #67 LGPL dynamic-linking → closed (decided not needed)
-- #69 F-Droid submission → groundwork done
+All Part I items below are superseded/extended by Part II (Phases 14–30):
+- #66 RAW lens corrections & lensfun XML runtime → `optics/lensdb.rs` + `optics_match_lens`
+- #59 whites/blacks + Adobe vibrance → rendered and verified in parity harness
+- #15 wide gamut/P3 → wired into JPEG decode + export pipeline
+- #64 DCP HueSatMap → parsed from DNG files and `.dcp`/`.cube` importer
+- #21 ML runtime → ONNX Runtime + U²-NetP + YuNet + SAM promptable segmentation
+- #60 Golden-image tolerance corpus → `export/parity_test.rs` + `gpu_lut_equivalence_test.dart`
+- #69 F-Droid submission & offline GeoNames / Denoise / Contact Sheet / Print / Reel / HEIF / WebP → tracked in `IMPLEMENTATION_PLAN_LIGHTCRAFT_TO_APERTUREX.md`
 
 ---
 

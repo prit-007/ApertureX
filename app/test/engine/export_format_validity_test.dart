@@ -1,0 +1,44 @@
+import 'dart:typed_data';
+
+import 'package:aperturex/engine/engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+
+import '../helpers/rust_engine.dart';
+
+void main() {
+  setUpAll(initRustEngine);
+
+  test(
+    'PNG and JPEG export formats decode back with matching dimensions',
+    () async {
+      const w = 16;
+      const h = 16;
+      final rgba = Uint8List(w * h * 4);
+      for (var i = 0; i < w * h; i++) {
+        rgba[i * 4] = 120;
+        rgba[i * 4 + 1] = 160;
+        rgba[i * 4 + 2] = 200;
+        rgba[i * 4 + 3] = 255;
+      }
+
+      final pngBytes = await AxEngine.exportPng(rgba: rgba, width: w, height: h);
+      final decodedPng = img.decodePng(pngBytes);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, w);
+      expect(decodedPng.height, h);
+
+      final jpgBytes = await AxEngine.encodeJpegRgba(
+        rgba: rgba,
+        width: w,
+        height: h,
+        quality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgBytes);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, w);
+      expect(decodedJpg.height, h);
+    },
+    skip: rustEngineSkipReason,
+  );
+}

@@ -2179,6 +2179,22 @@ class AppStrings {
         'zh': '人物与人脸...',
       }, 'People & Faces...');
 
+  String get galleryPlacesAndGpx => _t({
+        'es': 'Lugares y pistas GPX...',
+        'de': 'Orte & GPX-Tracks...',
+        'fr': 'Lieux et traces GPX...',
+        'ja': '場所と GPX トラック...',
+        'zh': '地点与 GPX 轨迹...',
+      }, 'Places & GPX...');
+
+  String get settingsDenoiseModels => _t({
+        'es': 'Modelos de reducción de ruido',
+        'de': 'Rauschunterdrückungs-Modelle',
+        'fr': 'Modèles de réduction du bruit',
+        'ja': 'ノイズ除去モデル',
+        'zh': '降噪模型管理器',
+      }, 'Denoise Models...');
+
   String get galleryPhotos => _t({
         'es': 'Fotos',
         'de': 'Fotos',

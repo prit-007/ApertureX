@@ -48,6 +48,27 @@ Future<ParsedCubeLut> parseCubeLut({required String text}) =>
 Future<ParsedDcpProfile> parseDcpProfile({required List<int> bytes}) =>
     RustLib.instance.api.crateApiAdvancedParseDcpProfile(bytes: bytes);
 
+/// Probes an ISO-BMFF HEIF/HEIC container (Phase 30) and returns JSON `{width, height, orientation}`.
+Future<String> heifProbe({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiAdvancedHeifProbe(bytes: bytes);
+
+/// Blends two RGBA8 frames using double-exposure compositing (Phase 30).
+Future<Uint8List> blendDoubleExposure({
+  required List<int> base,
+  required List<int> overlay,
+  required int width,
+  required int height,
+  required double opacity,
+  required int mode,
+}) => RustLib.instance.api.crateApiAdvancedBlendDoubleExposure(
+  base: base,
+  overlay: overlay,
+  width: width,
+  height: height,
+  opacity: opacity,
+  mode: mode,
+);
+
 /// Bridge result for a parsed `.cube` 3D LUT file.
 class ParsedCubeLut {
   final int size;

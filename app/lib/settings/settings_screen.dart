@@ -9,6 +9,7 @@ import '../core/updater/update_dialog.dart';
 import '../engine/engine.dart';
 import '../features/ai_plugins/ai_plugin_store.dart';
 import '../features/ai_plugins/ai_plugins_screen.dart';
+import '../features/denoise/denoise_manager_sheet.dart';
 import '../features/guide/app_guide_screen.dart';
 import '../features/logs/logs_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
@@ -275,6 +276,14 @@ class SettingsScreen extends ConsumerWidget {
                   },
                   child: Text(AppStrings.of(context).settingsClearPreviewCache),
                 ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const Key('settings-denoise-models'),
+                leading: const Icon(Icons.grain_outlined),
+                title: Text(AppStrings.of(context).settingsDenoiseModels),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showAppSheet(context, const DenoiseManagerSheet()),
               ),
               const Divider(height: 1),
               Padding(

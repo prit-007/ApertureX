@@ -85,3 +85,29 @@ pub fn optics_lens_profile(
         vignetting,
     )
 }
+
+/// Matches a shot against a lensfun XML database (Phase 23) and returns JSON `{matched, camera, lens, crop}`.
+pub fn optics_match_lens(
+    xml_bytes: Vec<u8>,
+    exif_strings: Vec<String>,
+    focal: f64,
+    aperture: f64,
+) -> Result<String, String> {
+    let db = crate::optics::lensdb::LensDb::from_xml(&xml_bytes)?;
+    let shot = crate::optics::lensdb::Shot {
+        exif: exif_strings,
+        focal,
+        aperture,
+    };
+    if let Some(p) = db.match_shot(&shot) {
+        Ok(serde_json::json!({
+            "matched": true,
+            "camera": p.camera,
+            "lens": p.lens,
+            "crop": p.crop,
+        })
+        .to_string())
+    } else {
+        Ok(serde_json::json!({ "matched": false }).to_string())
+    }
+}
