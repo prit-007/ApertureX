@@ -29,3 +29,7 @@ pub mod retouch;
 pub mod roi;
 pub mod session;
 pub mod spatial;
+
+#[cfg(test)]
+#[path = "bridge_coverage_test.rs"]
+mod bridge_coverage_test;
