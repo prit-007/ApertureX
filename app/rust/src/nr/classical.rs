@@ -2,11 +2,11 @@
 //! automatic dust/blemish spot detection (Phase 11, LightCraft parity).
 
 #[cfg(test)]
-#[path = "nr/classical_nr_test.rs"]
+#[path = "classical_nr_test.rs"]
 mod classical_nr_test;
 
 #[cfg(test)]
-#[path = "nr/joint_nr_test.rs"]
+#[path = "joint_nr_test.rs"]
 mod joint_nr_test;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

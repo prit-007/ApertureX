@@ -4,6 +4,7 @@ pub mod c2pa;
 pub mod color;
 pub mod compositing;
 pub mod decode;
+pub mod denoise;
 pub mod engine;
 pub mod exif;
 pub mod expand;
