@@ -38,6 +38,16 @@ void main() {
       expect(decodedJpg, isNotNull);
       expect(decodedJpg!.width, w);
       expect(decodedJpg.height, h);
+
+      final webpBytes = await AxEngine.exportEncodeFormat(
+        rgba,
+        width: w,
+        height: h,
+        formatName: 'webp',
+      );
+      expect(webpBytes.length, greaterThan(12));
+      expect(String.fromCharCodes(webpBytes.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(webpBytes.sublist(8, 12)), 'WEBP');
     },
     skip: rustEngineSkipReason,
   );

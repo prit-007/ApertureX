@@ -107,3 +107,46 @@ fn heif_rejects_empty_input() {
         "unexpected error: {err}"
     );
 }
+
+#[test]
+fn heif_decode_decodes_embedded_jpeg_idat_payload() {
+    let rgba = vec![180u8; 8 * 8 * 4];
+    let jpg = crate::export::encode_jpeg(&rgba, 8, 8, 95, &[]).expect("encode jpeg");
+
+    // Build ispe box (26 bytes: 8 header + 10 prefix + 4 width + 4 height)
+    let mut ispe = Vec::new();
+    ispe.extend_from_slice(&26u32.to_be_bytes());
+    ispe.extend_from_slice(b"ispe");
+    ispe.extend_from_slice(&[0u8; 10]);
+    ispe.extend_from_slice(&8u32.to_be_bytes());
+    ispe.extend_from_slice(&8u32.to_be_bytes());
+
+    // Build idat box (4 size + 4 type + jpg payload)
+    let idat_size = (8 + jpg.len()) as u32;
+    let mut idat = Vec::new();
+    idat.extend_from_slice(&idat_size.to_be_bytes());
+    idat.extend_from_slice(b"idat");
+    idat.extend_from_slice(&jpg);
+
+    // Build meta box (4 size + 4 type + 4 fullbox + ispe + idat)
+    let meta_size = (12 + ispe.len() + idat.len()) as u32;
+    let mut meta = Vec::new();
+    meta.extend_from_slice(&meta_size.to_be_bytes());
+    meta.extend_from_slice(b"meta");
+    meta.extend_from_slice(&0u32.to_be_bytes());
+    meta.extend_from_slice(&ispe);
+    meta.extend_from_slice(&idat);
+
+    // Prepend valid 20-byte ftyp box
+    let mut container = Vec::new();
+    container.extend_from_slice(&20u32.to_be_bytes());
+    container.extend_from_slice(b"ftypheic");
+    container.extend_from_slice(&0u32.to_be_bytes());
+    container.extend_from_slice(b"mif1");
+    container.extend_from_slice(&meta);
+
+    let decoded = decode_heif_container(&container).expect("decode embedded idat JPEG");
+    assert_eq!(decoded.width, 8);
+    assert_eq!(decoded.height, 8);
+    assert_eq!(decoded.rgba.len(), 8 * 8 * 4);
+}

@@ -41,6 +41,7 @@ in the app (`flutter_licenses` / `LicenseRegistry`) once code exists.
 | [`ort-sys`](https://crates.io/crates/ort-sys) | =2.0.0-rc.15 | MIT OR Apache-2.0 | Low-level ONNX Runtime bindings and native runtime (`ai` feature; not in the default build) | ✅ |
 | [`zune-jpeg`](https://crates.io/crates/zune-jpeg) | ^0.5.15 | MIT OR Apache-2.0 OR Zlib | Rust JPEG decode for the ROI/proxy path | ✅ |
 | [`image-webp`](https://crates.io/crates/image-webp) | ^0.2.5 | MIT OR Apache-2.0 | Pure-Rust WebP encode (VP8L lossless / VP8 lossy) for the WebP export path | ✅ |
+| [`quick-xml`](https://crates.io/crates/quick-xml) | ^0.30 | MIT | Bounded XML parser for lensfun camera/lens profile databases | ✅ |
 | [`zune-jpegxl`](https://crates.io/crates/zune-jpegxl) | ^0.5.3 | MIT OR Apache-2.0 OR Zlib | Pure-Rust modular JPEG XL encode for the JXL export path | ✅ |
 | [`zune-core`](https://crates.io/crates/zune-core) | ^0.5.4 | MIT OR Apache-2.0 OR Zlib | Shared color/options types for the `zune-jpeg` and `zune-jpegxl` codecs | ✅ |
 | [`Pat David Film Curves`](https://pixls.us) | PIXLS.US / G'MIC | CC-BY-SA-4.0 | Analog film curve reference models and color transfer profiles | ✅ |

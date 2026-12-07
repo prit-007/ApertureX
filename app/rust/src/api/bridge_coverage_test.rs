@@ -1,46 +1,48 @@
 //! Bridge coverage test (Phase 29).
 //!
-//! Asserts that the `api/` module surface is well-formed: no duplicate
-//! module declarations, and the set of API modules is non-empty.
+//! Parses `src/api/mod.rs`, `src/api/*.rs`, and `src/frb_generated.rs` to verify:
+//! 1. Every `api/` module declaration is unique and backed by `src/api/<mod>.rs`.
+//! 2. `src/frb_generated.rs` only calls FFI entrypoints under `crate::api::`.
+//! 3. Every `api/` module has at least one generated binding in `src/frb_generated.rs`.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+fn api_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/api")
+}
+
+fn frb_generated_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/frb_generated.rs")
+}
+
+fn declared_api_modules() -> Vec<String> {
+    let mod_rs = std::fs::read_to_string(api_dir().join("mod.rs")).expect("read src/api/mod.rs");
+    mod_rs
+        .lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            trimmed
+                .strip_prefix("pub mod ")
+                .and_then(|rest| rest.strip_suffix(';'))
+                .map(|m| m.trim().to_string())
+        })
+        .collect()
+}
 
 #[test]
 fn api_mod_has_no_duplicate_declarations() {
-    let modules: &[&str] = &[
-        "advanced",
-        "blur",
-        "c2pa",
-        "catalog",
-        "color",
-        "compositing",
-        "decode",
-        "denoise",
-        "engine",
-        "exif",
-        "expand",
-        "export",
-        "export_options",
-        "faces",
-        "geometry",
-        "head_pose",
-        "histogram",
-        "icc",
-        "import",
-        "logging",
-        "mask",
-        "optics",
-        "panorama",
-        "place",
-        "preview",
-        "query",
-        "raw",
-        "retouch",
-        "roi",
-        "session",
-        "spatial",
-    ];
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for &m in modules {
-        assert!(seen.insert(m), "duplicate api module declaration: {m}");
+    let modules = declared_api_modules();
+    let mut seen = HashSet::new();
+    for m in &modules {
+        assert!(
+            seen.insert(m.as_str()),
+            "duplicate api module declaration: {m}"
+        );
+        assert!(
+            api_dir().join(format!("{m}.rs")).exists(),
+            "missing source file for api module: {m}"
+        );
     }
     assert!(
         !modules.is_empty(),
@@ -49,103 +51,27 @@ fn api_mod_has_no_duplicate_declarations() {
 }
 
 #[test]
-fn internal_modules_are_not_in_api_surface() {
-    // Crate-root modules that are internal-only should not be re-exported
-    // through the api/ bridge surface. These modules live at src/*.rs and
-    // are NOT in api/mod.rs.
-    let internal: &[&str] = &[
-        "advanced",        // src/advanced.rs (internal), not api/advanced.rs
-        "blur",            // src/blur.rs (internal), not api/blur.rs
-        "c2pa",            // src/c2pa.rs (internal)
-        "color",           // src/color.rs (internal)
-        "compositing",     // src/compositing.rs (internal)
-        "decode",          // src/decode.rs (internal)
-        "depth",           // src/depth.rs (internal)
-        "disk_cache",      // src/disk_cache.rs (internal)
-        "ed25519",         // src/ed25519.rs (internal)
-        "exif",            // src/exif.rs (internal)
-        "expand",          // src/expand.rs (internal)
-        "export",          // src/export.rs (internal)
-        "export_options",  // src/export_options.rs (internal)
-        "export_pipeline", // src/export_pipeline.rs (internal)
-        "faces",           // src/faces.rs (internal)
-        "geometry",        // src/geometry.rs (internal)
-        "hdr_merge",       // src/hdr_merge.rs (internal)
-        "head_pose",       // src/head_pose.rs (internal)
-        "histogram",       // src/histogram.rs (internal)
-        "icc",             // src/icc.rs (internal)
-        "inpaint",         // src/inpaint.rs (internal)
-        "mask",            // src/mask.rs (internal)
-        "mask_effects",    // src/mask_effects.rs (internal)
-        "ml",              // src/ml.rs (internal)
-        "nr",              // src/nr.rs (internal)
-        "optics",          // src/optics.rs (internal)
-        "panorama",        // src/panorama.rs (internal)
-        "place",           // src/place.rs (internal)
-        "preview",         // src/preview.rs (internal)
-        "preview_cache",   // src/preview_cache.rs (internal)
-        "raw",             // src/raw.rs (internal)
-        "retouch",         // src/retouch.rs (internal)
-        "segment",         // src/segment.rs (internal)
-        "session",         // src/session.rs (internal)
-        "sha256",          // src/sha256.rs (internal)
-        "sha512",          // src/sha512.rs (internal)
-        "simd",            // src/simd.rs (internal)
-        "spatial",         // src/spatial.rs (internal)
-        "transform",       // src/transform.rs (internal)
-        "u2netp",          // src/u2netp.rs (internal, cfg(feature = "ai"))
-        "ultrahdr",        // src/ultrahdr.rs (internal)
-        "upright",         // src/upright.rs (internal)
-        "validate",        // src/validate.rs (internal)
-        "watermark",       // src/watermark.rs (internal)
-        "yunet",           // src/yunet.rs (internal, cfg(feature = "ai"))
-    ];
-    let api_modules: &[&str] = &[
-        "advanced",
-        "blur",
-        "c2pa",
-        "catalog",
-        "color",
-        "compositing",
-        "decode",
-        "denoise",
-        "engine",
-        "exif",
-        "expand",
-        "export",
-        "export_options",
-        "faces",
-        "geometry",
-        "head_pose",
-        "histogram",
-        "icc",
-        "import",
-        "logging",
-        "mask",
-        "optics",
-        "panorama",
-        "place",
-        "preview",
-        "query",
-        "raw",
-        "retouch",
-        "roi",
-        "session",
-        "spatial",
-    ];
-    for &internal_mod in internal {
-        // These names may legitimately appear in api/ as bridge wrappers
-        // (e.g., api/advanced.rs wraps src/advanced.rs). The bridge surface
-        // is allowed to reference internal modules. What matters is that
-        // no Dart-facing pub fn exists OUTSIDE api/. This test documents
-        // the allow-list of internal modules.
-        let _ = internal_mod;
+fn frb_generated_routes_only_through_api_modules() {
+    let frb = std::fs::read_to_string(frb_generated_path()).expect("read src/frb_generated.rs");
+    let modules = declared_api_modules();
+
+    // Every api/<mod>.rs must have at least one `crate::api::<mod>::` call in frb_generated.rs
+    for m in &modules {
+        let needle = format!("crate::api::{m}::");
+        assert!(
+            frb.contains(&needle),
+            "api/{m}.rs has no generated Dart binding in src/frb_generated.rs (run flutter_rust_bridge_codegen)"
+        );
     }
-    let _ = api_modules;
-    // The meaningful assertion: api/ modules are distinct
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for &m in api_modules {
-        assert!(seen.insert(m), "duplicate api module: {m}");
+
+    // No `wire__crate__<non_api>` FFI entrypoints may bypass src/api/
+    for line in frb.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("fn wire__crate__") {
+            assert!(
+                rest.starts_with("api__"),
+                "FFI wire function bypasses src/api/: fn wire__crate__{rest}"
+            );
+        }
     }
-    assert!(!api_modules.is_empty());
 }
