@@ -818,6 +818,14 @@ class RecipeController extends Notifier<RecipeState> {
     ]);
   }
 
+  /// Replaces all Point Color samples.
+  void setPointColors(List<PointColorDef> samples) {
+    state = state.copyWith(recipe: state.recipe.copyWith(pointColors: samples));
+    _sendState('pointColors', [
+      for (final point in state.recipe.pointColors) point.toJson(),
+    ]);
+  }
+
   /// Dispatches `develop.auto` through the command sink / engine.
   Future<void> autoTone() async {
     const cmd = 'develop.auto';
