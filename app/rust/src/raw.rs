@@ -1465,8 +1465,12 @@ pub mod color {
     }
 }
 
+pub mod gaintable;
 /// Radial optics corrections (ARCHITECTURE §8, step 2).
 ///
+pub mod highlight;
+pub mod semantic;
+
 /// Both models use a 3-term radial polynomial in the normalised radius `r`
 /// (0 at the centre, 1 at the half-diagonal). Distortion follows the standard
 /// Brown–Conrady model; vignetting corrects the radial falloff multiplicatively.
@@ -2523,3 +2527,64 @@ pub(crate) mod tests {
         assert_eq!(b0, 65535);
     }
 }
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// Memoized AI-denoise twin blend (`base + (denoised - base) * amount`),
+/// keyed by thousandths of `amount` (mirroring LightCraft's `Twin`).
+pub struct DenoiseTwin {
+    base: Arc<Vec<f32>>,
+    denoised: Arc<Vec<f32>>,
+    mixes: Mutex<HashMap<u32, Arc<Vec<f32>>>>,
+}
+
+impl DenoiseTwin {
+    pub fn new(base: Arc<Vec<f32>>, denoised: Arc<Vec<f32>>) -> Self {
+        Self {
+            base,
+            denoised,
+            mixes: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn image_for(&self, amount: f32) -> Arc<Vec<f32>> {
+        let a = amount.clamp(0.0, 1.0);
+        let key = (a * 1000.0).round() as u32;
+        if key == 0 {
+            return Arc::clone(&self.base);
+        }
+        if key >= 1000 {
+            return Arc::clone(&self.denoised);
+        }
+        {
+            let guard = self.mixes.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(hit) = guard.get(&key) {
+                return Arc::clone(hit);
+            }
+        }
+        let mixed: Vec<f32> = self
+            .base
+            .iter()
+            .zip(self.denoised.iter())
+            .map(|(&b, &d)| b + (d - b) * a)
+            .collect();
+        let arc = Arc::new(mixed);
+        let mut guard = self.mixes.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.insert(key, Arc::clone(&arc));
+        arc
+    }
+}
+
+#[cfg(test)]
+#[path = "raw/denoise_twin_test.rs"]
+mod denoise_twin_test;
+
+#[cfg(test)]
+#[cfg(test)]
+#[path = "raw/semantic_matte_test.rs"]
+mod semantic_matte_test;
+
+#[cfg(test)]
+#[path = "raw/gain_table_test.rs"]
+mod gain_table_test;

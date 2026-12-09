@@ -3,27 +3,38 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'advanced.dart';
+import 'api/advanced.dart';
 import 'api/blur.dart';
 import 'api/c2pa.dart';
+import 'api/catalog.dart';
 import 'api/color.dart';
 import 'api/compositing.dart';
 import 'api/decode.dart';
+import 'api/denoise.dart';
 import 'api/engine.dart';
 import 'api/exif.dart';
 import 'api/expand.dart';
 import 'api/export.dart';
+import 'api/export_options.dart';
+import 'api/faces.dart';
 import 'api/geometry.dart';
 import 'api/head_pose.dart';
 import 'api/histogram.dart';
 import 'api/icc.dart';
+import 'api/import.dart';
 import 'api/logging.dart';
 import 'api/mask.dart';
 import 'api/optics.dart';
+import 'api/output.dart';
 import 'api/panorama.dart';
+import 'api/place.dart';
 import 'api/preview.dart';
+import 'api/query.dart';
 import 'api/raw.dart';
 import 'api/retouch.dart';
 import 'api/roi.dart';
+import 'api/session.dart';
 import 'api/spatial.dart';
 import 'blur.dart';
 import 'dart:async';
@@ -31,6 +42,7 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'exif.dart';
 import 'frb_generated.dart';
+import 'lib.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import 'watermark.dart';
 
@@ -52,7 +64,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AdvancedGrade dco_decode_advanced_grade(dynamic raw);
+
+  @protected
+  AdvancedGradeSpec dco_decode_advanced_grade_spec(dynamic raw);
+
+  @protected
+  AlbumInfo dco_decode_album_info(dynamic raw);
+
+  @protected
   ApiCalibrationParams dco_decode_api_calibration_params(dynamic raw);
+
+  @protected
+  ApiContactSheetSummary dco_decode_api_contact_sheet_summary(dynamic raw);
+
+  @protected
+  ApiDetectedSpot dco_decode_api_detected_spot(dynamic raw);
+
+  @protected
+  ApiFaceBox dco_decode_api_face_box(dynamic raw);
 
   @protected
   ApiGuideLine dco_decode_api_guide_line(dynamic raw);
@@ -67,6 +97,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiLensBlurParams dco_decode_api_lens_blur_params(dynamic raw);
 
   @protected
+  ApiOutputImage dco_decode_api_output_image(dynamic raw);
+
+  @protected
   ApiPanoramaInput dco_decode_api_panorama_input(dynamic raw);
 
   @protected
@@ -79,10 +112,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiRetouchPatch dco_decode_api_retouch_patch(dynamic raw);
 
   @protected
+  AutoSourcePoint dco_decode_auto_source_point(dynamic raw);
+
+  @protected
   BokehShape dco_decode_bokeh_shape(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AdvancedGradeSpec dco_decode_box_autoadd_advanced_grade_spec(dynamic raw);
 
   @protected
   ApiCalibrationParams dco_decode_box_autoadd_api_calibration_params(
@@ -91,6 +130,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApiLensBlurParams dco_decode_box_autoadd_api_lens_blur_params(dynamic raw);
+
+  @protected
+  AutoSourcePoint dco_decode_box_autoadd_auto_source_point(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -129,10 +171,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  MaskLayer dco_decode_box_autoadd_mask_layer(dynamic raw);
+
+  @protected
+  PhotoInfo dco_decode_box_autoadd_photo_info(dynamic raw);
+
+  @protected
   PreviewBaseSpec dco_decode_box_autoadd_preview_base_spec(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
   BrandedFrame dco_decode_branded_frame(dynamic raw);
@@ -150,10 +204,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   C2paVerifyResult dco_decode_c_2_pa_verify_result(dynamic raw);
 
   @protected
+  Choice dco_decode_choice(dynamic raw);
+
+  @protected
   ColorParams dco_decode_color_params(dynamic raw);
 
   @protected
+  CropFrame dco_decode_crop_frame(dynamic raw);
+
+  @protected
   CurveParams dco_decode_curve_params(dynamic raw);
+
+  @protected
+  DecodedLevelImage dco_decode_decoded_level_image(dynamic raw);
 
   @protected
   DetectedFace dco_decode_detected_face(dynamic raw);
@@ -168,7 +231,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EmbeddedDepthResult dco_decode_embedded_depth_result(dynamic raw);
 
   @protected
+  EngineError dco_decode_engine_error(dynamic raw);
+
+  @protected
   ExportBrandingSpec dco_decode_export_branding_spec(dynamic raw);
+
+  @protected
+  ExportBytes dco_decode_export_bytes(dynamic raw);
+
+  @protected
+  ExportDimensions dco_decode_export_dimensions(dynamic raw);
+
+  @protected
+  ExportPresetInfo dco_decode_export_preset_info(dynamic raw);
 
   @protected
   ExportResult dco_decode_export_result(dynamic raw);
@@ -180,13 +255,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_32(dynamic raw);
 
   @protected
+  F32Array8 dco_decode_f_32_array_8(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
   FaceBox dco_decode_face_box(dynamic raw);
 
   @protected
+  Facet dco_decode_facet(dynamic raw);
+
+  @protected
   GeometryResult dco_decode_geometry_result(dynamic raw);
+
+  @protected
+  HdrEdit dco_decode_hdr_edit(dynamic raw);
 
   @protected
   HdrExposureSpec dco_decode_hdr_exposure_spec(dynamic raw);
@@ -198,13 +282,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  int dco_decode_i_8(dynamic raw);
+
+  @protected
   ImageDims dco_decode_image_dims(dynamic raw);
 
   @protected
   ImageMetadata dco_decode_image_metadata(dynamic raw);
 
   @protected
+  ImportReport dco_decode_import_report(dynamic raw);
+
+  @protected
   LensBlurParams dco_decode_lens_blur_params(dynamic raw);
+
+  @protected
+  LibraryOverview dco_decode_library_overview(dynamic raw);
 
   @protected
   LinearRgbaImage dco_decode_linear_rgba_image(dynamic raw);
@@ -213,7 +306,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AlbumInfo> dco_decode_list_album_info(dynamic raw);
+
+  @protected
+  List<ApiDetectedSpot> dco_decode_list_api_detected_spot(dynamic raw);
+
+  @protected
+  List<ApiFaceBox> dco_decode_list_api_face_box(dynamic raw);
+
+  @protected
   List<ApiGuideLine> dco_decode_list_api_guide_line(dynamic raw);
+
+  @protected
+  List<ApiOutputImage> dco_decode_list_api_output_image(dynamic raw);
 
   @protected
   List<ApiPanoramaInput> dco_decode_list_api_panorama_input(dynamic raw);
@@ -225,16 +330,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ApiRetouchPatch> dco_decode_list_api_retouch_patch(dynamic raw);
 
   @protected
+  List<Choice> dco_decode_list_choice(dynamic raw);
+
+  @protected
   List<DetectedFace> dco_decode_list_detected_face(dynamic raw);
+
+  @protected
+  List<ExportPresetInfo> dco_decode_list_export_preset_info(dynamic raw);
 
   @protected
   List<FaceBox> dco_decode_list_face_box(dynamic raw);
 
   @protected
+  List<Facet> dco_decode_list_facet(dynamic raw);
+
+  @protected
   List<HdrExposureSpec> dco_decode_list_hdr_exposure_spec(dynamic raw);
 
   @protected
+  List<MaskInfo> dco_decode_list_mask_info(dynamic raw);
+
+  @protected
   List<MaskLayer> dco_decode_list_mask_layer(dynamic raw);
+
+  @protected
+  List<PhotoInfo> dco_decode_list_photo_info(dynamic raw);
+
+  @protected
+  List<PresetInfo> dco_decode_list_preset_info(dynamic raw);
 
   @protected
   List<double> dco_decode_list_prim_f_32_loose(dynamic raw);
@@ -243,7 +366,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
 
   @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
+
+  @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
+  Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -252,16 +381,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ProfileEntry> dco_decode_list_profile_entry(dynamic raw);
+
+  @protected
+  List<(double, double)> dco_decode_list_record_f_32_f_32(dynamic raw);
+
+  @protected
   List<(String, double)> dco_decode_list_record_string_f_32(dynamic raw);
 
   @protected
   List<(String, double)> dco_decode_list_record_string_f_64(dynamic raw);
 
   @protected
+  List<RedEyeSpot> dco_decode_list_red_eye_spot(dynamic raw);
+
+  @protected
+  List<RedeyeSpot> dco_decode_list_redeye_spot(dynamic raw);
+
+  @protected
+  List<SpotInfo> dco_decode_list_spot_info(dynamic raw);
+
+  @protected
+  List<UprightGuide> dco_decode_list_upright_guide(dynamic raw);
+
+  @protected
   LutData dco_decode_lut_data(dynamic raw);
 
   @protected
+  MaskInfo dco_decode_mask_info(dynamic raw);
+
+  @protected
   MaskLayer dco_decode_mask_layer(dynamic raw);
+
+  @protected
+  MemoryStats dco_decode_memory_stats(dynamic raw);
 
   @protected
   MuseumFrameTheme dco_decode_museum_frame_theme(dynamic raw);
@@ -271,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  AutoSourcePoint? dco_decode_opt_box_autoadd_auto_source_point(dynamic raw);
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
@@ -296,7 +452,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  PhotoInfo? dco_decode_opt_box_autoadd_photo_info(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
   Float32List? dco_decode_opt_list_prim_f_32_strict(dynamic raw);
@@ -305,7 +470,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  ParsedCubeLut dco_decode_parsed_cube_lut(dynamic raw);
+
+  @protected
+  ParsedDcpProfile dco_decode_parsed_dcp_profile(dynamic raw);
+
+  @protected
+  PhotoInfo dco_decode_photo_info(dynamic raw);
+
+  @protected
+  PresetInfo dco_decode_preset_info(dynamic raw);
+
+  @protected
   PreviewBaseSpec dco_decode_preview_base_spec(dynamic raw);
+
+  @protected
+  PreviewCacheStatsInfo dco_decode_preview_cache_stats_info(dynamic raw);
+
+  @protected
+  ProfileEntry dco_decode_profile_entry(dynamic raw);
+
+  @protected
+  (double, double) dco_decode_record_f_32_f_32(dynamic raw);
 
   @protected
   (String, double) dco_decode_record_string_f_32(dynamic raw);
@@ -314,10 +500,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, double) dco_decode_record_string_f_64(dynamic raw);
 
   @protected
+  RedEyeSpot dco_decode_red_eye_spot(dynamic raw);
+
+  @protected
+  RedeyeSpot dco_decode_redeye_spot(dynamic raw);
+
+  @protected
   RenderedSize dco_decode_rendered_size(dynamic raw);
 
   @protected
   RgbaImage dco_decode_rgba_image(dynamic raw);
+
+  @protected
+  SpotInfo dco_decode_spot_info(dynamic raw);
+
+  @protected
+  ToneCurveInfo dco_decode_tone_curve_info(dynamic raw);
+
+  @protected
+  Treatment dco_decode_treatment(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -332,7 +533,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UprightGuide dco_decode_upright_guide(dynamic raw);
+
+  @protected
   UprightResult dco_decode_upright_result(dynamic raw);
+
+  @protected
+  ViewGeometry dco_decode_view_geometry(dynamic raw);
 
   @protected
   WatermarkAnchor dco_decode_watermark_anchor(dynamic raw);
@@ -354,9 +561,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AdvancedGrade sse_decode_advanced_grade(SseDeserializer deserializer);
+
+  @protected
+  AdvancedGradeSpec sse_decode_advanced_grade_spec(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AlbumInfo sse_decode_album_info(SseDeserializer deserializer);
+
+  @protected
   ApiCalibrationParams sse_decode_api_calibration_params(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ApiContactSheetSummary sse_decode_api_contact_sheet_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ApiDetectedSpot sse_decode_api_detected_spot(SseDeserializer deserializer);
+
+  @protected
+  ApiFaceBox sse_decode_api_face_box(SseDeserializer deserializer);
 
   @protected
   ApiGuideLine sse_decode_api_guide_line(SseDeserializer deserializer);
@@ -377,6 +606,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ApiOutputImage sse_decode_api_output_image(SseDeserializer deserializer);
+
+  @protected
   ApiPanoramaInput sse_decode_api_panorama_input(SseDeserializer deserializer);
 
   @protected
@@ -391,10 +623,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiRetouchPatch sse_decode_api_retouch_patch(SseDeserializer deserializer);
 
   @protected
+  AutoSourcePoint sse_decode_auto_source_point(SseDeserializer deserializer);
+
+  @protected
   BokehShape sse_decode_bokeh_shape(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AdvancedGradeSpec sse_decode_box_autoadd_advanced_grade_spec(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ApiCalibrationParams sse_decode_box_autoadd_api_calibration_params(
@@ -403,6 +643,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApiLensBlurParams sse_decode_box_autoadd_api_lens_blur_params(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoSourcePoint sse_decode_box_autoadd_auto_source_point(
     SseDeserializer deserializer,
   );
 
@@ -453,12 +698,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  MaskLayer sse_decode_box_autoadd_mask_layer(SseDeserializer deserializer);
+
+  @protected
+  PhotoInfo sse_decode_box_autoadd_photo_info(SseDeserializer deserializer);
+
+  @protected
   PreviewBaseSpec sse_decode_box_autoadd_preview_base_spec(
     SseDeserializer deserializer,
   );
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
   BrandedFrame sse_decode_branded_frame(SseDeserializer deserializer);
@@ -478,10 +735,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Choice sse_decode_choice(SseDeserializer deserializer);
+
+  @protected
   ColorParams sse_decode_color_params(SseDeserializer deserializer);
 
   @protected
+  CropFrame sse_decode_crop_frame(SseDeserializer deserializer);
+
+  @protected
   CurveParams sse_decode_curve_params(SseDeserializer deserializer);
+
+  @protected
+  DecodedLevelImage sse_decode_decoded_level_image(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DetectedFace sse_decode_detected_face(SseDeserializer deserializer);
@@ -498,9 +766,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EngineError sse_decode_engine_error(SseDeserializer deserializer);
+
+  @protected
   ExportBrandingSpec sse_decode_export_branding_spec(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ExportBytes sse_decode_export_bytes(SseDeserializer deserializer);
+
+  @protected
+  ExportDimensions sse_decode_export_dimensions(SseDeserializer deserializer);
+
+  @protected
+  ExportPresetInfo sse_decode_export_preset_info(SseDeserializer deserializer);
 
   @protected
   ExportResult sse_decode_export_result(SseDeserializer deserializer);
@@ -512,13 +792,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
+  F32Array8 sse_decode_f_32_array_8(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   FaceBox sse_decode_face_box(SseDeserializer deserializer);
 
   @protected
+  Facet sse_decode_facet(SseDeserializer deserializer);
+
+  @protected
   GeometryResult sse_decode_geometry_result(SseDeserializer deserializer);
+
+  @protected
+  HdrEdit sse_decode_hdr_edit(SseDeserializer deserializer);
 
   @protected
   HdrExposureSpec sse_decode_hdr_exposure_spec(SseDeserializer deserializer);
@@ -530,13 +819,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_i_8(SseDeserializer deserializer);
+
+  @protected
   ImageDims sse_decode_image_dims(SseDeserializer deserializer);
 
   @protected
   ImageMetadata sse_decode_image_metadata(SseDeserializer deserializer);
 
   @protected
+  ImportReport sse_decode_import_report(SseDeserializer deserializer);
+
+  @protected
   LensBlurParams sse_decode_lens_blur_params(SseDeserializer deserializer);
+
+  @protected
+  LibraryOverview sse_decode_library_overview(SseDeserializer deserializer);
 
   @protected
   LinearRgbaImage sse_decode_linear_rgba_image(SseDeserializer deserializer);
@@ -545,7 +843,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<AlbumInfo> sse_decode_list_album_info(SseDeserializer deserializer);
+
+  @protected
+  List<ApiDetectedSpot> sse_decode_list_api_detected_spot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ApiFaceBox> sse_decode_list_api_face_box(SseDeserializer deserializer);
+
+  @protected
   List<ApiGuideLine> sse_decode_list_api_guide_line(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ApiOutputImage> sse_decode_list_api_output_image(
     SseDeserializer deserializer,
   );
 
@@ -565,7 +879,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<Choice> sse_decode_list_choice(SseDeserializer deserializer);
+
+  @protected
   List<DetectedFace> sse_decode_list_detected_face(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ExportPresetInfo> sse_decode_list_export_preset_info(
     SseDeserializer deserializer,
   );
 
@@ -573,12 +895,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FaceBox> sse_decode_list_face_box(SseDeserializer deserializer);
 
   @protected
+  List<Facet> sse_decode_list_facet(SseDeserializer deserializer);
+
+  @protected
   List<HdrExposureSpec> sse_decode_list_hdr_exposure_spec(
     SseDeserializer deserializer,
   );
 
   @protected
+  List<MaskInfo> sse_decode_list_mask_info(SseDeserializer deserializer);
+
+  @protected
   List<MaskLayer> sse_decode_list_mask_layer(SseDeserializer deserializer);
+
+  @protected
+  List<PhotoInfo> sse_decode_list_photo_info(SseDeserializer deserializer);
+
+  @protected
+  List<PresetInfo> sse_decode_list_preset_info(SseDeserializer deserializer);
 
   @protected
   List<double> sse_decode_list_prim_f_32_loose(SseDeserializer deserializer);
@@ -587,13 +921,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
 
   @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
+
+  @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProfileEntry> sse_decode_list_profile_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<(double, double)> sse_decode_list_record_f_32_f_32(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<(String, double)> sse_decode_list_record_string_f_32(
@@ -606,10 +956,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RedEyeSpot> sse_decode_list_red_eye_spot(SseDeserializer deserializer);
+
+  @protected
+  List<RedeyeSpot> sse_decode_list_redeye_spot(SseDeserializer deserializer);
+
+  @protected
+  List<SpotInfo> sse_decode_list_spot_info(SseDeserializer deserializer);
+
+  @protected
+  List<UprightGuide> sse_decode_list_upright_guide(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LutData sse_decode_lut_data(SseDeserializer deserializer);
 
   @protected
+  MaskInfo sse_decode_mask_info(SseDeserializer deserializer);
+
+  @protected
   MaskLayer sse_decode_mask_layer(SseDeserializer deserializer);
+
+  @protected
+  MemoryStats sse_decode_memory_stats(SseDeserializer deserializer);
 
   @protected
   MuseumFrameTheme sse_decode_museum_frame_theme(SseDeserializer deserializer);
@@ -621,6 +991,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  AutoSourcePoint? sse_decode_opt_box_autoadd_auto_source_point(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
@@ -652,7 +1027,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  PhotoInfo? sse_decode_opt_box_autoadd_photo_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
   Float32List? sse_decode_opt_list_prim_f_32_strict(
@@ -663,7 +1049,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  ParsedCubeLut sse_decode_parsed_cube_lut(SseDeserializer deserializer);
+
+  @protected
+  ParsedDcpProfile sse_decode_parsed_dcp_profile(SseDeserializer deserializer);
+
+  @protected
+  PhotoInfo sse_decode_photo_info(SseDeserializer deserializer);
+
+  @protected
+  PresetInfo sse_decode_preset_info(SseDeserializer deserializer);
+
+  @protected
   PreviewBaseSpec sse_decode_preview_base_spec(SseDeserializer deserializer);
+
+  @protected
+  PreviewCacheStatsInfo sse_decode_preview_cache_stats_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProfileEntry sse_decode_profile_entry(SseDeserializer deserializer);
+
+  @protected
+  (double, double) sse_decode_record_f_32_f_32(SseDeserializer deserializer);
 
   @protected
   (String, double) sse_decode_record_string_f_32(SseDeserializer deserializer);
@@ -672,10 +1081,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, double) sse_decode_record_string_f_64(SseDeserializer deserializer);
 
   @protected
+  RedEyeSpot sse_decode_red_eye_spot(SseDeserializer deserializer);
+
+  @protected
+  RedeyeSpot sse_decode_redeye_spot(SseDeserializer deserializer);
+
+  @protected
   RenderedSize sse_decode_rendered_size(SseDeserializer deserializer);
 
   @protected
   RgbaImage sse_decode_rgba_image(SseDeserializer deserializer);
+
+  @protected
+  SpotInfo sse_decode_spot_info(SseDeserializer deserializer);
+
+  @protected
+  ToneCurveInfo sse_decode_tone_curve_info(SseDeserializer deserializer);
+
+  @protected
+  Treatment sse_decode_treatment(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -690,7 +1114,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UprightGuide sse_decode_upright_guide(SseDeserializer deserializer);
+
+  @protected
   UprightResult sse_decode_upright_result(SseDeserializer deserializer);
+
+  @protected
+  ViewGeometry sse_decode_view_geometry(SseDeserializer deserializer);
 
   @protected
   WatermarkAnchor sse_decode_watermark_anchor(SseDeserializer deserializer);
@@ -714,10 +1144,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_advanced_grade(AdvancedGrade self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_advanced_grade_spec(
+    AdvancedGradeSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_album_info(AlbumInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_api_calibration_params(
     ApiCalibrationParams self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_api_contact_sheet_summary(
+    ApiContactSheetSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_api_detected_spot(
+    ApiDetectedSpot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_api_face_box(ApiFaceBox self, SseSerializer serializer);
 
   @protected
   void sse_encode_api_guide_line(ApiGuideLine self, SseSerializer serializer);
@@ -737,6 +1194,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_api_lens_blur_params(
     ApiLensBlurParams self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_api_output_image(
+    ApiOutputImage self,
     SseSerializer serializer,
   );
 
@@ -762,10 +1225,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_auto_source_point(
+    AutoSourcePoint self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bokeh_shape(BokehShape self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_advanced_grade_spec(
+    AdvancedGradeSpec self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_api_calibration_params(
@@ -776,6 +1251,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_api_lens_blur_params(
     ApiLensBlurParams self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_auto_source_point(
+    AutoSourcePoint self,
     SseSerializer serializer,
   );
 
@@ -843,6 +1324,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_mask_layer(
+    MaskLayer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_photo_info(
+    PhotoInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_preview_base_spec(
     PreviewBaseSpec self,
     SseSerializer serializer,
@@ -850,6 +1343,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_branded_frame(BrandedFrame self, SseSerializer serializer);
@@ -879,10 +1378,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_choice(Choice self, SseSerializer serializer);
+
+  @protected
   void sse_encode_color_params(ColorParams self, SseSerializer serializer);
 
   @protected
+  void sse_encode_crop_frame(CropFrame self, SseSerializer serializer);
+
+  @protected
   void sse_encode_curve_params(CurveParams self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_decoded_level_image(
+    DecodedLevelImage self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_detected_face(DetectedFace self, SseSerializer serializer);
@@ -903,8 +1414,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_engine_error(EngineError self, SseSerializer serializer);
+
+  @protected
   void sse_encode_export_branding_spec(
     ExportBrandingSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_export_bytes(ExportBytes self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_export_dimensions(
+    ExportDimensions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_export_preset_info(
+    ExportPresetInfo self,
     SseSerializer serializer,
   );
 
@@ -918,16 +1447,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_32_array_8(F32Array8 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_face_box(FaceBox self, SseSerializer serializer);
 
   @protected
+  void sse_encode_facet(Facet self, SseSerializer serializer);
+
+  @protected
   void sse_encode_geometry_result(
     GeometryResult self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_hdr_edit(HdrEdit self, SseSerializer serializer);
 
   @protected
   void sse_encode_hdr_exposure_spec(
@@ -942,14 +1480,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_i_8(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_image_dims(ImageDims self, SseSerializer serializer);
 
   @protected
   void sse_encode_image_metadata(ImageMetadata self, SseSerializer serializer);
 
   @protected
+  void sse_encode_import_report(ImportReport self, SseSerializer serializer);
+
+  @protected
   void sse_encode_lens_blur_params(
     LensBlurParams self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_overview(
+    LibraryOverview self,
     SseSerializer serializer,
   );
 
@@ -963,8 +1513,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_album_info(
+    List<AlbumInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_api_detected_spot(
+    List<ApiDetectedSpot> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_api_face_box(
+    List<ApiFaceBox> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_api_guide_line(
     List<ApiGuideLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_api_output_image(
+    List<ApiOutputImage> self,
     SseSerializer serializer,
   );
 
@@ -987,13 +1561,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_choice(List<Choice> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_detected_face(
     List<DetectedFace> self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_list_export_preset_info(
+    List<ExportPresetInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_face_box(List<FaceBox> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_facet(List<Facet> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_hdr_exposure_spec(
@@ -1002,8 +1588,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_mask_info(List<MaskInfo> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_mask_layer(
     List<MaskLayer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_photo_info(
+    List<PhotoInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_preset_info(
+    List<PresetInfo> self,
     SseSerializer serializer,
   );
 
@@ -1020,8 +1621,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_32_strict(
     Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_64_strict(
+    Uint64List self,
     SseSerializer serializer,
   );
 
@@ -1031,6 +1644,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_entry(
+    List<ProfileEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_f_32_f_32(
+    List<(double, double)> self,
     SseSerializer serializer,
   );
 
@@ -1047,10 +1672,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_red_eye_spot(
+    List<RedEyeSpot> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_redeye_spot(
+    List<RedeyeSpot> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_spot_info(List<SpotInfo> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_upright_guide(
+    List<UprightGuide> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_lut_data(LutData self, SseSerializer serializer);
 
   @protected
+  void sse_encode_mask_info(MaskInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_mask_layer(MaskLayer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_memory_stats(MemoryStats self, SseSerializer serializer);
 
   @protected
   void sse_encode_museum_frame_theme(
@@ -1066,6 +1718,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_auto_source_point(
+    AutoSourcePoint? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
@@ -1101,7 +1759,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_photo_info(
+    PhotoInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_f_32_strict(
@@ -1116,8 +1786,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_parsed_cube_lut(ParsedCubeLut self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_parsed_dcp_profile(
+    ParsedDcpProfile self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_photo_info(PhotoInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_preset_info(PresetInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_preview_base_spec(
     PreviewBaseSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_preview_cache_stats_info(
+    PreviewCacheStatsInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_profile_entry(ProfileEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_f_32_f_32(
+    (double, double) self,
     SseSerializer serializer,
   );
 
@@ -1134,10 +1834,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_red_eye_spot(RedEyeSpot self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_redeye_spot(RedeyeSpot self, SseSerializer serializer);
+
+  @protected
   void sse_encode_rendered_size(RenderedSize self, SseSerializer serializer);
 
   @protected
   void sse_encode_rgba_image(RgbaImage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_spot_info(SpotInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tone_curve_info(ToneCurveInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_treatment(Treatment self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -1152,7 +1867,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
+  void sse_encode_upright_guide(UprightGuide self, SseSerializer serializer);
+
+  @protected
   void sse_encode_upright_result(UprightResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_view_geometry(ViewGeometry self, SseSerializer serializer);
 
   @protected
   void sse_encode_watermark_anchor(

@@ -1,7 +1,7 @@
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/edit/retouch_patch.dart';
 import 'package:aperturex/ui/common/retouch_controls.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -155,4 +155,25 @@ void main() {
       }
     },
   );
+
+  testWidgets('RetouchControls renders Remove, Fill, Detect Dust, and Detect Blemishes', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(body: RetouchControls()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('retouch-detect-dust')), findsOneWidget);
+    expect(find.byKey(const Key('retouch-detect-blemishes')), findsOneWidget);
+    expect(find.byKey(const Key('retouch-add-redeye')), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text('Fill'), findsOneWidget);
+  });
 }

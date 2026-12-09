@@ -31,7 +31,7 @@ void main() {
 
     expect(find.text('Copy Settings'), findsOneWidget);
     expect(find.text('Light / Basic Tone'), findsOneWidget);
-    expect(find.text('Color & Grading'), findsOneWidget);
+    expect(find.text('Color (White Balance)'), findsOneWidget);
     expect(find.text('Select All'), findsOneWidget);
     expect(find.text('Modified Only'), findsOneWidget);
 
@@ -40,11 +40,15 @@ void main() {
     await tester.pumpAndSettle();
 
     // Scroll down to reveal the confirm button
-    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    final btn = find.byKey(const Key('copy-settings-confirm-btn'));
+    await tester.scrollUntilVisible(
+      btn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     // Tap "Copy" button
-    final btn = find.byKey(const Key('copy-settings-confirm-btn'));
     await tester.tap(btn);
     await tester.pumpAndSettle();
 

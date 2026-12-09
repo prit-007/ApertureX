@@ -74,4 +74,28 @@ void main() {
 
     expect(find.text('No photo loaded for auto-upright'), findsOneWidget);
   });
+
+  testWidgets('GeometryControls perspective subtab renders Upright mode chips', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: GeometryControls(subTab: GeometrySubTab.perspective),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('geometry-upright-off')), findsOneWidget);
+    expect(find.byKey(const Key('geometry-upright-auto')), findsOneWidget);
+    expect(find.byKey(const Key('geometry-upright-guided')), findsOneWidget);
+    expect(find.byKey(const Key('geometry-upright-level')), findsOneWidget);
+    expect(find.byKey(const Key('geometry-upright-vertical')), findsOneWidget);
+    expect(find.byKey(const Key('geometry-upright-full')), findsOneWidget);
+  });
 }

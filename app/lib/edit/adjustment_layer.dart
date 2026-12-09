@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset;
 import 'package:flutter/foundation.dart' show listEquals;
 
+import 'brush_mask_params.dart';
+import 'mask_effect.dart';
+
 /// Mask kinds (must match the Rust `MASK_*` constants).
 enum MaskKind {
   linear,
@@ -386,6 +389,10 @@ class AdjustmentLayer {
     this.gradeBalance = 0,
     this.aiIntent,
     this.originAssetId,
+    this.refine = 0.0,
+    this.matteKind,
+    this.effectId,
+    this.brushSettings,
   });
 
   factory AdjustmentLayer.fromJson(Map<String, Object?> json) {
@@ -441,6 +448,9 @@ class AdjustmentLayer {
       gradeBalance: d('gradeBalance'),
       aiIntent: json['aiIntent'] as String?,
       originAssetId: json['originAssetId'] as String?,
+      refine: (json['refine'] as num?)?.toDouble() ?? 0.0,
+      matteKind: (json['matteKind'] as num?)?.toInt(),
+      effectId: json['effectId'] as String?,
     );
   }
 
@@ -656,6 +666,10 @@ class AdjustmentLayer {
 
   /// ID of the asset where this layer was originally inferred.
   final String? originAssetId;
+  final double refine;
+  final int? matteKind;
+  final String? effectId;
+  final BrushSettings? brushSettings;
 
   AdjustmentLayer copyWith({
     MaskKind? maskKind,
@@ -686,6 +700,9 @@ class AdjustmentLayer {
     double? gradeBalance,
     String? aiIntent,
     String? originAssetId,
+    double? refine,
+    int? matteKind,
+    String? effectId,
   }) => AdjustmentLayer(
     maskKind: maskKind ?? this.maskKind,
     maskParams: maskParams ?? this.maskParams,
@@ -714,6 +731,9 @@ class AdjustmentLayer {
     gradeBalance: gradeBalance ?? this.gradeBalance,
     aiIntent: aiIntent ?? this.aiIntent,
     originAssetId: originAssetId ?? this.originAssetId,
+    refine: refine ?? this.refine,
+    matteKind: matteKind ?? this.matteKind,
+    effectId: effectId ?? this.effectId,
   );
 
   /// Grade fields reset to neutral. A grouped member hands its grade to the
@@ -740,6 +760,10 @@ class AdjustmentLayer {
     gradeBalance: 0,
   );
 
+  /// The brush layout this mask uses (the auto brush carries a longer header).
+  BrushMaskLayout get brushLayout =>
+      BrushMaskLayout.forAuto(maskKind == MaskKind.autoBrush);
+
   /// For brush masks: base radius (default 0.06).
   double get brushRadius => maskParams.isNotEmpty ? maskParams[0] : 0.06;
 
@@ -747,13 +771,19 @@ class AdjustmentLayer {
   double get brushFeather => maskParams.length > 1 ? maskParams[1] : 0.25;
 
   /// For brush masks: count of stroke points.
-  int get brushPointCount => maskParams.length > 2 ? maskParams[2].toInt() : 0;
+  int get brushPointCount => brushPointCountOf(maskParams, layout: brushLayout);
 
   /// Returns a copy with updated brush radius (clamped 0.01..0.5).
   AdjustmentLayer withBrushRadius(double radius) {
     final p = [...maskParams];
     if (p.isEmpty) {
-      p.addAll([radius.clamp(0.01, 0.5), 0.25, 0]);
+      p.addAll(
+        emptyBrushParams(
+          layout: brushLayout,
+          radius: radius.clamp(0.01, 0.5),
+          feather: 0.25,
+        ),
+      );
     } else {
       p[0] = radius.clamp(0.01, 0.5);
     }
@@ -770,54 +800,39 @@ class AdjustmentLayer {
     return copyWith(maskParams: p);
   }
 
+  /// The colour tolerance of the auto brush (normalised RGB distance).
+  double get autoBrushTolerance =>
+      maskParams.length > 2 ? maskParams[2] : defaultAutoBrushTolerance;
+
+  /// The colour sampled under the first point of an auto brush stroke.
+  List<double> get autoBrushSample =>
+      maskParams.length > 5 ? maskParams.sublist(3, 6) : const <double>[-1, -1, -1];
+
   /// Clears all stroke points from a brush mask, preserving radius and feather.
   AdjustmentLayer withClearedStrokes() {
-    final r = brushRadius;
-    final f = brushFeather;
-    return copyWith(maskParams: [r, f, 0.0]);
+    return copyWith(
+      maskParams: emptyBrushParams(
+        layout: brushLayout,
+        radius: brushRadius,
+        feather: brushFeather,
+        tolerance: autoBrushTolerance,
+        sampleRgb: autoBrushSample,
+      ),
+    );
   }
 
   /// Erases stroke points within distance [eraseRadius] of normalized [nx], [ny].
   AdjustmentLayer withErasedNear(double nx, double ny, double eraseRadius) {
-    if (maskParams.length < 3) return this;
-    final r = brushRadius;
-    final f = brushFeather;
-    final count = brushPointCount;
-    if (count == 0 || maskParams.length < 3 + count * 3) return this;
-
-    final remaining = <double>[];
-    final pts = maskParams.sublist(3, 3 + count * 3);
-    final rSq = eraseRadius * eraseRadius;
-    var lastErased = false;
-    for (var i = 0; i < pts.length; i += 3) {
-      final px = pts[i];
-      final py = pts[i + 1];
-      final pr = pts[i + 2];
-      if (px < 0) {
-        if (remaining.isNotEmpty && remaining[remaining.length - 3] >= 0) {
-          remaining.addAll([-1.0, -1.0, -1.0]);
-        }
-        lastErased = false;
-        continue;
-      }
-      final dx = px - nx;
-      final dy = py - ny;
-      final distSq = dx * dx + dy * dy;
-      if (distSq > rSq) {
-        if (lastErased && remaining.isNotEmpty && remaining[remaining.length - 3] >= 0) {
-          remaining.addAll([-1.0, -1.0, -1.0]);
-        }
-        remaining.addAll([px, py, pr]);
-        lastErased = false;
-      } else {
-        lastErased = true;
-      }
-    }
-    while (remaining.length >= 3 && remaining[remaining.length - 3] < 0) {
-      remaining.removeRange(remaining.length - 3, remaining.length);
-    }
-    final newCount = remaining.length ~/ 3;
-    return copyWith(maskParams: [r, f, newCount.toDouble(), ...remaining]);
+    if (maskParams.length < brushLayout.pointsIndex) return this;
+    final params = eraseBrushStroke(
+      maskParams,
+      nx: nx,
+      ny: ny,
+      eraseRadius: eraseRadius,
+      layout: brushLayout,
+    );
+    if (identical(params, maskParams)) return this;
+    return copyWith(maskParams: params);
   }
 
   /// For linear gradient masks: start coordinate.
@@ -1139,6 +1154,9 @@ class AdjustmentLayer {
     'gradeBalance': gradeBalance,
     if (aiIntent != null) 'aiIntent': aiIntent,
     if (originAssetId != null) 'originAssetId': originAssetId,
+    if (refine != 0.0) 'refine': refine,
+    if (matteKind != null) 'matteKind': matteKind,
+    if (effectId != null) 'effectId': effectId,
   };
 
   @override
@@ -1170,7 +1188,10 @@ class AdjustmentLayer {
       other.gradeBlending == gradeBlending &&
       other.gradeBalance == gradeBalance &&
       other.aiIntent == aiIntent &&
-      other.originAssetId == originAssetId;
+      other.originAssetId == originAssetId &&
+      other.refine == refine &&
+      other.matteKind == matteKind &&
+      other.effectId == effectId;
 
   /// Cached hash: [maskBlob] is up to tens of kilobytes and `hashCode` is
   /// consulted on every recipe tick (lists in `baseKeyOf`/`gradeKeyOf`).
@@ -1196,6 +1217,9 @@ class AdjustmentLayer {
     shadows,
     aiIntent,
     originAssetId,
+    refine,
+    matteKind,
+    effectId,
     Object.hash(
       gradeShadowHue,
       gradeShadowSat,

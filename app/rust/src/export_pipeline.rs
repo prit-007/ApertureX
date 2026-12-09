@@ -53,6 +53,10 @@ pub struct ExportRecipe {
     pub hsl: [f32; 24],
     pub lut_atlas: Vec<u8>,
     pub lut_size: u32,
+    pub treatment: crate::advanced::Treatment,
+    pub bw_mix: [f32; 8],
+    pub hdr: crate::advanced::HdrEdit,
+    pub redeye: Vec<crate::advanced::RedEyeSpot>,
 }
 
 /// A graded frame ready to encode (post-geometry dimensions).
@@ -150,6 +154,9 @@ pub fn run_export_single(recipe: &ExportRecipe, src: &[u8], w: usize, h: usize) 
             crate::retouch::apply_patch(&mut buf, gw, gh, patch);
         }
     }
+    if !recipe.redeye.is_empty() {
+        buf = crate::advanced::apply_redeye(&buf, gw, gh, &recipe.redeye);
+    }
     if !recipe.blur.is_neutral() {
         let mut blur_params = recipe.blur;
         if blur_params.sample_count < 64 {
@@ -172,6 +179,7 @@ pub fn run_export_single(recipe: &ExportRecipe, src: &[u8], w: usize, h: usize) 
         None
     };
     grade_in_place(&mut buf, grade, &recipe.curves, &recipe.hsl, lut);
+    apply_advanced_grade_in_place(&mut buf, recipe.treatment, &recipe.bw_mix, &recipe.hdr);
     ExportFrame {
         rgba: buf,
         width: gw as u32,
@@ -210,9 +218,14 @@ pub fn run_export_tiled(
         frame = optics::apply_optics(&frame, gw, gh, recipe.optics);
     }
     if !recipe.retouch.is_empty() {
-        for patch in &recipe.retouch {
-            crate::retouch::apply_patch(&mut frame, gw, gh, patch);
+        let mut _win = (0, gh);
+        for p in &recipe.retouch {
+            _win = crate::retouch::window_for_reads(gw, gh, p, _win.0, _win.1);
         }
+        frame = crate::retouch::apply_retouch(&frame, gw, gh, &recipe.retouch);
+    }
+    if !recipe.redeye.is_empty() {
+        frame = crate::advanced::apply_redeye(&frame, gw, gh, &recipe.redeye);
     }
     if !recipe.blur.is_neutral() {
         let mut blur_params = recipe.blur;
@@ -251,6 +264,7 @@ pub fn run_export_tiled(
             None
         };
         grade_in_place(&mut frame, grade, &recipe.curves, &recipe.hsl, lut);
+        apply_advanced_grade_in_place(&mut frame, recipe.treatment, &recipe.bw_mix, &recipe.hdr);
         if let Some(p) = progress {
             p.store(1000, Ordering::Release);
         }
@@ -285,6 +299,7 @@ pub fn run_export_tiled(
             None
         };
         grade_in_place(&mut band, grade, &recipe.curves, &recipe.hsl, lut);
+        apply_advanced_grade_in_place(&mut band, recipe.treatment, &recipe.bw_mix, &recipe.hdr);
         out[y0 * gw * 4..(y0 + bh) * gw * 4].copy_from_slice(&band);
         y0 += bh;
         if let Some(p) = progress {
@@ -300,6 +315,31 @@ pub fn run_export_tiled(
         width: gw as u32,
         height: gh as u32,
     }))
+}
+
+/// Clone-on-demand export finish: avoids allocating a second buffer unless
+/// output sharpening or a border is engaged.
+pub fn finish_export_frame(
+    frame: ExportFrame,
+    sharpen: crate::export_options::SharpenFor,
+    amount: crate::export_options::SharpenAmount,
+    border_px: u32,
+    border_rgba: [u8; 4],
+) -> ExportFrame {
+    let (rgba, nw, nh) = crate::export_options::finish_8bit(
+        frame.rgba,
+        frame.width as usize,
+        frame.height as usize,
+        sharpen,
+        amount,
+        border_px,
+        border_rgba,
+    );
+    ExportFrame {
+        rgba,
+        width: nw as u32,
+        height: nh as u32,
+    }
 }
 
 /// Point-wise grade in place — the shared colour stage for single and banded
@@ -329,6 +369,79 @@ fn grade_in_place(
             px[2] = graded[2];
         });
     }
+}
+
+fn apply_advanced_grade_in_place(
+    buf: &mut [u8],
+    treatment: crate::advanced::Treatment,
+    bw_mix: &[f32; 8],
+    hdr: &crate::advanced::HdrEdit,
+) {
+    let adv = crate::color::AdvancedGrade {
+        treatment,
+        bw_mix: *bw_mix,
+        hdr: *hdr,
+    };
+    if adv.is_neutral() {
+        return;
+    }
+    buf.par_chunks_exact_mut(4).for_each(|px| {
+        let rgb = crate::color::apply_advanced(
+            [
+                px[0] as f32 / 255.0,
+                px[1] as f32 / 255.0,
+                px[2] as f32 / 255.0,
+            ],
+            &adv,
+        );
+        px[0] = (rgb[0] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[1] = (rgb[1] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[2] = (rgb[2] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+    });
+}
+
+/// Applies Phase 30 camera calibration in place during export.
+pub fn apply_calibration_in_place(buf: &mut [u8], calib: &crate::color::CalibrationParams) {
+    if calib.shadow_tint == 0.0
+        && calib.red_hue == 0.0
+        && calib.red_sat == 0.0
+        && calib.green_hue == 0.0
+        && calib.green_sat == 0.0
+        && calib.blue_hue == 0.0
+        && calib.blue_sat == 0.0
+    {
+        return;
+    }
+    buf.par_chunks_exact_mut(4).for_each(|px| {
+        let rgb = crate::color::apply_calibration(
+            [
+                px[0] as f32 / 255.0,
+                px[1] as f32 / 255.0,
+                px[2] as f32 / 255.0,
+            ],
+            calib,
+        );
+        px[0] = (rgb[0] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[1] = (rgb[1] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        px[2] = (rgb[2] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+    });
+}
+
+/// Applies Phase 30 double-exposure compositing in place during export.
+pub fn apply_double_exposure_in_place(
+    buf: &mut [u8],
+    overlay: &[u8],
+    width: u32,
+    height: u32,
+    opacity: f32,
+    mode: crate::double_exposure::BlendMode,
+) -> Result<(), String> {
+    if opacity <= 0.0 {
+        return Ok(());
+    }
+    let blended = crate::double_exposure::blend_frames(buf, overlay, width, height, opacity, mode)?;
+    buf.copy_from_slice(&blended);
+    Ok(())
 }
 
 /// Estimates depth from a downscaled proxy without cloning the multi-megapixel frame (P4).
@@ -460,6 +573,10 @@ mod tests {
             hsl: [0.0; 24],
             lut_atlas: vec![],
             lut_size: 0,
+            treatment: crate::advanced::Treatment::Color,
+            bw_mix: [0.0; 8],
+            hdr: crate::advanced::HdrEdit::default(),
+            redeye: Vec::new(),
         }
     }
 
@@ -478,6 +595,10 @@ mod tests {
             hsl: [0.0; 24],
             lut_atlas: vec![],
             lut_size: 0,
+            treatment: crate::advanced::Treatment::Color,
+            bw_mix: [0.0; 8],
+            hdr: crate::advanced::HdrEdit::default(),
+            redeye: Vec::new(),
         }
     }
 
@@ -718,5 +839,29 @@ mod tests {
         assert_eq!(out.width, w as u32);
         assert_eq!(out.height, h as u32);
         assert!(!out.rgba.is_empty());
+    }
+
+    #[test]
+    fn calibration_and_double_exposure_shift_export_pixels() {
+        let mut buf = vec![40u8, 40, 40, 255];
+        let calib = crate::color::CalibrationParams {
+            shadow_tint: 60.0,
+            ..Default::default()
+        };
+        apply_calibration_in_place(&mut buf, &calib);
+        assert_ne!(buf, vec![40u8, 40, 40, 255]);
+
+        let overlay = vec![200u8, 100, 50, 255];
+        let before = buf.clone();
+        apply_double_exposure_in_place(
+            &mut buf,
+            &overlay,
+            1,
+            1,
+            0.5,
+            crate::double_exposure::BlendMode::Screen,
+        )
+        .unwrap();
+        assert_ne!(buf, before);
     }
 }

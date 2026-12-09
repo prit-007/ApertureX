@@ -22,6 +22,7 @@ import '../../edit/active_image.dart'
 import '../../edit/ai_mask_resolver.dart';
 import '../../gallery/gallery_controller.dart' show gallerySourceProvider;
 import 'app_sheet.dart';
+import 'camera_profile_import_sheet.dart';
 import 'copy_settings_sheet.dart';
 import 'looks_sheet.dart';
 import 'lut_export_sheet.dart';
@@ -452,6 +453,13 @@ class SettingsSheet extends ConsumerWidget {
               onTap: () => showAppSheet(context, const XmpImportSheet()),
             ),
             _Action(
+              key: const Key('settings-import-camera-profile'),
+              icon: Icons.camera_enhance_outlined,
+              title: 'Import camera profile (.dcp / .cube)',
+              onTap: () =>
+                  showAppSheet(context, const CameraProfileImportSheet()),
+            ),
+            _Action(
               icon: Icons.auto_fix_high,
               title: 'Browse looks',
               onTap: () => showAppSheet(context, const LooksSheet()),
@@ -611,6 +619,7 @@ class SettingsSheet extends ConsumerWidget {
 
 class _Action extends StatelessWidget {
   const _Action({
+    super.key,
     required this.icon,
     required this.title,
     required this.onTap,

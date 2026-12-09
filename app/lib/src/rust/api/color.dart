@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `to_core`, `to_hsl24`, `to_set`, `try_to_hsl24`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `to_core`, `to_core`, `to_hsl24`, `to_set`, `try_to_hsl24`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`
 
 /// Bakes the grade (tone curves + HSL mix) into a 3D LUT atlas.
 Future<LutData> bakeLut3D({
@@ -21,6 +21,21 @@ Future<LutData> bakeLut3D({
   params: params,
   curves: curves,
   hsl: hsl,
+);
+
+/// Bakes the grade + point-wise [`AdvancedGradeSpec`] (B&W + HDR) into a 3D LUT atlas.
+Future<LutData> bakeLut3DAdvanced({
+  required int size,
+  required ColorParams params,
+  required CurveParams curves,
+  required List<double> hsl,
+  required AdvancedGradeSpec advanced,
+}) => RustLib.instance.api.crateApiColorBakeLut3DAdvanced(
+  size: size,
+  params: params,
+  curves: curves,
+  hsl: hsl,
+  advanced: advanced,
 );
 
 /// Applies the same pipeline (tone curves + HSL) per-pixel over RGBA — the
@@ -161,6 +176,58 @@ Future<Map<String, double>> matchReferenceLook({
   refH: refH,
 );
 
+/// Bridge struct for the point-wise advanced grade (B&W treatment + HDR edit).
+class AdvancedGradeSpec {
+  final int treatment;
+  final Float32List bwMix;
+  final double hdrMaxEv;
+  final double hdrSdrBrightness;
+  final double hdrSdrContrast;
+  final double hdrSdrHighlights;
+  final double hdrSdrShadows;
+  final double hdrSdrWhites;
+  final double hdrSdrClarity;
+
+  const AdvancedGradeSpec({
+    required this.treatment,
+    required this.bwMix,
+    required this.hdrMaxEv,
+    required this.hdrSdrBrightness,
+    required this.hdrSdrContrast,
+    required this.hdrSdrHighlights,
+    required this.hdrSdrShadows,
+    required this.hdrSdrWhites,
+    required this.hdrSdrClarity,
+  });
+
+  @override
+  int get hashCode =>
+      treatment.hashCode ^
+      bwMix.hashCode ^
+      hdrMaxEv.hashCode ^
+      hdrSdrBrightness.hashCode ^
+      hdrSdrContrast.hashCode ^
+      hdrSdrHighlights.hashCode ^
+      hdrSdrShadows.hashCode ^
+      hdrSdrWhites.hashCode ^
+      hdrSdrClarity.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdvancedGradeSpec &&
+          runtimeType == other.runtimeType &&
+          treatment == other.treatment &&
+          bwMix == other.bwMix &&
+          hdrMaxEv == other.hdrMaxEv &&
+          hdrSdrBrightness == other.hdrSdrBrightness &&
+          hdrSdrContrast == other.hdrSdrContrast &&
+          hdrSdrHighlights == other.hdrSdrHighlights &&
+          hdrSdrShadows == other.hdrSdrShadows &&
+          hdrSdrWhites == other.hdrSdrWhites &&
+          hdrSdrClarity == other.hdrSdrClarity;
+}
+
 /// Camera calibration parameters across the bridge.
 class ApiCalibrationParams {
   final double shadowTint;
@@ -284,6 +351,9 @@ class ColorParams {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
+  final double gradeGlobalHue;
+  final double gradeGlobalSat;
+  final double gradeGlobalLum;
 
   const ColorParams({
     required this.exposure,
@@ -307,6 +377,9 @@ class ColorParams {
     required this.gradeHighlightLum,
     required this.gradeBlending,
     required this.gradeBalance,
+    required this.gradeGlobalHue,
+    required this.gradeGlobalSat,
+    required this.gradeGlobalLum,
   });
 
   static Future<ColorParams> default_() =>
@@ -337,7 +410,10 @@ class ColorParams {
       gradeHighlightSat.hashCode ^
       gradeHighlightLum.hashCode ^
       gradeBlending.hashCode ^
-      gradeBalance.hashCode;
+      gradeBalance.hashCode ^
+      gradeGlobalHue.hashCode ^
+      gradeGlobalSat.hashCode ^
+      gradeGlobalLum.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -364,7 +440,10 @@ class ColorParams {
           gradeHighlightSat == other.gradeHighlightSat &&
           gradeHighlightLum == other.gradeHighlightLum &&
           gradeBlending == other.gradeBlending &&
-          gradeBalance == other.gradeBalance;
+          gradeBalance == other.gradeBalance &&
+          gradeGlobalHue == other.gradeGlobalHue &&
+          gradeGlobalSat == other.gradeGlobalSat &&
+          gradeGlobalLum == other.gradeGlobalLum;
 }
 
 /// Tone-curve control points, flat `[x0,y0,x1,y1,...]` per curve. An empty list

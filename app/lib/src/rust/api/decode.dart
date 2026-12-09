@@ -16,6 +16,15 @@ Future<ImageDims> jpegDimensions({required List<int> jpeg}) =>
 Future<RgbaImage> decodeJpegRgba({required List<int> jpeg}) =>
     RustLib.instance.api.crateApiDecodeDecodeJpegRgba(jpeg: jpeg);
 
+/// Decodes a JPEG at the tier appropriate for `target_long`, memoizing recent decodes by hash + tier.
+Future<DecodedLevelImage> decodeJpegLevel({
+  required List<int> jpeg,
+  required int targetLong,
+}) => RustLib.instance.api.crateApiDecodeDecodeJpegLevel(
+  jpeg: jpeg,
+  targetLong: targetLong,
+);
+
 /// Decodes a JPEG and returns the RGBA pixels inside the given region of
 /// interest (ROI).
 ///
@@ -55,6 +64,25 @@ Future<LinearRgbaImage> decodeJpegLinearRoi({
   width: width,
   height: height,
 );
+
+/// Result of [`decode_jpeg_level`]: decoded RGBA image and selected tier (`0`=Thumb, `1`=Preview, `2`=Full).
+class DecodedLevelImage {
+  final RgbaImage image;
+  final int level;
+
+  const DecodedLevelImage({required this.image, required this.level});
+
+  @override
+  int get hashCode => image.hashCode ^ level.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DecodedLevelImage &&
+          runtimeType == other.runtimeType &&
+          image == other.image &&
+          level == other.level;
+}
 
 /// Image dimensions in pixels.
 class ImageDims {

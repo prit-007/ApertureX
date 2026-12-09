@@ -65,57 +65,57 @@ void main() {
   float centerDepth = texture(uDepthMap, uv).r;
 
   float coc = computeCoc(centerDepth, uFocalPoint, uFocalRange, uBlurAmount);
-  if (coc <= 0.001 || uBlurAmount <= 0.001) {
-    fragColor = centerColor;
-    return;
-  }
+  bool shouldBlur = (coc > 0.001 && uBlurAmount > 0.001);
 
-  // Maximum radius in pixels (scaled with diagonal)
-  float diag = length(uSize);
-  float maxRadius = max(pow(uBlurAmount, 2.0) * diag * 0.045, 1.0);
-  float kernelRadius = coc * maxRadius;
-
-  // 16-sample golden-angle Fermat spiral on GPU
-  const int NUM_SAMPLES = 16;
+  float kernelRadius = 0.0;
   vec3 accumColor = vec3(0.0);
   float totalWeight = 0.0;
 
-  for (int i = 0; i < NUM_SAMPLES; i++) {
-    float fi = float(i);
-    float theta = fi * GOLDEN_ANGLE;
-    float r = sqrt((fi + 0.5) / float(NUM_SAMPLES));
-    vec2 offset = vec2(cos(theta), sin(theta)) * (r * kernelRadius) / uSize;
-    vec2 sampleUv = clamp(uv + offset, vec2(0.0), vec2(1.0));
+  if (shouldBlur) {
+    // Maximum radius in pixels (scaled with diagonal)
+    float diag = length(uSize);
+    float maxRadius = max(pow(uBlurAmount, 2.0) * diag * 0.045, 1.0);
+    kernelRadius = coc * maxRadius;
 
-    vec4 sColor = texture(uTexture, sampleUv);
-    float sDepth = texture(uDepthMap, sampleUv).r;
+    // 16-sample golden-angle Fermat spiral on GPU
+    const int NUM_SAMPLES = 16;
+    for (int i = 0; i < NUM_SAMPLES; i++) {
+      float fi = float(i);
+      float theta = fi * GOLDEN_ANGLE;
+      float r = sqrt((fi + 0.5) / float(NUM_SAMPLES));
+      vec2 offset = vec2(cos(theta), sin(theta)) * (r * kernelRadius) / uSize;
+      vec2 sampleUv = clamp(uv + offset, vec2(0.0), vec2(1.0));
 
-    // Asymmetric occlusion weight: background samples behind center are culled
-    float depthDelta = sDepth - centerDepth;
-    float occlusionWeight = (depthDelta > 0.08) ? 0.0 : 1.0;
+      vec4 sColor = texture(uTexture, sampleUv);
+      float sDepth = texture(uDepthMap, sampleUv).r;
 
-    // Foreground bleed: out-of-focus foreground naturally bleeds over in-focus pixels
-    if (depthDelta < -0.08) {
-      float sCoc = computeCoc(sDepth, uFocalPoint, uFocalRange, uBlurAmount);
-      occlusionWeight = clamp(sCoc / max(coc, 0.01), 0.0, 1.0);
+      // Asymmetric occlusion weight: background samples behind center are culled
+      float depthDelta = sDepth - centerDepth;
+      float occlusionWeight = (depthDelta > 0.08) ? 0.0 : 1.0;
+
+      // Foreground bleed: out-of-focus foreground naturally bleeds over in-focus pixels
+      if (depthDelta < -0.08) {
+        float sCoc = computeCoc(sDepth, uFocalPoint, uFocalRange, uBlurAmount);
+        occlusionWeight = clamp(sCoc / max(coc, 0.01), 0.0, 1.0);
+      }
+
+      if (occlusionWeight <= 0.0) continue;
+
+      vec3 sLinear = srgbToLinearVec(sColor.rgb);
+
+      // Specular highlight boost
+      float luma = dot(sLinear, vec3(0.2126, 0.7152, 0.0722));
+      if (uBokehBoost > 0.0 && luma > 0.60) {
+        float boost = 1.0 + uBokehBoost * 2.0 * ((luma - 0.60) / 0.40);
+        sLinear *= boost;
+      }
+
+      accumColor += sLinear * occlusionWeight;
+      totalWeight += occlusionWeight;
     }
-
-    if (occlusionWeight <= 0.0) continue;
-
-    vec3 sLinear = srgbToLinearVec(sColor.rgb);
-
-    // Specular highlight boost
-    float luma = dot(sLinear, vec3(0.2126, 0.7152, 0.0722));
-    if (uBokehBoost > 0.0 && luma > 0.60) {
-      float boost = 1.0 + uBokehBoost * 2.0 * ((luma - 0.60) / 0.40);
-      sLinear *= boost;
-    }
-
-    accumColor += sLinear * occlusionWeight;
-    totalWeight += occlusionWeight;
   }
 
-  if (totalWeight > 0.0) {
+  if (shouldBlur && totalWeight > 0.0) {
     vec3 resultLinear = accumColor / totalWeight;
     fragColor = vec4(linearToSrgbVec(resultLinear), centerColor.a);
   } else {

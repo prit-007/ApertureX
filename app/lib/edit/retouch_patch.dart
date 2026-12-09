@@ -1,6 +1,15 @@
 /// Retouch repair mode: heal (Poisson gradient blending), clone (direct copy),
-/// skinSmooth (bilateral surface softening), eyeBrighten, and teethWhiten.
-enum RetouchMode { heal, clone, skinSmooth, eyeBrighten, teethWhiten }
+/// skinSmooth (bilateral surface softening), eyeBrighten, teethWhiten,
+/// remove (auto-source heal), and fill (content-aware PatchMatch).
+enum RetouchMode {
+  heal,
+  clone,
+  skinSmooth,
+  eyeBrighten,
+  teethWhiten,
+  remove,
+  fill,
+}
 
 /// A single retouch patch for blemish removal / healing.
 ///

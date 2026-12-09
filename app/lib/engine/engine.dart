@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    as frb;
 import 'package:image/image.dart' as img;
 
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 import 'image_format.dart';
+import '../color/advanced_spec.dart';
 import '../color/blur_spec.dart';
 import '../color/grade_spec.dart';
 import '../color/optics_spec.dart';
@@ -15,27 +18,37 @@ import '../edit/geometry_spec.dart';
 import '../edit/recipe.dart' show PointColorDef;
 import '../edit/retouch_patch.dart';
 import '../settings/export_branding_settings.dart' show ExportBrandingSettings;
+import '../src/rust/api/advanced.dart' as rust_advanced;
 import '../src/rust/api/blur.dart' as rust_blur;
+import '../src/rust/api/catalog.dart' as rust_catalog;
 import '../src/rust/api/color.dart' as rust_color;
 import '../src/rust/api/compositing.dart' as rust_compositing;
 import '../src/rust/api/decode.dart' show ImageDims, RgbaImage;
 import '../src/rust/api/decode.dart' as rust_decode;
+import '../src/rust/api/denoise.dart' as rust_denoise;
 import '../src/rust/api/engine.dart' as rust_engine;
 import '../src/rust/api/exif.dart' as rust_exif;
 import '../src/rust/exif.dart' show ImageMetadata;
 import '../src/rust/api/expand.dart' as rust_expand;
 import '../src/rust/api/export.dart' as rust_export;
+import '../src/rust/api/faces.dart' as rust_faces;
 import '../src/rust/api/geometry.dart' as rust_geometry;
 import '../src/rust/api/head_pose.dart' as rust_head_pose;
 import '../src/rust/api/histogram.dart' as rust_hist;
 import '../src/rust/api/icc.dart' as rust_icc;
+import '../src/rust/api/import.dart' as rust_import;
 import '../src/rust/api/logging.dart' as rust_logging;
 import '../src/rust/api/mask.dart' as rust_mask;
+import '../src/rust/api/optics.dart' as rust_optics;
+import '../src/rust/api/output.dart' as rust_output;
 import '../src/rust/api/panorama.dart' as rust_panorama;
+import '../src/rust/api/place.dart' as rust_place;
 import '../src/rust/api/preview.dart' as rust_preview;
 import '../src/rust/api/preview.dart' show PreviewBaseSpec;
+import '../src/rust/api/query.dart' as rust_query;
 import '../src/rust/api/raw.dart' as rust_raw;
 import '../src/rust/api/retouch.dart' as rust_retouch;
+import '../src/rust/api/session.dart' as rust_session;
 import '../src/rust/api/roi.dart' as rust_roi;
 import '../src/rust/api/spatial.dart' as rust_spatial;
 import '../src/rust/frb_generated.dart';
@@ -525,6 +538,9 @@ class AxEngine {
         gradeHighlightLum: s.gradeHighlightLum,
         gradeBlending: s.gradeBlending,
         gradeBalance: s.gradeBalance,
+        gradeGlobalHue: normalizeHue(s.gradeGlobalHue),
+        gradeGlobalSat: s.gradeGlobalSat,
+        gradeGlobalLum: s.gradeGlobalLum,
       );
 
 
@@ -545,8 +561,36 @@ class AxEngine {
   static Future<rust_color.LutData> bakeLut3d(
     GradeSpec spec, {
     int size = 65,
+    AdvancedSpec advanced = const AdvancedSpec(),
   }) {
     assert(size >= 2 && size <= 256, 'LUT size must be in [2, 256]');
+    final hasAdvanced = advanced.treatmentIndex != 0 ||
+        advanced.hdrMaxEv != 0.0 ||
+        advanced.sdrBrightness != 0.0 ||
+        advanced.sdrContrast != 0.0 ||
+        advanced.sdrHighlights != 0.0 ||
+        advanced.sdrShadows != 0.0 ||
+        advanced.sdrWhites != 0.0 ||
+        advanced.sdrClarity != 0.0;
+    if (hasAdvanced) {
+      return rust_color.bakeLut3DAdvanced(
+        size: size,
+        params: _colorParams(spec),
+        curves: _curveParams(spec),
+        hsl: spec.hsl,
+        advanced: rust_color.AdvancedGradeSpec(
+          treatment: advanced.treatmentIndex,
+          bwMix: Float32List.fromList(advanced.bwMix),
+          hdrMaxEv: advanced.hdrMaxEv,
+          hdrSdrBrightness: advanced.sdrBrightness,
+          hdrSdrContrast: advanced.sdrContrast,
+          hdrSdrHighlights: advanced.sdrHighlights,
+          hdrSdrShadows: advanced.sdrShadows,
+          hdrSdrWhites: advanced.sdrWhites,
+          hdrSdrClarity: advanced.sdrClarity,
+        ),
+      );
+    }
     return rust_color.bakeLut3D(
       size: size,
       params: _colorParams(spec),
@@ -788,6 +832,23 @@ class AxEngine {
     highlights: highlights,
   );
 
+  /// Joint colour noise reduction (speck brake + edge-aware dyadic diffusion).
+  static Future<Uint8List> spatialApplyJointNr(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+    double strength = 0,
+    double sigma = 1.5,
+    double tolerance = 0.08,
+  }) => rust_spatial.spatialApplyJointNr(
+    rgba: rgba,
+    width: width,
+    height: height,
+    strength: strength,
+    sigma: sigma,
+    tolerance: tolerance,
+  );
+
   // --- geometry (P2) --------------------------------------------------------
 
   /// Bilinear downscale so the longest side is at most [maxDim] (0 = no-op).
@@ -865,6 +926,33 @@ class AxEngine {
   static Future<rust_geometry.ApiGuidedTransformResult> solveGuidedTransform(
     List<rust_geometry.ApiGuideLine> guides,
   ) => rust_geometry.solveGuidedTransform(guides: guides);
+
+  /// Composes an automatic Upright mode solve with manual transform sliders into a 3x3 homography.
+  static Future<List<double>> composeUprightManual({
+    required int mode,
+    List<rust_geometry.ApiGuideLine> guides = const [],
+    required int width,
+    required int height,
+    double vertical = 0,
+    double horizontal = 0,
+    double rotateDeg = 0,
+    double aspect = 0,
+    double scale = 1,
+    double offsetX = 0,
+    double offsetY = 0,
+  }) => rust_geometry.geometryComposeUprightManual(
+    mode: mode,
+    guides: guides,
+    width: width,
+    height: height,
+    vertical: vertical,
+    horizontal: horizontal,
+    rotateDeg: rotateDeg,
+    aspect: aspect,
+    scale: scale,
+    offsetX: offsetX,
+    offsetY: offsetY,
+  );
 
   /// Applies Point Color adjustments targeting specific hue/sat/lum ranges.
   static Future<Uint8List> applyPointColors(
@@ -1151,6 +1239,9 @@ class AxEngine {
         gradeHighlightLum: l.gradeHighlightLum,
         gradeBlending: l.gradeBlending,
         gradeBalance: l.gradeBalance,
+        gradeGlobalHue: 0,
+        gradeGlobalSat: 0,
+        gradeGlobalLum: 0,
       );
 
   static rust_color.ColorParams _groupParams(MaskGroup g) =>
@@ -1176,6 +1267,9 @@ class AxEngine {
         gradeHighlightLum: g.gradeHighlightLum,
         gradeBlending: g.gradeBlending,
         gradeBalance: g.gradeBalance,
+        gradeGlobalHue: 0,
+        gradeGlobalSat: 0,
+        gradeGlobalLum: 0,
       );
 
 
@@ -1193,6 +1287,8 @@ class AxEngine {
         joinOp: l.joinOp.index,
         groupInverted: group?.inverted ?? false,
         groupAmount: group?.amount ?? 1.0,
+        refine: l.refine,
+        matteKind: l.matteKind,
       );
 
   static List<rust_mask.MaskLayer> _mapLayers(
@@ -1355,6 +1451,50 @@ class AxEngine {
       rethrow;
     }
   }
+
+  /// Renders only the visible window of `(frameWidth, frameHeight)` without caching.
+  static Future<RgbaImage> previewRenderWindow(
+    int handle, {
+    required PreviewBaseSpec spec,
+    required List<AdjustmentLayer> layers,
+    List<MaskGroup> maskGroups = const [],
+    List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
+    required int frameWidth,
+    required int frameHeight,
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+  }) => rust_preview.previewRenderWindow(
+    handle: BigInt.from(handle),
+    spec: spec,
+    layers: _mapLayers(layers, maskGroups),
+    retouchPatches: _mapRetouchPatches(retouchPatches),
+    frameW: frameWidth,
+    frameH: frameHeight,
+    x: x,
+    y: y,
+    w: width,
+    h: height,
+  );
+
+  /// Returns the cached base if present, else a fast downscaled preview fitting [maxEdge].
+  static Future<RgbaImage> previewQuickView(int handle, {int maxEdge = 1024}) =>
+      rust_preview.previewQuickView(handle: BigInt.from(handle), maxEdge: maxEdge);
+
+  /// Fire-and-forget background render and cache of [handle].
+  static Future<void> previewPrefetch(
+    int handle, {
+    required PreviewBaseSpec spec,
+    required List<AdjustmentLayer> layers,
+    List<MaskGroup> maskGroups = const [],
+    List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
+  }) => rust_preview.previewPrefetch(
+    handle: BigInt.from(handle),
+    spec: spec,
+    layers: _mapLayers(layers, maskGroups),
+    retouchPatches: _mapRetouchPatches(retouchPatches),
+  );
 
   /// Halo rows of context ([spatial margin]) the high-zoom ROI overlay (#55)
   /// must decode above and below its output band so [bakeRoiBand] sees true
@@ -1519,6 +1659,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -1528,6 +1669,7 @@ class AxEngine {
     Uint8List? lutAtlas,
     int lutSize = 0,
     int quality = 90,
+    String formatName = 'jpeg',
     int? maxDim,
     int cancelToken = 0,
     int colorSpace = 0,
@@ -1538,6 +1680,7 @@ class AxEngine {
     int? bandRows,
   }) async {
     final exportSpec = rust_export.ExportSpec(
+      formatName: formatName,
       flipH: geometry.flipH,
       flipV: geometry.flipV,
       turns: geometry.rotation,
@@ -1550,6 +1693,12 @@ class AxEngine {
       perspectiveY: geometry.perspectiveY,
       skewX: geometry.skewX,
       skewY: geometry.skewY,
+      vertical: geometry.vertical,
+      horizontal: geometry.horizontal,
+      aspect: geometry.aspect,
+      scale: geometry.scale,
+      offsetX: geometry.offsetX,
+      offsetY: geometry.offsetY,
       shadows: spatial.shadows,
       highlights: spatial.highlights,
       clarity: spatial.clarity,
@@ -1611,6 +1760,24 @@ class AxEngine {
       hdrHeadroom: hdrHeadroom,
       lutAtlas: lutAtlas ?? Uint8List(0),
       lutSize: lutSize,
+      treatment: advanced.treatmentIndex,
+      bwMix: Float32List.fromList(advanced.bwMix),
+      hdrMaxEv: advanced.hdrMaxEv,
+      hdrSdrBrightness: advanced.sdrBrightness,
+      hdrSdrContrast: advanced.sdrContrast,
+      hdrSdrHighlights: advanced.sdrHighlights,
+      hdrSdrShadows: advanced.sdrShadows,
+      hdrSdrWhites: advanced.sdrWhites,
+      hdrSdrClarity: advanced.sdrClarity,
+      redeyeSpots: [
+        for (final spot in advanced.redeyeSpots)
+          rust_export.RedeyeSpot(
+            x: spot.x,
+            y: spot.y,
+            radius: spot.radius,
+            darken: spot.darken,
+          ),
+      ],
     );
 
 
@@ -1661,15 +1828,20 @@ class AxEngine {
     }
   }
 
-  /// Runs the export recipe directly from Rust resident memory for [handle] (P1).
-  /// Avoids multi-megapixel RGBA bridge copies and reuses any cached depth map (P4).
-  static Future<Uint8List?> exportJpegFullFromHandle({
-    required int handle,
+  /// Renders the full non-destructive edit pipeline once and encodes to [format]
+  /// (`png`, `tiff`, `tiff16`, `heic`, `avif`, `psd`, `webp`, `jxl`, `jpeg`).
+  /// Returns `null` if cancelled.
+  static Future<Uint8List?> exportEncoded({
+    required Uint8List rgba,
+    required int width,
+    required int height,
     required GradeSpec spec,
+    required String format,
     SpatialSpec spatial = const SpatialSpec(),
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -1689,6 +1861,7 @@ class AxEngine {
     int? bandRows,
   }) async {
     final exportSpec = rust_export.ExportSpec(
+      formatName: format,
       flipH: geometry.flipH,
       flipV: geometry.flipV,
       turns: geometry.rotation,
@@ -1701,6 +1874,12 @@ class AxEngine {
       perspectiveY: geometry.perspectiveY,
       skewX: geometry.skewX,
       skewY: geometry.skewY,
+      vertical: geometry.vertical,
+      horizontal: geometry.horizontal,
+      aspect: geometry.aspect,
+      scale: geometry.scale,
+      offsetX: geometry.offsetX,
+      offsetY: geometry.offsetY,
       shadows: spatial.shadows,
       highlights: spatial.highlights,
       clarity: spatial.clarity,
@@ -1762,6 +1941,190 @@ class AxEngine {
       hdrHeadroom: hdrHeadroom,
       lutAtlas: lutAtlas ?? Uint8List(0),
       lutSize: lutSize,
+      treatment: advanced.treatmentIndex,
+      bwMix: Float32List.fromList(advanced.bwMix),
+      hdrMaxEv: advanced.hdrMaxEv,
+      hdrSdrBrightness: advanced.sdrBrightness,
+      hdrSdrContrast: advanced.sdrContrast,
+      hdrSdrHighlights: advanced.sdrHighlights,
+      hdrSdrShadows: advanced.sdrShadows,
+      hdrSdrWhites: advanced.sdrWhites,
+      hdrSdrClarity: advanced.sdrClarity,
+      redeyeSpots: [
+        for (final spot in advanced.redeyeSpots)
+          rust_export.RedeyeSpot(
+            x: spot.x,
+            y: spot.y,
+            radius: spot.radius,
+            darken: spot.darken,
+          ),
+      ],
+    );
+
+    final mappedLayers = _mapLayers(layers, maskGroups);
+    final mappedPatches = _mapRetouchPatches(retouchPatches);
+    final colorP = _colorParams(spec);
+    final curveP = _curveParams(spec);
+
+    try {
+      final result = await rust_export.exportFullEncoded(
+        rgba: rgba,
+        width: width,
+        height: height,
+        spec: exportSpec,
+        layers: mappedLayers,
+        retouchPatches: mappedPatches,
+        params: colorP,
+        curves: curveP,
+        hsl: spec.hsl,
+        exif: exif,
+        branding: branding ??
+            const ExportBrandingSettings().toRustBrandingSpec(),
+        c2Pa: c2pa ??
+            rust_export.C2paExportSpec(
+              enableC2Pa: false,
+              devicePrivateKey: Uint8List(0),
+              recipeJson: '',
+              exifSummary: '',
+            ),
+        format: format,
+        quality: quality,
+      );
+      return result.cancelled ? null : result.bytes;
+    } catch (e) {
+      axLog(LogDomain.export, 'exportEncoded($format) failed: $e', level: LogLevel.error);
+      rethrow;
+    }
+  }
+
+  /// Runs the export recipe directly from Rust resident memory for [handle] (P1).
+  /// Avoids multi-megapixel RGBA bridge copies and reuses any cached depth map (P4).
+  static Future<Uint8List?> exportJpegFullFromHandle({
+    required int handle,
+    required GradeSpec spec,
+    SpatialSpec spatial = const SpatialSpec(),
+    OpticsSpec optics = const OpticsSpec(),
+    GeometrySpec geometry = const GeometrySpec(),
+    LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
+    List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
+    List<MaskGroup> maskGroups = const <MaskGroup>[],
+    List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
+    List<int> exif = const <int>[],
+    rust_export.ExportBrandingSpec? branding,
+    rust_export.C2paExportSpec? c2pa,
+    Uint8List? lutAtlas,
+    int lutSize = 0,
+    int quality = 90,
+    String formatName = 'jpeg',
+    int? maxDim,
+    int cancelToken = 0,
+    int colorSpace = 0,
+    bool ultraHdr = false,
+    double hdrHeadroom = 2.0,
+    int? outputSharpenMedia,
+    double? outputSharpen,
+    int? bandRows,
+  }) async {
+    final exportSpec = rust_export.ExportSpec(
+      formatName: formatName,
+      flipH: geometry.flipH,
+      flipV: geometry.flipV,
+      turns: geometry.rotation,
+      angle: geometry.straighten,
+      cropL: geometry.crop[0],
+      cropT: geometry.crop[1],
+      cropR: geometry.crop[2],
+      cropB: geometry.crop[3],
+      perspectiveX: geometry.perspectiveX,
+      perspectiveY: geometry.perspectiveY,
+      skewX: geometry.skewX,
+      skewY: geometry.skewY,
+      vertical: geometry.vertical,
+      horizontal: geometry.horizontal,
+      aspect: geometry.aspect,
+      scale: geometry.scale,
+      offsetX: geometry.offsetX,
+      offsetY: geometry.offsetY,
+      shadows: spatial.shadows,
+      highlights: spatial.highlights,
+      clarity: spatial.clarity,
+      texture: spatial.texture,
+      sharpen: spatial.sharpen,
+      sharpenRadius: spatial.sharpenRadius,
+      sharpenDetail: spatial.sharpenDetail,
+      sharpenMasking: spatial.sharpenMasking,
+      outputSharpenMedia: outputSharpenMedia ?? spatial.outputSharpenMedia,
+      outputSharpen: outputSharpen ?? spatial.outputSharpen,
+      denoiseLuma: spatial.denoiseLuma,
+      denoiseChroma: spatial.denoiseChroma,
+      aiDenoise: spatial.aiDenoise,
+      dehaze: spatial.dehaze,
+      vignette: spatial.vignette,
+      vignetteMidpoint: spatial.vignetteMidpoint,
+      vignetteFeather: spatial.vignetteFeather,
+      vignetteRoundness: spatial.vignetteRoundness,
+      vignetteHighlights: spatial.vignetteHighlights,
+      grain: spatial.grain,
+      grainSize: spatial.grainSize,
+      grainRoughness: spatial.grainRoughness,
+      removeChromaticAberration: optics.removeChromaticAberration,
+      defringePurpleAmount: optics.defringePurpleAmount,
+      defringePurpleHueMin: optics.defringePurpleHueMin,
+      defringePurpleHueMax: optics.defringePurpleHueMax,
+      defringeGreenAmount: optics.defringeGreenAmount,
+      defringeGreenHueMin: optics.defringeGreenHueMin,
+      defringeGreenHueMax: optics.defringeGreenHueMax,
+      profileCorrections: optics.profileCorrections,
+      profileDistortion: optics.profileDistortion,
+      profileVignetting: optics.profileVignetting,
+      filmBloom: spatial.filmBloom,
+      filmBloomRadius: spatial.filmBloomRadius,
+      filmBloomThreshold: spatial.filmBloomThreshold,
+      filmDust: spatial.filmDust,
+      filmHalation: spatial.filmHalation,
+      filmHalationRadius: spatial.filmHalationRadius,
+      filmHalationThreshold: spatial.filmHalationThreshold,
+      filmScratches: spatial.filmScratches,
+      shaderLabPreset: spatial.shaderLabPreset,
+      shaderParam1: spatial.shaderParam1,
+      shaderParam2: spatial.shaderParam2,
+      shaderParam3: spatial.shaderParam3,
+      blurEnabled: blur.enabled,
+      blurAmount: blur.amount,
+      blurFocalPoint: blur.focalPoint,
+      blurFocalRange: blur.focalRange,
+      blurBokehShape: blur.bokehShape.index,
+      blurBokehBoost: blur.bokehBoost,
+      blurBackgroundBlur: blur.blurBackgroundBlur,
+      blurSampleCount: blur.blurSampleCount,
+      quality: quality,
+      maxDim: maxDim ?? 0,
+      bandRows: bandRows ?? 0,
+      cancelToken: BigInt.from(cancelToken),
+      colorSpace: colorSpace,
+      ultraHdr: ultraHdr,
+      hdrHeadroom: hdrHeadroom,
+      lutAtlas: lutAtlas ?? Uint8List(0),
+      lutSize: lutSize,
+      treatment: advanced.treatmentIndex,
+      bwMix: Float32List.fromList(advanced.bwMix),
+      hdrMaxEv: advanced.hdrMaxEv,
+      hdrSdrBrightness: advanced.sdrBrightness,
+      hdrSdrContrast: advanced.sdrContrast,
+      hdrSdrHighlights: advanced.sdrHighlights,
+      hdrSdrShadows: advanced.sdrShadows,
+      hdrSdrWhites: advanced.sdrWhites,
+      hdrSdrClarity: advanced.sdrClarity,
+      redeyeSpots: [
+        for (final spot in advanced.redeyeSpots)
+          rust_export.RedeyeSpot(
+            x: spot.x,
+            y: spot.y,
+            radius: spot.radius,
+            darken: spot.darken,
+          ),
+      ],
     );
 
     final mappedLayers = _mapLayers(layers, maskGroups);
@@ -1807,6 +2170,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -1863,6 +2227,7 @@ class AxEngine {
     OpticsSpec optics = const OpticsSpec(),
     GeometrySpec geometry = const GeometrySpec(),
     LensBlurSpec blur = const LensBlurSpec(),
+    AdvancedSpec advanced = const AdvancedSpec(),
     List<AdjustmentLayer> layers = const <AdjustmentLayer>[],
     List<MaskGroup> maskGroups = const <MaskGroup>[],
     List<RetouchPatch> retouchPatches = const <RetouchPatch>[],
@@ -2130,4 +2495,449 @@ class AxEngine {
         images: images,
         projectionIndex: projectionIndex,
       );
+
+  /// Whether the Rust FFI bridge has been initialized.
+  static bool get isNativeInitialized {
+    try {
+      return RustLib.instance.initialized;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Executes a JSON command on the Rust engine command registry.
+  static Future<String> engineExecute(
+    String command, {
+    String paramsJson = '{}',
+  }) => rust_engine.engineExecute(command: command, paramsJson: paramsJson);
+
+  /// Sets the Rust resident store memory budget in megabytes and returns the previous budget.
+  static Future<int> setMemoryBudget(int megabytes) =>
+      rust_engine.setMemoryBudget(megabytes: megabytes);
+
+  /// Decodes a JPEG at the tier (`0`=Thumb, `1`=Preview, `2`=Full) matching [targetLong].
+  static Future<rust_decode.DecodedLevelImage> decodeJpegLevel(
+    Uint8List jpeg, {
+    required int targetLong,
+  }) => rust_decode.decodeJpegLevel(jpeg: jpeg, targetLong: targetLong);
+
+  /// Validates an `ExportOptions` JSON string.
+  static Future<void> exportOptionsValidate(String optionsJson) =>
+      rust_export.exportOptionsValidate(optionsJson: optionsJson);
+
+  /// Computes output export dimensions without encoding.
+  static Future<rust_export.ExportDimensions> exportSize(
+    int srcW,
+    int srcH,
+    String optionsJson,
+  ) => rust_export.exportSize(srcW: srcW, srcH: srcH, optionsJson: optionsJson);
+
+  /// Returns built-in export presets from Rust.
+  static Future<List<rust_export.ExportPresetInfo>> exportBuiltinPresets() =>
+      rust_export.exportBuiltinPresets();
+
+  /// Finishes and encodes RGBA8 bytes in any supported export format
+  /// (`jpeg`, `png`, `tiff`, `psd`, `webp`, `avif`, `jxl`, `rendereddng`).
+  static Future<Uint8List> exportEncodeFormat(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+    required String formatName,
+    int quality = 90,
+    int sharpenFor = 0,
+    int sharpenAmount = 1,
+    int borderPx = 0,
+    List<int> borderRgba = const [255, 255, 255, 255],
+  }) => rust_export.exportEncodeFormat(
+    rgba: rgba,
+    width: width,
+    height: height,
+    formatName: formatName,
+    quality: quality,
+    sharpenFor: sharpenFor,
+    sharpenAmount: sharpenAmount,
+    borderPx: borderPx,
+    borderRgba: borderRgba,
+  );
+
+  /// Remaps normalized mask coordinates back through a geometry transform.
+  static Future<String> maskAttach(String maskJson, String geometryJson) =>
+      rust_mask.maskAttach(maskJson: maskJson, geometryJson: geometryJson);
+
+  /// Detects faces in [rgba] pixels using YuNet. Returns JSON array of detections.
+  static Future<String> peopleDetectFacesJson({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+  }) =>
+      rust_faces.peopleDetectFacesJson(
+        payload: '{"rgba":${rgba.toList()},"width":$width,"height":$height}',
+      );
+
+  /// Clusters face embeddings into people. Returns JSON array of clusters.
+  static Future<String> peopleClusterJson({
+    required String embeddingsJson,
+    required double threshold,
+  }) =>
+      rust_faces.peopleClusterJson(
+        embeddingsJson: embeddingsJson,
+        threshold: threshold,
+      );
+
+  /// Creates a named person. Returns JSON `{"id":u64}`.
+  static Future<String> peopleCreatePersonJson({required String name}) =>
+      rust_faces.peopleCreatePersonJson(name: name);
+
+  /// Lists all people. Returns JSON array of `{id,name,member_count}`.
+  static Future<String> peopleListJson() => rust_faces.peopleListJson();
+
+  /// Renders a white-on-black alpha thumbnail for a mask layer.
+  static Future<RgbaImage> previewMask(
+    int handle,
+    rust_mask.MaskLayer layer, {
+    int maxEdge = 256,
+  }) => rust_mask.previewMask(
+    handle: BigInt.from(handle),
+    layer: layer,
+    maxEdge: maxEdge,
+  );
+
+  /// Finds the best clean source point around `(targetX, targetY)`.
+  static Future<rust_retouch.AutoSourcePoint?> retouchAutoSource(
+    Uint8List rgba,
+    int width,
+    int height, {
+    required double targetX,
+    required double targetY,
+    required double radius,
+    double avoidX = -1.0,
+    double avoidY = -1.0,
+  }) => rust_retouch.retouchAutoSource(
+    rgba: rgba,
+    width: width,
+    height: height,
+    targetX: targetX,
+    targetY: targetY,
+    radius: radius,
+    avoidX: avoidX,
+    avoidY: avoidY,
+  );
+
+  /// Detects sensor dust spots (capped at 60) on a preview-scale RGBA buffer.
+  static Future<List<rust_retouch.ApiDetectedSpot>> retouchDetectDust(
+    Uint8List rgba,
+    int width,
+    int height,
+  ) => rust_retouch.retouchDetectDust(rgba: rgba, width: width, height: height);
+
+  /// Detects face blemishes (capped at 6 per face) inside [faces].
+  static Future<List<rust_retouch.ApiDetectedSpot>> retouchDetectBlemishes(
+    Uint8List rgba,
+    int width,
+    int height,
+    List<rust_retouch.ApiFaceBox> faces,
+  ) => rust_retouch.retouchDetectBlemishes(
+    rgba: rgba,
+    width: width,
+    height: height,
+    faces: faces,
+  );
+
+  /// Imports absolute file paths into the Rust catalog with duplicate detection.
+  static Future<rust_import.ImportReport> importPhotos(
+    List<String> paths, {
+    bool moveFiles = false,
+    bool importDuplicates = false,
+  }) => rust_import.importPhotos(
+    paths: paths,
+    moveFiles: moveFiles,
+    importDuplicates: importDuplicates,
+  );
+
+  /// Memoized DenoiseTwin linear blend quantized per thousandths.
+  static Future<List<double>> rawDenoiseTwinBlend(
+    List<double> plain,
+    List<double> denoised,
+    double amount,
+  ) => rust_raw.rawDenoiseTwinBlend(
+    plain: plain,
+    denoised: denoised,
+    amount: amount,
+  );
+
+  static Future<void> ratePhoto(int id, int rating) =>
+      rust_import.ratePhoto(id: BigInt.from(id), rating: rating);
+
+  static Future<void> flagPhoto(int id, int flag) =>
+      rust_import.flagPhoto(id: BigInt.from(id), flag: flag);
+
+  static Future<void> setPhotoMeta(
+    int id, {
+    String title = '',
+    String caption = '',
+    List<String> keywords = const [],
+    String copyright = '',
+  }) => rust_import.setPhotoMeta(
+    id: BigInt.from(id),
+    title: title,
+    caption: caption,
+    keywords: keywords,
+    copyright: copyright,
+  );
+
+  static Future<BigInt> createAlbum(String name) =>
+      rust_import.createAlbum(name: name);
+
+  static Future<void> addPhotosToAlbum(int albumId, List<int> photoIds) =>
+      rust_import.addPhotosToAlbum(
+        albumId: BigInt.from(albumId),
+        photoIds: frb.Uint64List.fromList(photoIds),
+      );
+
+  static Future<rust_query.ToneCurveInfo> toneCurve(int id) =>
+      rust_query.toneCurve(id: BigInt.from(id));
+
+  static Future<List<double>> pointCurve(
+    List<(double, double)> points, {
+    int samples = 129,
+  }) => rust_query.pointCurve(points: points, samples: samples);
+
+  static Future<List<rust_query.Choice>> whiteBalanceModes() =>
+      rust_query.whiteBalanceModes();
+
+  static Future<List<rust_query.PresetInfo>> presets() => rust_query.presets();
+
+  static Future<String> applyPreset(String id, {double amount = 1.0}) =>
+      rust_query.applyPreset(id: id, amount: amount);
+
+  static Future<List<rust_query.ProfileEntry>> profiles() =>
+      rust_query.profiles();
+
+  static Future<rust_query.CropFrame> cropFrame(int id) =>
+      rust_query.cropFrame(id: BigInt.from(id));
+
+  static Future<rust_query.ViewGeometry> viewGeometry(int id) =>
+      rust_query.viewGeometry(id: BigInt.from(id));
+
+  static Future<List<rust_query.PhotoInfo>> photos() => rust_query.photos();
+
+  static Future<rust_query.PhotoInfo?> photo(int id) =>
+      rust_query.photo(id: BigInt.from(id));
+
+  static Future<rust_query.LibraryOverview> libraryOverview() =>
+      rust_query.libraryOverview();
+
+  static Future<rust_query.PhotoInfo> openPhoto(int id) =>
+      rust_query.openPhoto(id: BigInt.from(id));
+
+  static Future<BigInt?> activePhoto() => rust_query.activePhoto();
+
+  /// Deterministic settings hash for the photo's current develop controls,
+  /// used to invalidate thumbnail / preview caches when the edit changes.
+  static Future<int> photoSettingsHash(int id) =>
+      rust_query.photoSettingsHash(id: BigInt.from(id)).then((v) => v.toInt());
+
+  /// Parses a `.cube` 3D LUT text file via the Rust engine.
+  static Future<rust_advanced.ParsedCubeLut> parseCubeLut(String text) =>
+      rust_advanced.parseCubeLut(text: text);
+
+  /// Parses a binary `.dcp` camera profile header or JSON descriptor via Rust.
+  static Future<rust_advanced.ParsedDcpProfile> parseDcpProfile(
+    Uint8List bytes,
+  ) => rust_advanced.parseDcpProfile(bytes: bytes);
+
+  /// Reads a persistent content-addressed preview cache entry if present.
+  static Future<Uint8List?> previewCacheGet({
+    required Uint8List contentHash,
+    required int settingsHash,
+    required int width,
+    required int height,
+  }) => rust_preview.previewCacheGet(
+    contentHash: contentHash,
+    settingsHash: BigInt.from(settingsHash),
+    width: width,
+    height: height,
+  );
+
+  /// Stores a persistent content-addressed preview cache entry.
+  static Future<void> previewCachePut({
+    required Uint8List contentHash,
+    required int settingsHash,
+    required int width,
+    required int height,
+    required Uint8List rgba,
+  }) => rust_preview.previewCachePut(
+    contentHash: contentHash,
+    settingsHash: BigInt.from(settingsHash),
+    width: width,
+    height: height,
+    rgba: rgba,
+  );
+
+  /// Returns persistent preview cache entry count, total bytes, and byte budget.
+  static Future<rust_preview.PreviewCacheStatsInfo> previewCacheStats() =>
+      rust_preview.previewCacheStats();
+
+  /// Clears all entries in the persistent preview cache.
+  static Future<void> previewCacheClear() => rust_preview.previewCacheClear();
+
+  /// Batch-warms the persistent preview cache for [paths] at [targetLong].
+  static Future<int> libraryBuildPreviews({
+    required List<String> paths,
+    int targetLong = 1024,
+    int cancelToken = 0,
+  }) => rust_preview.libraryBuildPreviews(
+    paths: paths,
+    targetLong: targetLong,
+    cancelToken: BigInt.from(cancelToken),
+  );
+
+  /// Opens a promptable segmentation session for [rgba] and returns its handle.
+  static Future<int> segmentOpen({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+  }) => rust_mask
+      .segmentOpen(rgba: rgba, width: width, height: height)
+      .then((h) => h.toInt());
+
+  /// Decodes a click/text prompt JSON against cached features for [handle].
+  static Future<List<double>> segmentPrompt({
+    required int handle,
+    required String promptJson,
+    required int outW,
+    required int outH,
+  }) => rust_mask.segmentPrompt(
+    handle: BigInt.from(handle),
+    promptJson: promptJson,
+    outW: outW,
+    outH: outH,
+  );
+
+  /// Releases cached segmentation features for [handle].
+  static Future<void> segmentReset(int handle) =>
+      rust_mask.segmentReset(handle: BigInt.from(handle));
+
+  /// Reports the active promptable segmentation backend status.
+  static Future<String> segmentModelStatus() => rust_mask.segmentModelStatus();
+
+  /// Returns current Rust session memory statistics (Phase 17).
+  static Future<rust_session.MemoryStats> sessionMemoryStats() =>
+      rust_session.sessionMemoryStats();
+
+  // ── Phase 23: Lens Database Runtime ────────────────────────────────────────
+  static Future<String> opticsMatchLens({
+    required Uint8List xmlBytes,
+    required List<String> exifStrings,
+    required double focal,
+    required double aperture,
+  }) => rust_optics.opticsMatchLens(
+    xmlBytes: xmlBytes,
+    exifStrings: exifStrings,
+    focal: focal,
+    aperture: aperture,
+  );
+
+  // ── Phase 24: Place Awareness (Offline GeoNames & GPX) ─────────────────────
+  static Future<String> placeStatus() => rust_place.placeStatus();
+  static Future<String> placeImportDump(String payloadJson) =>
+      rust_place.placeImportDump(payload: payloadJson);
+  static Future<String> placeReverseGeocode(String payloadJson) =>
+      rust_place.placeReverseGeocode(payload: payloadJson);
+  static Future<String> placeParseGpx(String payloadJson) =>
+      rust_place.placeParseGpx(payload: payloadJson);
+  static Future<String> placeMatchTrack(String payloadJson) =>
+      rust_place.placeMatchTrack(payload: payloadJson);
+
+  // ── Phase 26: Denoise Model Manager ────────────────────────────────────────
+  static Future<String> denoiseModelsList([String payloadJson = '{}']) =>
+      rust_denoise.denoiseModelsList(payload: payloadJson);
+  static Future<String> denoiseModelSelect(String payloadJson) =>
+      rust_denoise.denoiseModelSelect(payload: payloadJson);
+  static Future<String> denoiseProductStatus([String payloadJson = '{}']) =>
+      rust_denoise.denoiseProductStatus(payload: payloadJson);
+
+  // ── Phase 27: Rust Catalogue Depth ─────────────────────────────────────────
+  static Future<String> catalogInit([String payloadJson = '{}']) =>
+      rust_catalog.catalogInit(payload: payloadJson);
+  static Future<String> catalogQuery(String payloadJson) =>
+      rust_catalog.catalogQuery(payload: payloadJson);
+  static Future<String> catalogStack(String payloadJson) =>
+      rust_catalog.catalogStack(payload: payloadJson);
+  static Future<String> catalogUnstack(String payloadJson) =>
+      rust_catalog.catalogUnstack(payload: payloadJson);
+  static Future<String> catalogSetLabel(String payloadJson) =>
+      rust_catalog.catalogSetLabel(payload: payloadJson);
+  static Future<String> catalogJournalUndo([String payloadJson = '{}']) =>
+      rust_catalog.catalogJournalUndo(payload: payloadJson);
+  static Future<String> catalogJournalRedo([String payloadJson = '{}']) =>
+      rust_catalog.catalogJournalRedo(payload: payloadJson);
+
+  // ── Phase 28: Contact Sheet, Print Auto-Layout & Reel Export ───────────────
+  static Future<rust_output.ApiContactSheetSummary> contactSheetRender({
+    required List<int> photoIds,
+    required int columns,
+    required int rows,
+    bool captions = true,
+    bool paperA4 = true,
+  }) => rust_output.contactSheetRender(
+    photoIds: Uint32List.fromList(photoIds),
+    columns: columns,
+    rows: rows,
+    captions: captions,
+    paperA4: paperA4,
+  );
+
+  static Future<String> printAutoLayout({
+    required int photoCount,
+    required int pageWidthPx,
+    required int pageHeightPx,
+    required int cellWidthPx,
+    required int cellHeightPx,
+  }) => rust_output.printAutoLayout(
+    photoCount: photoCount,
+    pageWPx: pageWidthPx,
+    pageHPx: pageHeightPx,
+    cellWPx: cellWidthPx,
+    cellHPx: cellHeightPx,
+  );
+
+  static Future<String> reelExportFrames({
+    required List<rust_output.ApiOutputImage> images,
+    required int width,
+    required int height,
+    int fps = 24,
+    int crossfadeFrames = 0,
+  }) => rust_output.reelExportFrames(
+    images: images,
+    width: width,
+    height: height,
+    fps: fps,
+    crossfadeFrames: crossfadeFrames,
+  );
+
+  /// Phase 25: merges bracketed exposures into a linear 16-bit DNG.
+  static Future<Uint8List> exportHdrDng(
+    List<rust_export.HdrExposureSpec> exposures,
+  ) => rust_export.exportHdrDng(exposures: exposures);
+
+  /// Phase 30: HEIF Probe & Double Exposure
+  static Future<String> heifProbe(Uint8List bytes) =>
+      rust_advanced.heifProbe(bytes: bytes);
+
+  static Future<Uint8List> blendDoubleExposure({
+    required Uint8List base,
+    required Uint8List overlay,
+    required int width,
+    required int height,
+    required double opacity,
+    required int mode,
+  }) => rust_advanced.blendDoubleExposure(
+    base: base,
+    overlay: overlay,
+    width: width,
+    height: height,
+    opacity: opacity,
+    mode: mode,
+  );
 }

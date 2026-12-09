@@ -8,6 +8,7 @@ import 'package:universal_io/io.dart';
 
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
+import '../../color/advanced_spec.dart';
 import '../../color/blur_spec.dart';
 import '../../color/grade_spec.dart';
 import '../../color/optics_spec.dart';
@@ -15,6 +16,7 @@ import '../../color/spatial_spec.dart';
 import '../../edit/adjustment_layer.dart';
 import '../../edit/geometry_spec.dart';
 import '../../edit/recipe.dart';
+import '../../edit/xmp_writer.dart';
 import '../../engine/engine.dart';
 import '../../platform/background_export_service.dart';
 import 'export_progress.dart';
@@ -649,6 +651,7 @@ class BackgroundExportWorker extends Notifier<List<ExportTask>> {
               optics: OpticsSpec.fromRecipe(task.recipe),
               geometry: GeometrySpec.fromRecipe(task.recipe),
               blur: LensBlurSpec.fromRecipe(task.recipe),
+              advanced: AdvancedSpec.fromRecipe(task.recipe),
               quality: task.quality,
               maxDim: task.maxDim,
               cancelToken: cancelToken,
@@ -660,32 +663,34 @@ class BackgroundExportWorker extends Notifier<List<ExportTask>> {
             );
             break;
           case ExportFormat.png:
-            exportedBytes = await AxEngine.exportPng(
-              rgba: rgba,
-              width: sourceWidth,
-              height: sourceHeight,
-            );
-            break;
           case ExportFormat.tiff16:
-            exportedBytes = await AxEngine.exportTiff16(
+          case ExportFormat.heic:
+            exportedBytes = await AxEngine.exportEncoded(
               rgba: rgba,
               width: sourceWidth,
               height: sourceHeight,
-              xmp: '',
+              spec: GradeSpec.fromRecipe(task.recipe),
+              format: task.format.name,
+              spatial: SpatialSpec.fromRecipe(task.recipe),
+              optics: OpticsSpec.fromRecipe(task.recipe),
+              geometry: GeometrySpec.fromRecipe(task.recipe),
+              blur: LensBlurSpec.fromRecipe(task.recipe),
+              advanced: AdvancedSpec.fromRecipe(task.recipe),
+              quality: task.quality,
+              maxDim: task.maxDim,
+              cancelToken: cancelToken,
+              layers: task.layers.isNotEmpty ? task.layers : task.recipe.layers,
+              maskGroups: task.recipe.maskGroups,
+              retouchPatches: task.recipe.retouchPatches,
+              lutAtlas: task.lutAtlas,
+              lutSize: task.lutSize,
             );
             break;
           case ExportFormat.dng:
+            final origBytes = await File(task.sourcePath).readAsBytes();
             exportedBytes = await AxEngine.exportDng(
-              rawBytes: rgba,
-              xmp: '',
-            );
-            break;
-          case ExportFormat.heic:
-            exportedBytes = await AxEngine.exportHeic(
-              rgba: rgba,
-              width: sourceWidth,
-              height: sourceHeight,
-              quality: task.quality,
+              rawBytes: origBytes,
+              xmp: writeXmp(task.recipe),
             );
             break;
         }

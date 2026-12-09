@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A Google Photos-style staggered masonry grid that supports varied aspect ratios
 /// across multiple columns with fluid responsiveness.

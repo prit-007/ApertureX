@@ -3,8 +3,10 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../advanced.dart';
 import '../blur.dart';
 import '../frb_generated.dart';
+import '../lib.dart';
 import '../watermark.dart';
 import 'color.dart';
 import 'mask.dart';
@@ -13,7 +15,7 @@ import 'retouch.dart';
 
 // These functions are ignored because they are not marked as `pub`: `cancel_flag`, `export_full_with_branding_inner`, `lock_cancels`, `optics_params`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CancelStore`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Encodes an RGBA8 buffer as a JPEG (alpha dropped). [exif] (a full APP1
 /// segment from the source, or empty) is injected to preserve metadata.
@@ -140,6 +142,71 @@ Future<Uint8List> exportHdrMerge({
   exif: exif,
 );
 
+/// Merges bracketed exposures into a linear 16-bit DNG using Phase 25 `merge::hdr`.
+Future<Uint8List> exportHdrDng({required List<HdrExposureSpec> exposures}) =>
+    RustLib.instance.api.crateApiExportExportHdrDng(exposures: exposures);
+
+/// Validates a JSON string of `ExportOptions` (rejects unknown keys / invalid ranges).
+Future<void> exportOptionsValidate({required String optionsJson}) => RustLib
+    .instance
+    .api
+    .crateApiExportExportOptionsValidate(optionsJson: optionsJson);
+
+/// Computes output dimensions for `(src_w, src_h)` given `ExportOptions` JSON without encoding.
+Future<ExportDimensions> exportSize({
+  required int srcW,
+  required int srcH,
+  required String optionsJson,
+}) => RustLib.instance.api.crateApiExportExportSize(
+  srcW: srcW,
+  srcH: srcH,
+  optionsJson: optionsJson,
+);
+
+/// Returns built-in export presets.
+Future<List<ExportPresetInfo>> exportBuiltinPresets() =>
+    RustLib.instance.api.crateApiExportExportBuiltinPresets();
+
+/// Encodes a pre-rendered RGBA8 buffer according to an `ExportOptions` JSON
+/// contract: resize, output sharpening, metadata policy, and optional `limit_kb`
+/// binary quality search for JPEG.
+Future<ExportBytes> exportWithOptions({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required String optionsJson,
+  required List<int> exif,
+}) => RustLib.instance.api.crateApiExportExportWithOptions(
+  rgba: rgba,
+  width: width,
+  height: height,
+  optionsJson: optionsJson,
+  exif: exif,
+);
+
+/// Finishes and encodes an RGBA8 buffer in [format_name] (jpeg, png, tiff, psd, webp, avif, jxl, rendereddng).
+Future<Uint8List> exportEncodeFormat({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required String formatName,
+  required int quality,
+  required int sharpenFor,
+  required int sharpenAmount,
+  required int borderPx,
+  required List<int> borderRgba,
+}) => RustLib.instance.api.crateApiExportExportEncodeFormat(
+  rgba: rgba,
+  width: width,
+  height: height,
+  formatName: formatName,
+  quality: quality,
+  sharpenFor: sharpenFor,
+  sharpenAmount: sharpenAmount,
+  borderPx: borderPx,
+  borderRgba: borderRgba,
+);
+
 /// Creates a cancel token. Pass it to [`export_full`], call
 /// [`export_cancel_set`] from the UI to abort, then [`export_cancel_drop`].
 ///
@@ -212,6 +279,41 @@ Future<ExportResult> exportFullWithBranding({
   c2Pa: c2Pa,
 );
 
+/// Renders the full non-destructive edit pipeline once and encodes to [format]
+/// (`png`, `tiff`, `tiff16`, `heic`, `avif`, `psd`, `webp`, `jxl`, `jpeg`, `rendereddng`).
+/// Refuses `dng` and `original` because they require the original source file.
+Future<ExportBytes> exportFullEncoded({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required ExportSpec spec,
+  required List<MaskLayer> layers,
+  required List<ApiRetouchPatch> retouchPatches,
+  required ColorParams params,
+  required CurveParams curves,
+  required List<double> hsl,
+  required List<int> exif,
+  required ExportBrandingSpec branding,
+  required C2paExportSpec c2Pa,
+  required String format,
+  required int quality,
+}) => RustLib.instance.api.crateApiExportExportFullEncoded(
+  rgba: rgba,
+  width: width,
+  height: height,
+  spec: spec,
+  layers: layers,
+  retouchPatches: retouchPatches,
+  params: params,
+  curves: curves,
+  hsl: hsl,
+  exif: exif,
+  branding: branding,
+  c2Pa: c2Pa,
+  format: format,
+  quality: quality,
+);
+
 /// Runs the complete export recipe using image memory already resident in Rust
 /// under [handle], avoiding bridge serialization of multi-megapixel RGBA buffers (P1).
 /// Also automatically reuses any cached depth map associated with the handle (P4).
@@ -268,6 +370,36 @@ Future<ExportResult> exportFull({
   hsl: hsl,
   exif: exif,
 );
+
+/// The advanced grade (treatment, B&W mixer, HDR edit, red-eye) a recipe
+/// carries into the export pipeline.
+class AdvancedGrade {
+  final Treatment treatment;
+  final F32Array8 bwMix;
+  final HdrEdit hdr;
+  final List<RedEyeSpot> redeye;
+
+  const AdvancedGrade({
+    required this.treatment,
+    required this.bwMix,
+    required this.hdr,
+    required this.redeye,
+  });
+
+  @override
+  int get hashCode =>
+      treatment.hashCode ^ bwMix.hashCode ^ hdr.hashCode ^ redeye.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdvancedGrade &&
+          runtimeType == other.runtimeType &&
+          treatment == other.treatment &&
+          bwMix == other.bwMix &&
+          hdr == other.hdr &&
+          redeye == other.redeye;
+}
 
 /// Branded RGBA frame result for live mini-preview rendering.
 class BrandedFrame {
@@ -451,6 +583,73 @@ class ExportBrandingSpec {
           enableFossBadge == other.enableFossBadge;
 }
 
+/// Format-parameterized export result returned by [`export_full_encoded`].
+class ExportBytes {
+  final bool cancelled;
+  final Uint8List bytes;
+  final String mime;
+
+  const ExportBytes({
+    required this.cancelled,
+    required this.bytes,
+    required this.mime,
+  });
+
+  @override
+  int get hashCode => cancelled.hashCode ^ bytes.hashCode ^ mime.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportBytes &&
+          runtimeType == other.runtimeType &&
+          cancelled == other.cancelled &&
+          bytes == other.bytes &&
+          mime == other.mime;
+}
+
+class ExportDimensions {
+  final int width;
+  final int height;
+
+  const ExportDimensions({required this.width, required this.height});
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportDimensions &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height;
+}
+
+class ExportPresetInfo {
+  final String id;
+  final String name;
+  final String optionsJson;
+
+  const ExportPresetInfo({
+    required this.id,
+    required this.name,
+    required this.optionsJson,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ optionsJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportPresetInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          optionsJson == other.optionsJson;
+}
+
 /// The result of [`export_full`]: JPEG bytes, or a flag when the export was
 /// cancelled before it finished encoding.
 class ExportResult {
@@ -494,6 +693,12 @@ class ExportSpec {
   final double perspectiveY;
   final double skewX;
   final double skewY;
+  final double vertical;
+  final double horizontal;
+  final double aspect;
+  final double scale;
+  final double offsetX;
+  final double offsetY;
   final double shadows;
   final double highlights;
   final double clarity;
@@ -562,6 +767,10 @@ class ExportSpec {
   final int blurSampleCount;
   final int quality;
 
+  /// Encoder format: "jpeg" | "png" | "tiff" | "psd" | "webp" | "avif" | "jxl" | ...
+  /// Defaults to "jpeg". Non-JPEG formats skip EXIF/C2PA/ultra-HDR injection.
+  final String formatName;
+
   /// Longest-side cap for the export (0 = full resolution).
   final int maxDim;
 
@@ -586,6 +795,36 @@ class ExportSpec {
   /// Dimension of the 3D LUT cube (e.g. 33 or 65; 0 = no imported LUT).
   final int lutSize;
 
+  /// Treatment index: 0 = color, 1 = black & white.
+  final int treatment;
+
+  /// B&W mixer band weights (8 bands, `-1..1`).
+  final Float32List bwMix;
+
+  /// HDR headroom in EV stops used by the HDR edit tone mapper.
+  final double hdrMaxEv;
+
+  /// HDR edit SDR brightness in stops.
+  final double hdrSdrBrightness;
+
+  /// HDR edit SDR contrast (`-1..1`).
+  final double hdrSdrContrast;
+
+  /// HDR edit SDR highlights (`-1..1`).
+  final double hdrSdrHighlights;
+
+  /// HDR edit SDR shadows (`-1..1`).
+  final double hdrSdrShadows;
+
+  /// HDR edit SDR whites (`-1..1`).
+  final double hdrSdrWhites;
+
+  /// HDR edit SDR clarity (`-1..1`).
+  final double hdrSdrClarity;
+
+  /// Red-eye correction spots (normalized coordinates).
+  final List<RedeyeSpot> redeyeSpots;
+
   const ExportSpec({
     required this.flipH,
     required this.flipV,
@@ -599,6 +838,12 @@ class ExportSpec {
     required this.perspectiveY,
     required this.skewX,
     required this.skewY,
+    required this.vertical,
+    required this.horizontal,
+    required this.aspect,
+    required this.scale,
+    required this.offsetX,
+    required this.offsetY,
     required this.shadows,
     required this.highlights,
     required this.clarity,
@@ -652,6 +897,7 @@ class ExportSpec {
     required this.blurBackgroundBlur,
     required this.blurSampleCount,
     required this.quality,
+    required this.formatName,
     required this.maxDim,
     required this.bandRows,
     required this.cancelToken,
@@ -660,7 +906,22 @@ class ExportSpec {
     required this.hdrHeadroom,
     required this.lutAtlas,
     required this.lutSize,
+    required this.treatment,
+    required this.bwMix,
+    required this.hdrMaxEv,
+    required this.hdrSdrBrightness,
+    required this.hdrSdrContrast,
+    required this.hdrSdrHighlights,
+    required this.hdrSdrShadows,
+    required this.hdrSdrWhites,
+    required this.hdrSdrClarity,
+    required this.redeyeSpots,
   });
+
+  /// Maps the flat advanced fields onto the engine's treatment, B&W mixer,
+  /// HDR edit, and red-eye spot types.
+  Future<AdvancedGrade> advancedGrade() =>
+      RustLib.instance.api.crateApiExportExportSpecAdvancedGrade(that: this);
 
   /// Maps the flat blur fields onto the engine's [`crate::blur::LensBlurParams`].
   Future<LensBlurParams> blurParams() =>
@@ -680,6 +941,12 @@ class ExportSpec {
       perspectiveY.hashCode ^
       skewX.hashCode ^
       skewY.hashCode ^
+      vertical.hashCode ^
+      horizontal.hashCode ^
+      aspect.hashCode ^
+      scale.hashCode ^
+      offsetX.hashCode ^
+      offsetY.hashCode ^
       shadows.hashCode ^
       highlights.hashCode ^
       clarity.hashCode ^
@@ -733,6 +1000,7 @@ class ExportSpec {
       blurBackgroundBlur.hashCode ^
       blurSampleCount.hashCode ^
       quality.hashCode ^
+      formatName.hashCode ^
       maxDim.hashCode ^
       bandRows.hashCode ^
       cancelToken.hashCode ^
@@ -740,7 +1008,17 @@ class ExportSpec {
       ultraHdr.hashCode ^
       hdrHeadroom.hashCode ^
       lutAtlas.hashCode ^
-      lutSize.hashCode;
+      lutSize.hashCode ^
+      treatment.hashCode ^
+      bwMix.hashCode ^
+      hdrMaxEv.hashCode ^
+      hdrSdrBrightness.hashCode ^
+      hdrSdrContrast.hashCode ^
+      hdrSdrHighlights.hashCode ^
+      hdrSdrShadows.hashCode ^
+      hdrSdrWhites.hashCode ^
+      hdrSdrClarity.hashCode ^
+      redeyeSpots.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -759,6 +1037,12 @@ class ExportSpec {
           perspectiveY == other.perspectiveY &&
           skewX == other.skewX &&
           skewY == other.skewY &&
+          vertical == other.vertical &&
+          horizontal == other.horizontal &&
+          aspect == other.aspect &&
+          scale == other.scale &&
+          offsetX == other.offsetX &&
+          offsetY == other.offsetY &&
           shadows == other.shadows &&
           highlights == other.highlights &&
           clarity == other.clarity &&
@@ -812,6 +1096,7 @@ class ExportSpec {
           blurBackgroundBlur == other.blurBackgroundBlur &&
           blurSampleCount == other.blurSampleCount &&
           quality == other.quality &&
+          formatName == other.formatName &&
           maxDim == other.maxDim &&
           bandRows == other.bandRows &&
           cancelToken == other.cancelToken &&
@@ -819,7 +1104,17 @@ class ExportSpec {
           ultraHdr == other.ultraHdr &&
           hdrHeadroom == other.hdrHeadroom &&
           lutAtlas == other.lutAtlas &&
-          lutSize == other.lutSize;
+          lutSize == other.lutSize &&
+          treatment == other.treatment &&
+          bwMix == other.bwMix &&
+          hdrMaxEv == other.hdrMaxEv &&
+          hdrSdrBrightness == other.hdrSdrBrightness &&
+          hdrSdrContrast == other.hdrSdrContrast &&
+          hdrSdrHighlights == other.hdrSdrHighlights &&
+          hdrSdrShadows == other.hdrSdrShadows &&
+          hdrSdrWhites == other.hdrSdrWhites &&
+          hdrSdrClarity == other.hdrSdrClarity &&
+          redeyeSpots == other.redeyeSpots;
 }
 
 /// One bracketed exposure for HDR merge (#20).
@@ -852,4 +1147,33 @@ class HdrExposureSpec {
           width == other.width &&
           height == other.height &&
           ev == other.ev;
+}
+
+/// A red-eye correction spot in normalized image coordinates.
+class RedeyeSpot {
+  final double x;
+  final double y;
+  final double radius;
+  final double darken;
+
+  const RedeyeSpot({
+    required this.x,
+    required this.y,
+    required this.radius,
+    required this.darken,
+  });
+
+  @override
+  int get hashCode =>
+      x.hashCode ^ y.hashCode ^ radius.hashCode ^ darken.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RedeyeSpot &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y &&
+          radius == other.radius &&
+          darken == other.darken;
 }

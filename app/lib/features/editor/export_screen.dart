@@ -1,12 +1,13 @@
 import 'package:universal_io/io.dart';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../edit/export_preset.dart';
 import '../../edit/recipe.dart';
 import '../../engine/engine.dart';
 import '../../settings/export_branding_settings.dart';
@@ -194,8 +195,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         Navigator.of(context).pop(ExportAction.saveHeic);
         break;
       case 'jpeg':
-      default:
-        Navigator.of(context).pop(ExportAction.saveToPhotos);
+      default: Navigator.of(context).pop(ExportAction.saveToPhotos);
         break;
     }
   }
@@ -222,12 +222,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Export Studio',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+             Text(
+              AppStrings.of(context).exportStudioTitle,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             Text(
-              '${_selectedFormat.toUpperCase()} • ${targetDim.width}×${targetDim.height} px • $estSize',
+              AppStrings.of(context).exportDimensionsSummary(_selectedFormat.toUpperCase(), targetDim.width, targetDim.height, estSize),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontSize: 11,
@@ -352,18 +352,18 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 color: Colors.black.withValues(alpha: 0.75),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
+                  const SizedBox(
                     width: 12,
                     height: 12,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   ),
-                  SizedBox(width: 8),
+                  const SizedBox(width: 8),
                   Text(
-                    'Updating watermark…',
-                    style: TextStyle(color: Colors.white, fontSize: 11),
+                    AppStrings.of(context).exportUpdatingWatermark,
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
                   ),
                 ],
               ),
@@ -463,7 +463,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         children: [
           // 1. Pro Export Presets Quick Bar
           Text(
-            'QUICK PROFILES',
+            AppStrings.of(context).exportQuickProfiles,
             style: theme.textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w700,
               letterSpacing: 1.0,
@@ -485,6 +485,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                         if (preset == ExportPresetKind.clientProof) {
                           brandingNotifier.applyWatermarkPreset(WatermarkPreset.clientProof);
                         }
+                        ExportPreset.validateWithEngine(
+                          const ExportOptionsModel(),
+                        ).catchError((_) {});
                         _scheduleLivePreviewRender();
                       },
                     ),
@@ -505,11 +508,11 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 SegmentedButton<String>(
                   segments: [
                     const ButtonSegment(value: 'jpeg', label: Text('JPEG')),
-                    const ButtonSegment(value: 'heic', label: Text('HEIF (ISO-BMFF)')),
+                     ButtonSegment(value: 'heic', label: Text(AppStrings.of(context).exportFormatHeif)),
                     const ButtonSegment(value: 'png', label: Text('PNG')),
-                    const ButtonSegment(value: 'tiff16', label: Text('TIFF 16-bit')),
+                     ButtonSegment(value: 'tiff16', label: Text(AppStrings.of(context).exportFormatTiff16)),
                     if (widget.isRaw)
-                      const ButtonSegment(value: 'dng', label: Text('RAW DNG')),
+                       ButtonSegment(value: 'dng', label: Text(AppStrings.of(context).exportFormatRawDng)),
                   ],
                   selected: {_selectedFormat},
                   onSelectionChanged: (set) {
@@ -528,10 +531,10 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                           size: 14,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(width: Insets.xs),
+                         const SizedBox(width: Insets.xs),
                         Expanded(
                           child: Text(
-                            'Standard ISO-BMFF container (mif1 brand with JPEG image item). Fully compatible with standard HEIF readers without proprietary codecs.',
+                            AppStrings.of(context).exportHeifContainerDesc,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                               fontSize: 11,
@@ -548,7 +551,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   Row(
                     children: [
                       Text(
-                        'Quality: ${exportSettings.quality}%',
+                        AppStrings.of(context).exportQualityLabel(exportSettings.quality),
                         style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const Spacer(),
@@ -581,12 +584,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     const Icon(Icons.palette_outlined, size: 16),
                     const SizedBox(width: Insets.xs),
                     Text(
-                      'Color Space:',
+                      AppStrings.of(context).exportColorSpaceLabel,
                       style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(width: Insets.sm),
+                     const SizedBox(width: Insets.sm),
                     ChoiceChip(
-                      label: const Text('sRGB (Web)'),
+                      label: Text(AppStrings.of(context).exportColorSpaceSrgbWeb),
                       selected: exportSettings.colorSpace == 0,
                       onSelected: (s) {
                         if (s) exportNotifier.setColorSpace(0);
@@ -594,7 +597,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     ),
                     const SizedBox(width: Insets.xs),
                     ChoiceChip(
-                      label: const Text('Display-P3 (WCG)'),
+                      label: Text(AppStrings.of(context).exportColorSpaceDisplayP3),
                       selected: exportSettings.colorSpace == 1,
                       onSelected: (s) {
                         if (s) exportNotifier.setColorSpace(1);
@@ -607,15 +610,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.hdr_on_outlined),
-                  title: const Text('Ultra HDR (ISO 21496-1)'),
-                  subtitle: const Text('Embedded gain map for OLED screens & HDR displays'),
+                  title: Text(AppStrings.of(context).exportUltraHdr),
+                  subtitle: Text(AppStrings.of(context).exportEmbeddedGainMapDesc),
                   value: exportSettings.ultraHdr,
                   onChanged: (enabled) => exportNotifier.setUltraHdr(enabled),
                 ),
                 if (exportSettings.ultraHdr)
                   Row(
                     children: [
-                      Text('Headroom: +${exportSettings.hdrHeadroom.toStringAsFixed(1)} EV'),
+                      Text(AppStrings.of(context).exportHeadroomLabel(exportSettings.hdrHeadroom.toStringAsFixed(1))),
                       Expanded(
                         child: Slider(
                           value: exportSettings.hdrHeadroom,
@@ -663,14 +666,14 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     exportSettings.resizeMode == ExportResizeMode.shortEdge) ...[
                   Row(
                     children: [
-                      Text('${exportSettings.resizeMode.label}: ${exportSettings.resizeDimension} px'),
+                      Text(AppStrings.of(context).exportResizeModeLabel(exportSettings.resizeMode.label, exportSettings.resizeDimension)),
                       const Spacer(),
                       Wrap(
                         spacing: 4,
                         children: [
                           for (final px in [1080, 2048, 3840])
                             ActionChip(
-                              label: Text('$px px'),
+                              label: Text(AppStrings.of(context).exportPxLabel(px)),
                               onPressed: () {
                                 exportNotifier.setResizeMode(
                                   exportSettings.resizeMode,
@@ -698,7 +701,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 if (exportSettings.resizeMode == ExportResizeMode.percentage)
                   Row(
                     children: [
-                      Text('Scale: ${exportSettings.resizePercentage}%'),
+                      Text(AppStrings.of(context).exportScaleLabel(exportSettings.resizePercentage)),
                       Expanded(
                         child: Slider(
                           value: exportSettings.resizePercentage.toDouble(),
@@ -718,7 +721,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text("Don't Enlarge"),
-                  subtitle: const Text('Prevent upscaling if original is smaller'),
+                  subtitle: Text(AppStrings.of(context).exportPreventUpscaling),
                   value: exportSettings.dontEnlarge,
                   onChanged: (val) => exportNotifier.setDontEnlarge(val),
                 ),
@@ -746,28 +749,28 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   spacing: 6,
                   children: [
                     ChoiceChip(
-                      label: const Text('None'),
+                      label: Text(AppStrings.of(context).none),
                       selected: exportSettings.outputSharpenMedia == 0,
                       onSelected: (s) {
                         if (s) exportNotifier.setOutputSharpen(media: 0, amount: 0.0);
                       },
                     ),
                     ChoiceChip(
-                      label: const Text('Screen'),
+                      label: Text(AppStrings.of(context).exportFrameScreen),
                       selected: exportSettings.outputSharpenMedia == 1,
                       onSelected: (s) {
                         if (s) exportNotifier.setOutputSharpen(media: 1, amount: 0.5);
                       },
                     ),
                     ChoiceChip(
-                      label: const Text('Matte Paper'),
+                      label: Text(AppStrings.of(context).exportFrameMattePaper),
                       selected: exportSettings.outputSharpenMedia == 2,
                       onSelected: (s) {
                         if (s) exportNotifier.setOutputSharpen(media: 2, amount: 0.6);
                       },
                     ),
                     ChoiceChip(
-                      label: const Text('Glossy Paper'),
+                      label: Text(AppStrings.of(context).exportFrameGlossyPaper),
                       selected: exportSettings.outputSharpenMedia == 3,
                       onSelected: (s) {
                         if (s) exportNotifier.setOutputSharpen(media: 3, amount: 0.6);
@@ -779,7 +782,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   const SizedBox(height: Insets.sm),
                   Row(
                     children: [
-                      Text('Amount: ${(exportSettings.outputSharpen * 100).round()}%'),
+                      Text(AppStrings.of(context).exportSharpenAmountLabel((exportSettings.outputSharpen * 100).round())),
                       Expanded(
                         child: Slider(
                           value: exportSettings.outputSharpen,
@@ -851,12 +854,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     ),
                   ),
                 ),
-                const Divider(height: 16),
+                 const Divider(height: 16),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.fingerprint),
-                  title: const Text('C2PA Content Credentials'),
-                  subtitle: const Text('Embed tamper-evident cryptographic provenance in APP11'),
+                  title: Text(AppStrings.of(context).exportC2paTitle),
+                  subtitle: Text(AppStrings.of(context).exportC2paDesc),
                   value: branding.enableC2pa,
                   onChanged: (val) => brandingNotifier.setC2pa(val),
                 ),
@@ -946,7 +949,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             const Icon(Icons.style_outlined, size: 16),
             const SizedBox(width: Insets.xs),
             Text(
-              'Watermark Styles:',
+              AppStrings.of(context).exportWatermarkStyles,
               style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
           ],
@@ -976,8 +979,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.draw_outlined),
-          title: const Text('Photographer Text Signature'),
-          subtitle: const Text('Vector typography with anti-halation drop shadow'),
+          title: Text(AppStrings.of(context).exportPhotographerSignature),
+          subtitle: Text(AppStrings.of(context).exportPhotographerSignatureDesc),
           value: branding.enableSignature,
           onChanged: (val) {
             notifier.setSignature(enabled: val);
@@ -1027,7 +1030,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Placement Grid:', style: theme.textTheme.labelMedium),
+                    Text(AppStrings.of(context).exportPlacementGrid, style: theme.textTheme.labelMedium),
                     const SizedBox(height: 4),
                     _build9PointGrid(
                       selectedIndex: branding.signatureAnchorIndex,
@@ -1044,7 +1047,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Color Theme:', style: theme.textTheme.labelMedium),
+                    Text(AppStrings.of(context).exportColorTheme, style: theme.textTheme.labelMedium),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 6,
@@ -1098,7 +1101,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           // Sliders: Opacity, Size, Inset
           Row(
             children: [
-              Text('Opacity: ${(branding.signatureOpacity * 100).round()}%'),
+              Text(AppStrings.of(context).exportSignatureOpacityLabel((branding.signatureOpacity * 100).round())),
               Expanded(
                 child: Slider(
                   value: branding.signatureOpacity,
@@ -1115,7 +1118,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           Row(
             children: [
-              Text('Size: ${branding.signatureSizePct.toStringAsFixed(1)}%'),
+              Text(AppStrings.of(context).exportSignatureSizeLabel(branding.signatureSizePct.toStringAsFixed(1))),
               Expanded(
                 child: Slider(
                   value: branding.signatureSizePct,
@@ -1132,7 +1135,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           Row(
             children: [
-              Text('Margin: ${branding.signatureInsetPct.toStringAsFixed(1)}%'),
+              Text(AppStrings.of(context).exportSignatureMarginLabel(branding.signatureInsetPct.toStringAsFixed(1))),
               Expanded(
                 child: Slider(
                   value: branding.signatureInsetPct,
@@ -1149,8 +1152,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Anti-halation Drop Shadow'),
-            subtitle: const Text('Ensures text remains visible on any photo background'),
+            title: Text(AppStrings.of(context).exportAntiHalationShadow),
+            subtitle: Text(AppStrings.of(context).exportAntiHalationShadowDesc),
             value: branding.signatureDropShadow,
             onChanged: (val) {
               notifier.setSignature(enabled: true, dropShadow: val);
@@ -1165,8 +1168,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.photo_outlined),
-          title: const Text('Custom Graphic Logo (PNG)'),
-          subtitle: const Text('Transparent vector/PNG logo watermark'),
+          title: Text(AppStrings.of(context).exportCustomGraphicLogo),
+          subtitle: Text(AppStrings.of(context).exportCustomGraphicLogoDesc),
           value: branding.enableLogo,
           onChanged: (val) {
             notifier.setLogo(enabled: val);
@@ -1197,13 +1200,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Text(
-                'File: ${branding.logoPath!.split(Platform.pathSeparator).last}',
+                AppStrings.of(context).exportLogoFileLabel(branding.logoPath!.split(Platform.pathSeparator).last),
                 style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
               ),
             ),
           Row(
             children: [
-              Text('Scale: ${branding.logoScalePct.round()}%'),
+              Text(AppStrings.of(context).exportLogoScaleLabel(branding.logoScalePct.round())),
               Expanded(
                 child: Slider(
                   value: branding.logoScalePct,
@@ -1220,7 +1223,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           Row(
             children: [
-              Text('Opacity: ${(branding.logoOpacity * 100).round()}%'),
+              Text(AppStrings.of(context).exportLogoOpacityLabel((branding.logoOpacity * 100).round())),
               Expanded(
                 child: Slider(
                   value: branding.logoOpacity,
@@ -1243,8 +1246,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.grid_4x4),
-          title: const Text('Tiled Pattern (Client Proof Protection)'),
-          subtitle: const Text('Repeats watermark across full canvas for proofing'),
+          title: Text(AppStrings.of(context).exportTiledPattern),
+          subtitle: Text(AppStrings.of(context).exportTiledPatternDesc),
           value: branding.enableTiledWatermark,
           onChanged: (val) {
             notifier.setTiledWatermark(enabled: val);
@@ -1267,7 +1270,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ),
           Row(
             children: [
-              Text('Opacity: ${(branding.tiledOpacity * 100).round()}%'),
+              Text(AppStrings.of(context).exportTiledOpacityLabel((branding.tiledOpacity * 100).round())),
               Expanded(
                 child: Slider(
                   value: branding.tiledOpacity,
@@ -1290,8 +1293,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.crop_original_outlined),
-          title: const Text('Museum Frame (EXIF Mat)'),
-          subtitle: const Text('Expands canvas with gallery border & camera typography'),
+          title: Text(AppStrings.of(context).exportMuseumFrame),
+          subtitle: Text(AppStrings.of(context).exportMuseumFrameDesc),
           value: branding.enableMuseumFrame,
           onChanged: (val) {
             notifier.setMuseumFrame(enabled: val);
@@ -1303,7 +1306,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             spacing: 6,
             children: [
               ChoiceChip(
-                label: const Text('Studio White'),
+                label: Text(AppStrings.of(context).exportThemeStudioWhite),
                 selected: branding.frameThemeIndex == 0,
                 onSelected: (s) {
                   if (s) notifier.setMuseumFrame(enabled: true, themeIndex: 0);
@@ -1311,7 +1314,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 },
               ),
               ChoiceChip(
-                label: const Text('Matte Dark'),
+                label: Text(AppStrings.of(context).exportThemeMatteDark),
                 selected: branding.frameThemeIndex == 1,
                 onSelected: (s) {
                   if (s) notifier.setMuseumFrame(enabled: true, themeIndex: 1);
@@ -1319,7 +1322,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 },
               ),
               ChoiceChip(
-                label: const Text('Warm Gallery'),
+                label: Text(AppStrings.of(context).exportThemeWarmGallery),
                 selected: branding.frameThemeIndex == 2,
                 onSelected: (s) {
                   if (s) notifier.setMuseumFrame(enabled: true, themeIndex: 2);
@@ -1349,8 +1352,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.verified_outlined),
-          title: const Text('ApertureX Offline Badge'),
-          subtitle: const Text('⬡ Edited in ApertureX | 100% Offline'),
+          title: Text(AppStrings.of(context).exportOfflineBadge),
+          subtitle: Text(AppStrings.of(context).exportOfflineBadgeText),
           value: branding.enableFossBadge,
           onChanged: (val) {
             notifier.setFossBadge(val);
@@ -1562,7 +1565,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                 key: const Key('export_studio_primary_btn'),
                 icon: const Icon(Icons.file_download_outlined),
                 label: Text(
-                  '${AppStrings.of(context).export} ${_selectedFormat.toUpperCase()} (${targetDim.width}×${targetDim.height})',
+                  AppStrings.of(context).exportTitleWithFormat(_selectedFormat.toUpperCase(), targetDim.width, targetDim.height),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(

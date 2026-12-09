@@ -20,6 +20,16 @@ const List<double> neutralHsl = <double>[
 /// A crop covering the whole frame: normalized `[left, top, right, bottom]`.
 const List<double> fullCrop = <double>[0, 0, 1, 1];
 
+/// Reads the 8-band B&W mixer from JSON, padding missing bands with zero.
+List<double> _bwMixFromJson(Object? raw) {
+  if (raw is! List) return const <double>[0, 0, 0, 0, 0, 0, 0, 0];
+  final out = List<double>.filled(8, 0);
+  for (var i = 0; i < 8 && i < raw.length; i++) {
+    out[i] = (raw[i] as num?)?.toDouble() ?? 0;
+  }
+  return out;
+}
+
 /// The non-destructive edit recipe — the single source of truth every UI shell
 /// reads and writes (ARCHITECTURE §16, ADR 0008).
 ///
@@ -74,6 +84,9 @@ class EditRecipe {
     this.gradeHighlightLum = 0,
     this.gradeBlending = 0.5,
     this.gradeBalance = 0,
+    this.gradeGlobalHue = 0,
+    this.gradeGlobalSat = 0,
+    this.gradeGlobalLum = 0,
     // Tone curves (master + per-channel). Identity by default.
     this.masterCurve = ToneCurve.identity,
     this.redCurve = ToneCurve.identity,
@@ -90,6 +103,23 @@ class EditRecipe {
     this.perspectiveY = 0,
     this.skewX = 0,
     this.skewY = 0,
+    this.vertical = 0,
+    this.horizontal = 0,
+    this.aspect = 0,
+    this.scale = 1.0,
+    this.offsetX = 0.0,
+    this.offsetY = 0.0,
+    this.treatment = 'color',
+    this.bwMix = const <double>[0, 0, 0, 0, 0, 0, 0, 0],
+    this.redeyeSpots = const <RedEyeSpot>[],
+    this.processVersion = 7,
+    this.hdrMaxEv = 0,
+    this.sdrBrightness = 0,
+    this.sdrContrast = 0,
+    this.sdrHighlights = 0,
+    this.sdrShadows = 0,
+    this.sdrWhites = 0,
+    this.sdrClarity = 0,
     this.layers = const <AdjustmentLayer>[],
     this.maskGroups = const <MaskGroup>[],
     // Optics.
@@ -209,6 +239,9 @@ class EditRecipe {
       gradeHighlightLum: asDouble('gradeHighlightLum'),
       gradeBlending: (json['gradeBlending'] as num?)?.toDouble() ?? 0.5,
       gradeBalance: asDouble('gradeBalance'),
+      gradeGlobalHue: asDouble('gradeGlobalHue'),
+      gradeGlobalSat: asDouble('gradeGlobalSat'),
+      gradeGlobalLum: asDouble('gradeGlobalLum'),
       masterCurve: ToneCurve.fromJson(json['masterCurve']),
       redCurve: ToneCurve.fromJson(json['redCurve']),
       greenCurve: ToneCurve.fromJson(json['greenCurve']),
@@ -234,6 +267,31 @@ class EditRecipe {
       perspectiveY: asDouble('perspectiveY'),
       skewX: asDouble('skewX'),
       skewY: asDouble('skewY'),
+      vertical: asDouble('vertical'),
+      horizontal: asDouble('horizontal'),
+      aspect: asDouble('aspect'),
+      scale: (json['scale'] as num?)?.toDouble() ?? 1.0,
+      offsetX: asDouble('offsetX'),
+      offsetY: asDouble('offsetY'),
+      treatment: (json['treatment'] as String?) ?? 'color',
+      bwMix: _bwMixFromJson(json['bwMix']),
+      redeyeSpots:
+          (json['redeyeSpots'] as List?)
+              ?.map(
+                (e) => RedEyeSpot.fromJson(
+                  Map<String, Object?>.from(e as Map),
+                ),
+              )
+              .toList() ??
+          const <RedEyeSpot>[],
+      processVersion: (json['processVersion'] as num?)?.toInt() ?? 7,
+      hdrMaxEv: asDouble('hdrMaxEv'),
+      sdrBrightness: asDouble('sdrBrightness'),
+      sdrContrast: asDouble('sdrContrast'),
+      sdrHighlights: asDouble('sdrHighlights'),
+      sdrShadows: asDouble('sdrShadows'),
+      sdrWhites: asDouble('sdrWhites'),
+      sdrClarity: asDouble('sdrClarity'),
       layers:
           (json['layers'] as List?)
               ?.map(
@@ -394,6 +452,9 @@ class EditRecipe {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
+  final double gradeGlobalHue;
+  final double gradeGlobalSat;
+  final double gradeGlobalLum;
 
   // Tone curves.
   final ToneCurve masterCurve;
@@ -424,6 +485,34 @@ class EditRecipe {
 
   // Lens blur.
   final bool blurEnabled;
+
+  /// Deterministic settings hash for preview/disk cache invalidation.
+  int get settingsHash => Object.hashAll([
+    exposure,
+    contrast,
+    highlights,
+    shadows,
+    whites,
+    blacks,
+    temperature,
+    tint,
+    saturation,
+    vibrance,
+    texture,
+    clarity,
+    dehaze,
+    vignette,
+    grain,
+    sharpen,
+    rotation,
+    flipH,
+    flipV,
+    straighten,
+    ...crop,
+    ...hsl,
+    layers.length,
+    retouchPatches.length,
+  ]);
   final double blurAmount;
   final double blurFocalPoint;
   final double blurFocalRange;
@@ -455,6 +544,25 @@ class EditRecipe {
   final double perspectiveY; // vertical perspective, neutral 0, range ~[-1,1]
   final double skewX; // horizontal skew, neutral 0, range ~[-1,1]
   final double skewY; // vertical skew, neutral 0, range ~[-1,1]
+  // Manual transform (LightCraft parity).
+  final double vertical; // vertical keystone, neutral 0, range ~[-1,1]
+  final double horizontal; // horizontal keystone, neutral 0, range ~[-1,1]
+  final double aspect; // aspect stretch, neutral 0, range ~[-1,1]
+  final double scale; // transform scale, neutral 1, range ~[0.5,2]
+  final double offsetX; // normalized offset, neutral 0, range ~[-1,1]
+  final double offsetY; // normalized offset, neutral 0, range ~[-1,1]
+  // Advanced (LightCraft parity).
+  final String treatment; // 'color' | 'bw'
+  final List<double> bwMix; // 8 B&W mixer band weights, range [-1,1]
+  final List<RedEyeSpot> redeyeSpots;
+  final int processVersion; // 1..7
+  final double hdrMaxEv;
+  final double sdrBrightness;
+  final double sdrContrast;
+  final double sdrHighlights;
+  final double sdrShadows;
+  final double sdrWhites;
+  final double sdrClarity;
 
   // Camera Calibration.
   final double calibrationShadowTint;
@@ -516,6 +624,9 @@ class EditRecipe {
     double? gradeHighlightLum,
     double? gradeBlending,
     double? gradeBalance,
+    double? gradeGlobalHue,
+    double? gradeGlobalSat,
+    double? gradeGlobalLum,
     ToneCurve? masterCurve,
     ToneCurve? redCurve,
     ToneCurve? greenCurve,
@@ -530,6 +641,23 @@ class EditRecipe {
     double? perspectiveY,
     double? skewX,
     double? skewY,
+    double? vertical,
+    double? horizontal,
+    double? aspect,
+    double? scale,
+    double? offsetX,
+    double? offsetY,
+    String? treatment,
+    List<double>? bwMix,
+    List<RedEyeSpot>? redeyeSpots,
+    int? processVersion,
+    double? hdrMaxEv,
+    double? sdrBrightness,
+    double? sdrContrast,
+    double? sdrHighlights,
+    double? sdrShadows,
+    double? sdrWhites,
+    double? sdrClarity,
     List<AdjustmentLayer>? layers,
     List<MaskGroup>? maskGroups,
     List<RetouchPatch>? retouchPatches,
@@ -630,6 +758,9 @@ class EditRecipe {
       gradeHighlightLum: gradeHighlightLum ?? this.gradeHighlightLum,
       gradeBlending: gradeBlending ?? this.gradeBlending,
       gradeBalance: gradeBalance ?? this.gradeBalance,
+      gradeGlobalHue: gradeGlobalHue ?? this.gradeGlobalHue,
+      gradeGlobalSat: gradeGlobalSat ?? this.gradeGlobalSat,
+      gradeGlobalLum: gradeGlobalLum ?? this.gradeGlobalLum,
       masterCurve: masterCurve ?? this.masterCurve,
       redCurve: redCurve ?? this.redCurve,
       greenCurve: greenCurve ?? this.greenCurve,
@@ -644,6 +775,23 @@ class EditRecipe {
       perspectiveY: perspectiveY ?? this.perspectiveY,
       skewX: skewX ?? this.skewX,
       skewY: skewY ?? this.skewY,
+      vertical: vertical ?? this.vertical,
+      horizontal: horizontal ?? this.horizontal,
+      aspect: aspect ?? this.aspect,
+      scale: scale ?? this.scale,
+      offsetX: offsetX ?? this.offsetX,
+      offsetY: offsetY ?? this.offsetY,
+      treatment: treatment ?? this.treatment,
+      bwMix: bwMix ?? this.bwMix,
+      redeyeSpots: redeyeSpots ?? this.redeyeSpots,
+      processVersion: processVersion ?? this.processVersion,
+      hdrMaxEv: hdrMaxEv ?? this.hdrMaxEv,
+      sdrBrightness: sdrBrightness ?? this.sdrBrightness,
+      sdrContrast: sdrContrast ?? this.sdrContrast,
+      sdrHighlights: sdrHighlights ?? this.sdrHighlights,
+      sdrShadows: sdrShadows ?? this.sdrShadows,
+      sdrWhites: sdrWhites ?? this.sdrWhites,
+      sdrClarity: sdrClarity ?? this.sdrClarity,
       layers: layers ?? this.layers,
       maskGroups: maskGroups ?? this.maskGroups,
       retouchPatches: retouchPatches ?? this.retouchPatches,
@@ -728,6 +876,9 @@ class EditRecipe {
       gradeHighlightLum: gradeHighlightLum.clamp(-1.0, 1.0),
       gradeBlending: gradeBlending.clamp(0.0, 1.0),
       gradeBalance: gradeBalance.clamp(-1.0, 1.0),
+      gradeGlobalHue: gradeGlobalHue.clamp(0.0, 360.0),
+      gradeGlobalSat: gradeGlobalSat.clamp(0.0, 1.0),
+      gradeGlobalLum: gradeGlobalLum.clamp(-1.0, 1.0),
       hsl: hsl.map((e) => e.clamp(-1.0, 1.0)).toList(),
       rotation: (rotation % 4 + 4) % 4,
       straighten: straighten.clamp(-45.0, 45.0),
@@ -738,6 +889,20 @@ class EditRecipe {
       perspectiveY: perspectiveY.clamp(-1.0, 1.0),
       skewX: skewX.clamp(-1.0, 1.0),
       skewY: skewY.clamp(-1.0, 1.0),
+      vertical: vertical.clamp(-1.0, 1.0),
+      horizontal: horizontal.clamp(-1.0, 1.0),
+      aspect: aspect.clamp(-1.0, 1.0),
+      scale: scale.clamp(0.5, 2.0),
+      offsetX: offsetX.clamp(-1.0, 1.0),
+      offsetY: offsetY.clamp(-1.0, 1.0),
+      processVersion: processVersion.clamp(1, 7),
+      hdrMaxEv: hdrMaxEv.clamp(0.0, 8.0),
+      sdrBrightness: sdrBrightness.clamp(-1.0, 1.0),
+      sdrContrast: sdrContrast.clamp(-1.0, 1.0),
+      sdrHighlights: sdrHighlights.clamp(-1.0, 1.0),
+      sdrShadows: sdrShadows.clamp(-1.0, 1.0),
+      sdrWhites: sdrWhites.clamp(-1.0, 1.0),
+      sdrClarity: sdrClarity.clamp(-1.0, 1.0),
       defringePurpleAmount: defringePurpleAmount.clamp(0.0, 1.0),
       defringePurpleHueMin: defringePurpleHueMin.clamp(0.0, 1.0),
       defringePurpleHueMax: defringePurpleHueMax.clamp(0.0, 1.0),
@@ -828,6 +993,9 @@ class EditRecipe {
     'gradeHighlightLum': gradeHighlightLum,
     'gradeBlending': gradeBlending,
     'gradeBalance': gradeBalance,
+    if (gradeGlobalHue != 0) 'gradeGlobalHue': gradeGlobalHue,
+    if (gradeGlobalSat != 0) 'gradeGlobalSat': gradeGlobalSat,
+    if (gradeGlobalLum != 0) 'gradeGlobalLum': gradeGlobalLum,
     'masterCurve': masterCurve.toJson(),
     'redCurve': redCurve.toJson(),
     'greenCurve': greenCurve.toJson(),
@@ -842,6 +1010,23 @@ class EditRecipe {
     'perspectiveY': perspectiveY,
     'skewX': skewX,
     'skewY': skewY,
+    'vertical': vertical,
+    'horizontal': horizontal,
+    'aspect': aspect,
+    'scale': scale,
+    'offsetX': offsetX,
+    'offsetY': offsetY,
+    'treatment': treatment,
+    'bwMix': bwMix,
+    'redeyeSpots': [for (final spot in redeyeSpots) spot.toJson()],
+    'processVersion': processVersion,
+    'hdrMaxEv': hdrMaxEv,
+    'sdrBrightness': sdrBrightness,
+    'sdrContrast': sdrContrast,
+    'sdrHighlights': sdrHighlights,
+    'sdrShadows': sdrShadows,
+    'sdrWhites': sdrWhites,
+    'sdrClarity': sdrClarity,
     'layers': [for (final layer in layers) layer.toJson()],
     'maskGroups': [for (final group in maskGroups) group.toJson()],
     'retouchPatches': [for (final patch in retouchPatches) patch.toJson()],
@@ -938,6 +1123,9 @@ class EditRecipe {
       other.gradeHighlightLum == gradeHighlightLum &&
       other.gradeBlending == gradeBlending &&
       other.gradeBalance == gradeBalance &&
+      other.gradeGlobalHue == gradeGlobalHue &&
+      other.gradeGlobalSat == gradeGlobalSat &&
+      other.gradeGlobalLum == gradeGlobalLum &&
       other.masterCurve == masterCurve &&
       other.redCurve == redCurve &&
       other.greenCurve == greenCurve &&
@@ -952,6 +1140,23 @@ class EditRecipe {
       other.perspectiveY == perspectiveY &&
       other.skewX == skewX &&
       other.skewY == skewY &&
+      other.vertical == vertical &&
+      other.horizontal == horizontal &&
+      other.aspect == aspect &&
+      other.scale == scale &&
+      other.offsetX == offsetX &&
+      other.offsetY == offsetY &&
+      other.treatment == treatment &&
+      listEquals(other.bwMix, bwMix) &&
+      listEquals(other.redeyeSpots, redeyeSpots) &&
+      other.processVersion == processVersion &&
+      other.hdrMaxEv == hdrMaxEv &&
+      other.sdrBrightness == sdrBrightness &&
+      other.sdrContrast == sdrContrast &&
+      other.sdrHighlights == sdrHighlights &&
+      other.sdrShadows == sdrShadows &&
+      other.sdrWhites == sdrWhites &&
+      other.sdrClarity == sdrClarity &&
       listEquals(other.layers, layers) &&
       listEquals(other.maskGroups, maskGroups) &&
       listEquals(other.retouchPatches, retouchPatches) &&
@@ -1047,13 +1252,20 @@ class EditRecipe {
       gradeHighlightLum,
       gradeBlending,
       gradeBalance,
+      gradeGlobalHue,
+      gradeGlobalSat,
+      gradeGlobalLum,
     ),
     Object.hash(masterCurve, redCurve, greenCurve, blueCurve),
     Object.hashAll(hsl),
     Object.hash(
       Object.hash(rotation, flipH, flipV, straighten),
       Object.hashAll(crop),
-      Object.hash(perspectiveX, perspectiveY, skewX, skewY),
+      Object.hash(perspectiveX, perspectiveY, skewX, skewY, vertical, horizontal, aspect, scale),
+      Object.hash(offsetX, offsetY, treatment, processVersion, hdrMaxEv, sdrBrightness, sdrContrast, sdrHighlights),
+      Object.hash(sdrShadows, sdrWhites, sdrClarity),
+      Object.hashAll(bwMix),
+      Object.hashAll(redeyeSpots),
       Object.hashAll(layers),
       Object.hashAll(maskGroups),
       Object.hashAll(retouchPatches),
@@ -1065,9 +1277,6 @@ class EditRecipe {
       blurBokehBoost,
       blurBackgroundBlur,
       blurSampleCount,
-      depthSidecar,
-      depthSidecarPath,
-      depthField,
     ),
     Object.hash(
       filmHalation,
@@ -1082,6 +1291,9 @@ class EditRecipe {
       shaderParam1,
       shaderParam2,
       shaderParam3,
+      depthSidecar,
+      depthSidecarPath,
+      depthField,
       Object.hash(
         calibrationShadowTint,
         calibrationRedHue,
@@ -1104,6 +1316,58 @@ class EditRecipe {
 
 /// Point Color adjustment definition targeting a specific hue, saturation, and
 /// luminance range with customizable falloff and shifts.
+/// A red-eye correction spot in normalized image coordinates (`0..1`).
+class RedEyeSpot {
+  const RedEyeSpot({
+    this.x = 0.5,
+    this.y = 0.5,
+    this.radius = 0.02,
+    this.darken = 0.8,
+  });
+
+  factory RedEyeSpot.fromJson(Map<String, Object?> json) => RedEyeSpot(
+    x: (json['x'] as num?)?.toDouble() ?? 0.5,
+    y: (json['y'] as num?)?.toDouble() ?? 0.5,
+    radius: (json['radius'] as num?)?.toDouble() ?? 0.02,
+    darken: (json['darken'] as num?)?.toDouble() ?? 0.8,
+  );
+
+  final double x;
+  final double y;
+  final double radius;
+  final double darken;
+
+  Map<String, Object?> toJson() => {
+    'x': x,
+    'y': y,
+    'radius': radius,
+    'darken': darken,
+  };
+
+  RedEyeSpot copyWith({
+    double? x,
+    double? y,
+    double? radius,
+    double? darken,
+  }) => RedEyeSpot(
+    x: x ?? this.x,
+    y: y ?? this.y,
+    radius: radius ?? this.radius,
+    darken: darken ?? this.darken,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RedEyeSpot &&
+      other.x == x &&
+      other.y == y &&
+      other.radius == radius &&
+      other.darken == darken;
+
+  @override
+  int get hashCode => Object.hash(x, y, radius, darken);
+}
+
 class PointColorDef {
   const PointColorDef({
     this.targetHue = 0.0,

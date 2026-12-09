@@ -842,6 +842,49 @@ pub fn vignette(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
     vignette_advanced(rgba, w, h, amount, 0.5, 0.5, 0.0, 0.0)
 }
 
+/// Vignette rendering style matching Lightroom's three post-crop vignette modes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VignetteStyle {
+    #[default]
+    HighlightPriority = 0,
+    ColorPriority = 1,
+    PaintOverlay = 2,
+}
+
+/// Applies post-crop vignette with explicit [VignetteStyle].
+#[allow(clippy::too_many_arguments)]
+pub fn vignette_styled(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    amount: f32,
+    midpoint: f32,
+    feather: f32,
+    roundness: f32,
+    highlights: f32,
+    style: VignetteStyle,
+) -> Vec<u8> {
+    let hl = match style {
+        VignetteStyle::HighlightPriority => highlights.max(0.35),
+        VignetteStyle::ColorPriority => highlights * 0.5,
+        VignetteStyle::PaintOverlay => 0.0,
+    };
+    vignette_advanced(rgba, w, h, amount, midpoint, feather, roundness, hl)
+}
+
+/// Resolution-independent crystal grain model (normalizes grain cell size by `w.min(h)`).
+pub fn crystal_grain(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    amount: f32,
+    size_norm: f32,
+    roughness: f32,
+) -> Vec<u8> {
+    let scale = (w.min(h) as f32 / 1000.0).max(0.5);
+    grain_advanced(rgba, w, h, amount, (size_norm * scale).max(0.5), roughness)
+}
+
 /// Deterministic film grain with particle size and roughness controls.
 pub fn grain_advanced(
     rgba: &[u8],

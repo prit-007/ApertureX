@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/adjustment_layer.dart';
+import '../../engine/engine.dart';
+import '../../src/rust/api/mask.dart' as rust_mask;
 
 /// High-contrast miniature thumbnail for individual mask layer cards.
 class MaskThumbnail extends StatelessWidget {
@@ -15,6 +19,12 @@ class MaskThumbnail extends StatelessWidget {
   final MaskKind kind;
   final bool isSelected;
   final bool inverted;
+
+  /// Fetches a rendered white-on-black alpha thumbnail from Rust when a preview handle is active.
+  static Future<RgbaImage?> fetchPreview(int handle, rust_mask.MaskLayer layer) {
+    if (!AxEngine.isNativeInitialized) return Future.value(null);
+    return AxEngine.previewMask(handle, layer).catchError((_) => RgbaImage(width: 0, height: 0, rgba: Uint8List(0)));
+  }
 
   IconData _iconForKind(MaskKind k) {
     return switch (k) {

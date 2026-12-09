@@ -39,9 +39,21 @@ void main() {
   });
 
   tearDown(() async {
+    // The worker deletes the export source as soon as the task finishes, so
+    // tearing the sandbox down while a drain is still in flight races the
+    // recursive delete (the child file disappears under it). Drain first.
+    final worker = container.read(backgroundExportWorkerProvider.notifier);
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (worker.isRunning && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     container.dispose();
     if (await tempDir.exists()) {
-      await tempDir.delete(recursive: true);
+      try {
+        await tempDir.delete(recursive: true);
+      } on PathNotFoundException {
+        // A file the worker cleaned up concurrently vanished first.
+      }
     }
   });
 

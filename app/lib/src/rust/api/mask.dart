@@ -5,8 +5,10 @@
 
 import '../frb_generated.dart';
 import 'color.dart';
+import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `segmenters`, `to_core`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// Composites [layers] over [rgba] (RGBA8, `width*height*4`), in order.
@@ -111,6 +113,61 @@ Future<Float32List> refineMask({
   filterRadius: filterRadius,
   eps: eps,
 );
+
+/// Remaps normalized mask coordinates from the post-geometry displayed frame
+/// back to pre-warp photo space so masks stay anchored to content across
+/// rotate/flip/crop edits (mirroring LightCraft `mask_space::attach`).
+Future<String> maskAttach({
+  required String maskJson,
+  required String geometryJson,
+}) => RustLib.instance.api.crateApiMaskMaskAttach(
+  maskJson: maskJson,
+  geometryJson: geometryJson,
+);
+
+/// Renders a white-on-black alpha thumbnail for `layer` over the resident
+/// preview source `handle`, fitting `max_edge`.
+Future<RgbaImage> previewMask({
+  required BigInt handle,
+  required MaskLayer layer,
+  required int maxEdge,
+}) => RustLib.instance.api.crateApiMaskPreviewMask(
+  handle: handle,
+  layer: layer,
+  maxEdge: maxEdge,
+);
+
+/// Opens a promptable segmentation session for an RGBA8 image and returns its handle.
+Future<BigInt> segmentOpen({
+  required List<int> rgba,
+  required int width,
+  required int height,
+}) => RustLib.instance.api.crateApiMaskSegmentOpen(
+  rgba: rgba,
+  width: width,
+  height: height,
+);
+
+/// Runs click/text prompt decoding against the cached features of [handle].
+Future<Float32List> segmentPrompt({
+  required BigInt handle,
+  required String promptJson,
+  required int outW,
+  required int outH,
+}) => RustLib.instance.api.crateApiMaskSegmentPrompt(
+  handle: handle,
+  promptJson: promptJson,
+  outW: outW,
+  outH: outH,
+);
+
+/// Releases cached encoder features for [handle].
+Future<void> segmentReset({required BigInt handle}) =>
+    RustLib.instance.api.crateApiMaskSegmentReset(handle: handle);
+
+/// Reports whether external ONNX promptable segmentation weights are registered.
+Future<String> segmentModelStatus() =>
+    RustLib.instance.api.crateApiMaskSegmentModelStatus();
 
 /// Detected face from YuNet face detection.
 class DetectedFace {
@@ -261,6 +318,12 @@ class MaskLayer {
   /// Group-level amount scalar (0.0–2.0, default 1.0 = 100%).
   final double groupAmount;
 
+  /// Guided edge-refinement strength (0.0 = off, >0.0 = refine_edges pass).
+  final double refine;
+
+  /// Optional semantic matte kind code (`MatteKind::code()`).
+  final int? matteKind;
+
   const MaskLayer({
     required this.kind,
     required this.mask,
@@ -271,6 +334,8 @@ class MaskLayer {
     required this.joinOp,
     required this.groupInverted,
     required this.groupAmount,
+    required this.refine,
+    this.matteKind,
   });
 
   static Future<MaskLayer> default_() =>
@@ -286,7 +351,9 @@ class MaskLayer {
       groupId.hashCode ^
       joinOp.hashCode ^
       groupInverted.hashCode ^
-      groupAmount.hashCode;
+      groupAmount.hashCode ^
+      refine.hashCode ^
+      matteKind.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -301,5 +368,7 @@ class MaskLayer {
           groupId == other.groupId &&
           joinOp == other.joinOp &&
           groupInverted == other.groupInverted &&
-          groupAmount == other.groupAmount;
+          groupAmount == other.groupAmount &&
+          refine == other.refine &&
+          matteKind == other.matteKind;
 }

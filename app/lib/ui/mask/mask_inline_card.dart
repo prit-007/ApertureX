@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
+import '../../edit/mask_effect.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../l10n/app_strings.dart';
@@ -11,6 +12,9 @@ import '../../core/theme/design_tokens.dart';
 import '../common/mask_controls.dart'
     show aiMaskInferringProvider, aiMaskStatusMessageProvider, maskRefinerProvider;
 import 'mask_color_grading_section.dart';
+import '../../edit/brush_mask_params.dart';
+import 'mask_effects_sheet.dart';
+import 'range_mask_controls.dart';
 
 const List<String> _zoneRomans = [
   '0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'
@@ -81,9 +85,18 @@ class MaskInlineCard extends ConsumerWidget {
                       selected: layer.maskKind == MaskKind.autoBrush,
                       onTap: () {
                         final isAuto = layer.maskKind == MaskKind.autoBrush;
+                        final nextKind = isAuto ? MaskKind.brush : MaskKind.autoBrush;
                         notifier.updateLayerAt(
                           i,
-                          layer.copyWith(maskKind: isAuto ? MaskKind.brush : MaskKind.autoBrush),
+                          layer.copyWith(
+                            maskKind: nextKind,
+                            maskParams: convertBrushLayout(
+                              layer.maskParams,
+                              target: BrushMaskLayout.forAuto(!isAuto),
+                              tolerance: layer.autoBrushTolerance,
+                              sampleRgb: layer.autoBrushSample,
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -221,6 +234,26 @@ class MaskInlineCard extends ConsumerWidget {
                   max: 1.0,
                   onChanged: (val) => notifier.updateLayerAt(i, layer.withBrushFeather(val)),
                 ),
+                if (layer.maskKind == MaskKind.autoBrush)
+                  MaskSlider(
+                    label: 'Auto Mask Tolerance',
+                    sliderKey: const Key('mask-inline-auto-tolerance-slider'),
+                    value: layer.autoBrushTolerance,
+                    min: 0.01,
+                    max: 1.0,
+                    onChanged: (val) {
+                      final params = [...layer.maskParams];
+                      if (params.length < 3) {
+                        params.addAll(emptyBrushParams(
+                          layout: BrushMaskLayout.auto,
+                          radius: layer.brushRadius,
+                          feather: layer.brushFeather,
+                        ));
+                      }
+                      params[2] = val.clamp(0.01, 1.0);
+                      notifier.updateLayerAt(i, layer.copyWith(maskParams: params));
+                    },
+                  ),
                 MaskSlider(
                   label: 'Flow',
                   sliderKey: const Key('mask-inline-brush-flow-slider'),
@@ -231,6 +264,63 @@ class MaskInlineCard extends ConsumerWidget {
                   onChanged: (val) => notifier.updateLayerAt(i, layer.copyWith(amount: val)),
                 ),
               ],
+              MaskSlider(
+                label: AppStrings.of(context).maskRefineEdges,
+                sliderKey: const Key('mask-inline-refine-slider'),
+                value: layer.refine.clamp(0.0, 1.0),
+                min: 0.0,
+                max: 1.0,
+                displayValue: '${(layer.refine.clamp(0.0, 1.0) * 100).round()}%',
+                onChanged: (val) => notifier.updateLayerAt(i, layer.copyWith(refine: val)),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final eff in MaskEffect.presets)
+                      ActionChip(
+                        key: Key('mask-effect-${eff.id}'),
+                        label: Text(eff.name, style: const TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          final applied = eff.applyTo(<String, double>{
+                            'exposure': layer.exposure,
+                            'contrast': layer.contrast,
+                            'highlights': layer.highlights,
+                            'shadows': layer.shadows,
+                            'saturation': layer.saturation,
+                            'temperature': layer.temperature,
+                          });
+                          notifier.updateLayerAt(
+                            i,
+                            layer.copyWith(
+                              effectId: eff.id,
+                              exposure: applied['exposure'] ?? layer.exposure,
+                              contrast: applied['contrast'] ?? layer.contrast,
+                              highlights: applied['highlights'] ?? layer.highlights,
+                              shadows: applied['shadows'] ?? layer.shadows,
+                              saturation: applied['saturation'] ?? layer.saturation,
+                              temperature: applied['temperature'] ?? layer.temperature,
+                            ),
+                          );
+                        },
+                      ),
+                    ActionChip(
+                      key: const Key('mask-effects-open'),
+                      avatar: const Icon(Icons.bookmarks_outlined, size: 14),
+                      label: const Text('Effects', style: TextStyle(fontSize: 11)),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        MaskEffectsSheet.show(context, layer: layer);
+                      },
+                    ),
+                  ],
+                ),
+              ),
               if (layer.maskKind == MaskKind.sky) ...[
                 MaskSlider(
                   label: 'Horizon',
@@ -421,6 +511,24 @@ class MaskInlineCard extends ConsumerWidget {
                       ),
                     );
                   },
+                ),
+              ],
+              if (layer.maskKind == MaskKind.depthRange) ...[
+                const SizedBox(height: 6),
+                RangeMaskControls(
+                  isDepth: true,
+                  lo: layer.depthMin,
+                  hi: layer.depthMax,
+                  feather: layer.depthFeather,
+                  useDepthMap: layer.aiIntent != 'no_depth',
+                  onRangeChanged: (lo, hi) => notifier.updateLayerAt(
+                    i,
+                    layer.copyWith(maskParams: [lo, hi, layer.depthFeather]),
+                  ),
+                  onUseDepthMapChanged: (use) => notifier.updateLayerAt(
+                    i,
+                    layer.copyWith(aiIntent: use ? 'depth' : 'no_depth'),
+                  ),
                 ),
               ],
               const SizedBox(height: 6),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
+import '../engine/engine.dart';
 import 'recipe.dart';
 import 'recipe_store.dart';
 import 'drift_catalog_store.dart';
@@ -466,6 +467,7 @@ class LibraryCatalog extends Notifier<Map<String, CatalogEntry>> {
         CatalogEntry.original(entryId: entryId, recipe: EditRecipe.neutral)
             .copyWith(colorLabel: colorLabel),
       );
+      _mirrorLabelToEngine(entryId, colorLabel);
       return;
     }
     if (entry.colorLabel == colorLabel) return;
@@ -476,6 +478,64 @@ class LibraryCatalog extends Notifier<Map<String, CatalogEntry>> {
         clearColorLabel: colorLabel == null,
       ),
     );
+    _mirrorLabelToEngine(entryId, colorLabel);
+  }
+
+  void _mirrorLabelToEngine(String entryId, ColorLabel? colorLabel) {
+    if (!AxEngine.isNativeInitialized) return;
+    final photoId = int.tryParse(sourceAssetIdFor(entryId));
+    if (photoId == null) return;
+    AxEngine.catalogSetLabel(
+      jsonEncode({'photo_id': photoId, 'label': colorLabel?.name}),
+    ).catchError((Object e, StackTrace st) {
+      axLog(
+        LogDomain.gallery,
+        'Engine catalogSetLabel sync fallback: $e',
+        level: LogLevel.debug,
+        error: e.toString(),
+        stack: st.toString(),
+      );
+      return '{}';
+    });
+  }
+
+  /// Phase 27 step 6: projects catalog entries from Rust `api/catalog.rs`
+  /// when the native engine is active, falling back cleanly to `library.json`.
+  Future<void> syncFromEngine({
+    Future<String> Function(String queryJson)? queryOverride,
+  }) async {
+    final queryFn = queryOverride ??
+        (AxEngine.isNativeInitialized
+            ? AxEngine.catalogQuery
+            : null);
+    if (queryFn == null) return;
+    try {
+      final raw = await queryFn('{}');
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final next = <String, CatalogEntry>{...state};
+      for (final item in decoded.whereType<Map<String, dynamic>>()) {
+        final id = (item['id'] ?? '').toString();
+        if (id.isEmpty) continue;
+        final key = originalEntryId(id);
+        next.putIfAbsent(
+          key,
+          () => CatalogEntry.original(
+            entryId: key,
+            recipe: EditRecipe.neutral,
+          ),
+        );
+      }
+      state = next;
+    } catch (e, st) {
+      axLog(
+        LogDomain.gallery,
+        'Engine catalog projection fallback: $e',
+        level: LogLevel.debug,
+        error: e.toString(),
+        stack: st.toString(),
+      );
+    }
   }
 
   /// Sets an entry's keyword tags.

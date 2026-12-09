@@ -74,7 +74,7 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.text('HELP & ACADEMY'),
-      200,
+      100,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('HELP & ACADEMY'), findsOneWidget);

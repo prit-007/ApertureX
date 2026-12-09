@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe_controller.dart';
+import '../../engine/engine.dart';
 import 'pro_controls.dart';
 
 /// Lightroom-style HSL color mixer: pick one of eight colour bands, then shift
@@ -157,15 +160,80 @@ class _HslMixerState extends ConsumerState<HslMixer> {
         // Lightroom-style View Mode Selector (Band vs All Hue / Sat / Lum)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-          child: ProSegmentBar<int>(
-            options: const [
-              (0, 'By Color'),
-              (1, 'Hue'),
-              (2, 'Sat'),
-              (3, 'Lum'),
+          child: Row(
+            children: [
+              Expanded(
+                child: ProSegmentBar<int>(
+                  options: const [
+                    (0, 'By Color'),
+                    (1, 'Hue'),
+                    (2, 'Sat'),
+                    (3, 'Lum'),
+                  ],
+                  selected: _viewMode,
+                  onSelected: (v) => setState(() => _viewMode = v),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Builder(
+                builder: (context) {
+                  final isBw = ref.watch(
+                    recipeControllerProvider.select((s) => s.recipe.saturation <= -0.999),
+                  );
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilterChip(
+                        key: const Key('hsl-treatment-bw'),
+                        label: const Text('B&W', style: TextStyle(fontSize: 11)),
+                        selected: isBw,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (bw) {
+                          HapticFeedback.selectionClick();
+                          ref.read(recipeControllerProvider.notifier).setTreatment(bw ? 'bw' : 'color');
+                        },
+                      ),
+                      if (isBw) ...[
+                        const SizedBox(width: 4),
+                        ActionChip(
+                          key: const Key('hsl-auto-bw-mix'),
+                          label: const Text('Auto', style: TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () async {
+                            HapticFeedback.selectionClick();
+                            final notifier = ref.read(recipeControllerProvider.notifier);
+                            var mix = const <double>[
+                              0.18, 0.24, 0.12, -0.08, -0.14, -0.22, -0.1, 0.08,
+                            ];
+                            if (AxEngine.isNativeInitialized) {
+                              try {
+                                final raw = await AxEngine.engineExecute(
+                                  'develop.autoBwMix',
+                                );
+                                final decoded = jsonDecode(raw);
+                                if (decoded is Map && decoded['bwMix'] is List) {
+                                  final bands = (decoded['bwMix'] as List)
+                                      .map((v) => (v as num).toDouble())
+                                      .toList();
+                                  if (bands.length == 8) mix = bands;
+                                }
+                              } catch (_) {
+                                // Keep the authored fallback mix.
+                              }
+                            }
+                            notifier.setBwMix(mix);
+                            for (var b = 0; b < 8; b++) {
+                              notifier.setHsl(b, luminance: mix[b]);
+                            }
+                            notifier.commit(label: 'Auto B&W Mix');
+                          },
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ],
-            selected: _viewMode,
-            onSelected: (v) => setState(() => _viewMode = v),
           ),
         ),
         if (_viewMode == 0) ...[

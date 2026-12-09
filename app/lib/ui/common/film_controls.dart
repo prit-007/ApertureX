@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../edit/active_image.dart';
+import '../../edit/denoise_twin.dart';
 import '../../edit/parameter.dart';
+import '../../edit/recipe_controller.dart';
+import '../../engine/engine.dart';
 import 'parameter_control.dart';
 
 /// Film emulation controls: photochemical red halation, multi-pass optical bloom,
@@ -28,8 +32,8 @@ class FilmControls extends ConsumerWidget {
       child: ListView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: const EdgeInsets.only(bottom: 12, top: 2),
-        children: const [
-          ExpansionTile(
+        children: [
+          const ExpansionTile(
             initiallyExpanded: true,
             title: _PanelTitle('Halation'),
             children: [
@@ -38,7 +42,7 @@ class FilmControls extends ConsumerWidget {
               _ParamPad(Parameter.filmHalationThreshold),
             ],
           ),
-          ExpansionTile(
+          const ExpansionTile(
             initiallyExpanded: true,
             title: _PanelTitle('Optical Bloom'),
             children: [
@@ -47,13 +51,58 @@ class FilmControls extends ConsumerWidget {
               _ParamPad(Parameter.filmBloomThreshold),
             ],
           ),
-          ExpansionTile(
+          const ExpansionTile(
             initiallyExpanded: true,
             title: _PanelTitle('Film Emulsion'),
             children: [
               _ParamPad(Parameter.filmDust),
               _ParamPad(Parameter.filmScratches),
             ],
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ActionChip(
+                  key: const Key('film-joint-colour-nr'),
+                  avatar: const Icon(Icons.blur_on, size: 16),
+                  label: const Text('Joint Colour NR'),
+                  onPressed: () async {
+                    final notifier = ref.read(recipeControllerProvider.notifier);
+                    notifier.update(Parameter.denoiseChroma, 0.35);
+                    notifier.commit(label: 'Joint Colour NR');
+                    final bytes = ref.read(activeImageBytesProvider);
+                    if (bytes != null && AxEngine.isNativeInitialized) {
+                      final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+                      await applyJointColourNr(
+                        decoded.rgba,
+                        width: decoded.width,
+                        height: decoded.height,
+                        strength: 0.35,
+                      );
+                    }
+                  },
+                ),
+                ActionChip(
+                  key: const Key('film-hdr-edit'),
+                  avatar: const Icon(Icons.hdr_on, size: 16),
+                  label: const Text('HDR Headroom'),
+                  onPressed: () {
+                    final notifier = ref.read(recipeControllerProvider.notifier);
+                    notifier.update(Parameter.highlights, -0.25);
+                    notifier.commit(label: 'HDR Edit');
+                    if (AxEngine.isNativeInitialized) {
+                      AxEngine.engineExecute(
+                        'develop.hdr',
+                        paramsJson: '{"maxEv":2.0,"sdrHighlights":-0.25}',
+                      ).catchError((_) => '{}');
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
         ],
       ),

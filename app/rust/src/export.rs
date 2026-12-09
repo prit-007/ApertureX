@@ -6,6 +6,65 @@
 
 use jpeg_encoder::{ColorType, Encoder};
 
+/// Encodes an RGBA8 buffer (`width * height * 4`) as a WebP.
+///
+/// Uses the pure-Rust `image-webp` encoder: quality 100 (or above) keeps the
+/// lossless VP8L path, lower qualities use the lossy VP8 path so the file
+/// honours the requested quality the way the JPEG path does.
+pub fn encode_webp(rgba: &[u8], width: u32, height: u32, quality: u8) -> Result<Vec<u8>, String> {
+    if width == 0 || height == 0 {
+        return Err("export dimensions must be at least 1x1".to_string());
+    }
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected {
+        return Err(format!(
+            "rgba buffer is {} bytes, expected {} for {width}x{height}",
+            rgba.len(),
+            expected
+        ));
+    }
+    let mut out = Vec::new();
+    let mut encoder = image_webp::WebPEncoder::new(&mut out);
+    let mut params = image_webp::EncoderParams::default();
+    params.use_lossy = quality < 100;
+    params.lossy_quality = quality;
+    encoder.set_params(params);
+    encoder
+        .encode(rgba, width, height, image_webp::ColorType::Rgba8)
+        .map_err(|e| format!("webp encode failed: {e}"))?;
+    Ok(out)
+}
+
+/// Encodes an RGBA8 buffer (`width * height * 4`) as a JPEG XL codestream.
+///
+/// The modular encoder is lossless, so the exported file keeps every pixel
+/// the grade produced.
+pub fn encode_jxl(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
+    if width == 0 || height == 0 {
+        return Err("export dimensions must be at least 1x1".to_string());
+    }
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected {
+        return Err(format!(
+            "rgba buffer is {} bytes, expected {} for {width}x{height}",
+            rgba.len(),
+            expected
+        ));
+    }
+    let options = zune_core::options::EncoderOptions::new(
+        width as usize,
+        height as usize,
+        zune_core::colorspace::ColorSpace::RGBA,
+        zune_core::bit_depth::BitDepth::Eight,
+    );
+    let encoder = zune_jpegxl::JxlSimpleEncoder::new(rgba, options);
+    let mut out = Vec::new();
+    encoder
+        .encode(&mut out)
+        .map_err(|e| format!("jxl encode failed: {e:?}"))?;
+    Ok(out)
+}
+
 /// Encodes an RGBA8 buffer (`width*height*4`) as a JPEG, dropping alpha. If
 /// [exif] is non-empty (a full APP1 segment), it is injected so metadata
 /// survives export.
@@ -46,6 +105,64 @@ pub fn encode_jpeg(
     };
     Ok(crate::exif::inject_app1(out, &final_exif))
 }
+
+/// Encodes an RGBA8 buffer as JPEG, binary-searching quality (`10..=max_quality`)
+/// to pick the highest quality whose encoded byte length fits within `max_bytes`.
+pub fn encode_jpeg_with_limit(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    max_bytes: usize,
+    max_quality: u8,
+    exif: &[u8],
+) -> Result<Vec<u8>, String> {
+    let hi_init = max_quality.clamp(10, 100);
+    let at_max = encode_jpeg(rgba, width, height, hi_init, exif)?;
+    if max_bytes == 0 || at_max.len() <= max_bytes {
+        return Ok(at_max);
+    }
+    let mut lo: u8 = 10;
+    let mut hi: u8 = hi_init;
+    let mut best = encode_jpeg(rgba, width, height, lo, exif)?;
+    if best.len() > max_bytes {
+        return Ok(best);
+    }
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        let candidate = encode_jpeg(rgba, width, height, mid, exif)?;
+        if candidate.len() <= max_bytes {
+            best = candidate;
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Ok(best)
+}
+
+#[cfg(test)]
+#[path = "export/options_test.rs"]
+mod options_test;
+
+#[cfg(test)]
+#[path = "export/sharpen_test.rs"]
+mod sharpen_test;
+
+#[cfg(test)]
+#[path = "export/codec_test.rs"]
+mod codec_test;
+
+#[cfg(test)]
+#[path = "export/fidelity_test.rs"]
+mod fidelity_test;
+
+#[cfg(test)]
+#[path = "export/parity_test.rs"]
+mod parity_test;
+
+#[cfg(test)]
+#[path = "export/webp_test.rs"]
+mod webp_test;
 
 const CRC_TABLE: [u32; 256] = {
     let mut table = [0u32; 256];

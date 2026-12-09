@@ -1,3 +1,5 @@
+import 'dart:convert' show jsonDecode, jsonEncode;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -491,6 +493,39 @@ class _ImageInfoSheetState extends ConsumerState<ImageInfoSheet> {
                 'Coordinates',
                 '${meta!.gpsLatitude!.toStringAsFixed(5)}, ${meta.gpsLongitude!.toStringAsFixed(5)}',
               ),
+              if (AxEngine.isNativeInitialized)
+                FutureBuilder<String>(
+                  future: AxEngine.placeReverseGeocode(
+                    jsonEncode({
+                      'lat': meta.gpsLatitude!,
+                      'lon': meta.gpsLongitude!,
+                    }),
+                  ),
+                  builder: (context, snap) {
+                    if (!snap.hasData) return const SizedBox.shrink();
+                    try {
+                      final map = jsonDecode(snap.data!);
+                      if (map is Map<String, dynamic> &&
+                          map['name'] != null &&
+                          map['name'].toString().isNotEmpty) {
+                        final country = (map['country'] ?? '').toString();
+                        final label = country.isNotEmpty
+                            ? '${map['name']}, $country'
+                            : map['name'].toString();
+                        return _buildDetailRow(theme, 'Place', label);
+                      }
+                    } catch (e, st) {
+                      axLog(
+                        LogDomain.editor,
+                        'Reverse geocode decode fallback: $e',
+                        level: LogLevel.debug,
+                        error: e.toString(),
+                        stack: st.toString(),
+                      );
+                    }
+                    return const SizedBox.shrink();
+                  },
+                ),
               if (meta.gpsAltitude != null)
                 _buildDetailRow(
                   theme,

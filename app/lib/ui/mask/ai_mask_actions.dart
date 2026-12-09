@@ -1,7 +1,9 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/log/activity_log.dart';
@@ -14,10 +16,12 @@ import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
 import '../../features/ai_plugins/ai_plugin_model.dart';
 import '../../features/ai_plugins/ai_plugin_store.dart';
+import '../../features/people/people_sheet.dart';
 import '../../gallery/gallery_controller.dart' show gallerySourceProvider;
 import '../../l10n/app_strings.dart';
 import '../../settings/ai_consent.dart';
 import '../../viewport/canvas_transform.dart';
+import '../common/app_sheet.dart';
 import '../common/mask_controls.dart';
 
 Future<void> addAiSubjectMask(
@@ -305,17 +309,112 @@ Future<void> addAiHairMask(
   }
 }
 
+typedef ObjectSegmenterFn = Future<List<double>?> Function(
+  Uint8List bytes, {
+  double x,
+  double y,
+  String? text,
+});
+
+/// Provider seam for Phase 20 promptable object segmentation via Rust `segment_*`.
+final objectSegmenterProvider = Provider<ObjectSegmenterFn>((ref) {
+  return (bytes, {double x = 0.5, double y = 0.5, String? text}) async {
+    if (!AxEngine.isNativeInitialized) return null;
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final w = decoded.width;
+    final h = decoded.height;
+    final rgba = decoded.getBytes(order: img.ChannelOrder.rgba);
+    final handle = await AxEngine.segmentOpen(rgba: rgba, width: w, height: h);
+    try {
+      const outW = 64;
+      const outH = 64;
+      final promptJson = jsonEncode({
+        if (text != null && text.isNotEmpty) 'text': text,
+        'clicks': [
+          {'x': x.clamp(0.0, 1.0), 'y': y.clamp(0.0, 1.0), 'label': 1},
+        ],
+      });
+      final plane = await AxEngine.segmentPrompt(
+        handle: handle,
+        promptJson: promptJson,
+        outW: outW,
+        outH: outH,
+      );
+      var minX = outW;
+      var minY = outH;
+      var maxX = -1;
+      var maxY = -1;
+      for (var py = 0; py < outH; py++) {
+        for (var px = 0; px < outW; px++) {
+          if (plane[py * outW + px] >= 0.5) {
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return null;
+      return [
+        (minX / outW).clamp(0.0, 1.0),
+        (minY / outH).clamp(0.0, 1.0),
+        ((maxX + 1) / outW).clamp(0.0, 1.0),
+        ((maxY + 1) / outH).clamp(0.0, 1.0),
+      ];
+    } finally {
+      await AxEngine.segmentReset(handle);
+    }
+  };
+});
+
 Future<void> addAiObjectMask(
   BuildContext context,
-  WidgetRef ref,
-) async {
+  WidgetRef ref, {
+  double x = 0.5,
+  double y = 0.5,
+  String? text,
+}) async {
   final notifier = ref.read(recipeControllerProvider.notifier);
   final layers = ref.read(recipeControllerProvider).recipe.layers;
   final idx = layers.length;
+  var bounds = const [0.25, 0.25, 0.75, 0.75];
+
+  final bytes = ref.read(activeImageBytesProvider);
+  if (bytes != null) {
+    final consent = await ref
+        .read(aiConsentProvider.notifier)
+        .requestConsentDialog(context);
+    if (consent) {
+      ref.read(aiMaskInferringProvider.notifier).setInferring(true);
+      try {
+        final detected = await ref.read(objectSegmenterProvider)(
+          bytes,
+          x: x,
+          y: y,
+          text: text,
+        );
+        if (detected != null && detected.length >= 4) {
+          bounds = detected.sublist(0, 4);
+        }
+      } catch (e, st) {
+        axLog(
+          LogDomain.editor,
+          'Object segmentation fallback: $e',
+          level: LogLevel.debug,
+          error: e.toString(),
+          stack: st.toString(),
+        );
+      } finally {
+        ref.read(aiMaskInferringProvider.notifier).setInferring(false);
+      }
+    }
+  }
+
   notifier.addLayer(
-    const AdjustmentLayer(
+    AdjustmentLayer(
       maskKind: MaskKind.object,
-      maskParams: [0.25, 0.25, 0.75, 0.75, 0.1],
+      maskParams: [bounds[0], bounds[1], bounds[2], bounds[3], 0.1],
       exposure: 0.3,
       aiIntent: 'object',
     ),
@@ -323,6 +422,30 @@ Future<void> addAiObjectMask(
   ref.read(nodeEditorProvider.notifier).enable();
   ref.read(nodeEditorProvider.notifier).select(idx);
   HapticFeedback.selectionClick();
+}
+
+/// Phase 21: opens [PeopleSheet] to pick a named person and applies a face mask.
+Future<void> addPeopleMask(BuildContext context, WidgetRef ref) async {
+  await showAppSheet(
+    context,
+    PeopleSheet(
+      onSelectPerson: (person) {
+        final notifier = ref.read(recipeControllerProvider.notifier);
+        final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+        notifier.addLayer(
+          AdjustmentLayer(
+            maskKind: MaskKind.personFace,
+            maskParams: const [0.5, 0.4, 0.15, 0.2, 0.2],
+            exposure: 0.3,
+            aiIntent: 'people:${person.name}',
+          ),
+        );
+        ref.read(nodeEditorProvider.notifier).enable();
+        ref.read(nodeEditorProvider.notifier).select(idx);
+        HapticFeedback.selectionClick();
+      },
+    ),
+  );
 }
 
 Future<void> addSkyMask(BuildContext context, WidgetRef ref) async {

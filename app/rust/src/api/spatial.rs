@@ -141,3 +141,25 @@ pub fn spatial_sharpen_edge_mask(rgba: Vec<u8>, width: u32, height: u32, masking
     }
     out
 }
+
+/// Joint colour noise reduction (speck brake + edge-aware dyadic diffusion).
+pub fn spatial_apply_joint_nr(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    strength: f32,
+    sigma: f32,
+    tolerance: f32,
+) -> Vec<u8> {
+    if crate::validate::validate_rgba(&rgba, width, height).is_err() {
+        return rgba;
+    }
+    crate::nr::joint_colour_nr(
+        &rgba,
+        width as usize,
+        height as usize,
+        strength,
+        sigma,
+        tolerance,
+    )
+}

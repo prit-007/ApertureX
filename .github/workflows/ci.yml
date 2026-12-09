@@ -34,7 +34,7 @@ jobs:
         with:
           # Pinned: this version is the single source of truth — the F-Droid
           # metadata reads it from this file via tool/ci/fdroid_flutter_setup.sh.
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -109,6 +109,13 @@ jobs:
       # `rust/target/debug/librust_lib_aperturex.so` and silently skip when it
       # is absent. Running the Dart tests first let three real failures hide
       # behind those skips for several releases.
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
+
       - name: Build Rust engine (for the Dart bridge tests)
         working-directory: app/rust
         run: cargo build
@@ -120,6 +127,14 @@ jobs:
           # bridge tests skip silently.
           APERTUREX_REQUIRE_RUST: '1'
         run: flutter test
+
+      - name: Export format validity & GPU LUT parity gate
+        env:
+          APERTUREX_REQUIRE_RUST: '1'
+        run: bash tool/ci/check_export_formats.sh
+
+      - name: Doc truth gate
+        run: python3 tool/ci/check_doc_truth.py
 
       - name: Rust format check
         working-directory: app/rust
@@ -155,10 +170,21 @@ jobs:
     timeout-minutes: 75
     env:
       PUB_CACHE: ${{ github.workspace }}/.pub-cache
+      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle
       FLUTTER_HOME: /opt/flutter
       ANDROID_HOME: /opt/android-sdk
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/.gradle/caches
+            ${{ github.workspace }}/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Set up build environment
         run: |
@@ -174,7 +200,7 @@ jobs:
           yes | sdkmanager "ndk;28.2.13676358" "build-tools;36.0.0" \
             || [ "$?" -eq 141 ]
           # Pinned Flutter — same version as analyze-and-test.
-          git clone --depth 1 --branch 3.44.8 \
+          git clone --depth 1 --branch 3.50.2 \
             https://github.com/flutter/flutter.git "$FLUTTER_HOME"
           echo "$FLUTTER_HOME/bin" >> "$GITHUB_PATH"
           "$FLUTTER_HOME/bin/flutter" config --no-analytics
@@ -194,6 +220,13 @@ jobs:
 
       - name: Prebuild (pinned pub get)
         run: tool/ci/android_prebuild.sh
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release APKs (per-ABI + universal, reproducible)
         env:
@@ -264,7 +297,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -282,6 +315,13 @@ jobs:
       - name: Flutter pub get
         working-directory: app
         run: flutter pub get
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build unsigned iOS app
         working-directory: app
@@ -322,7 +362,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -349,6 +389,13 @@ jobs:
           $ver = (Select-String '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)' pubspec.yaml).Matches[0].Groups[1].Value
           "version=$ver" >> $env:GITHUB_OUTPUT
           echo "APP_VERSION=$ver"
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release Windows app
         working-directory: app
@@ -405,7 +452,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -419,8 +466,13 @@ jobs:
         with:
           workspaces: app/rust
 
+      # `apt-get update` first: the runner image ships a package index that
+      # goes stale, and installing from it 404s on the transitively required
+      # packages (uuid-dev, libblkid-dev, libmount-dev, libegl-mesa0).
       - name: Install GTK dependencies
-        run: sudo apt-get install -y --no-install-recommends ninja-build libgtk-3-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libgtk-3-dev
 
       - name: Flutter pub get
         working-directory: app
@@ -431,6 +483,13 @@ jobs:
         run: |
           VER=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' app/pubspec.yaml)
           echo "version=$VER" >> $GITHUB_OUTPUT
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release Linux app
         working-directory: app
@@ -471,7 +530,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -495,6 +554,13 @@ jobs:
         run: |
           VER=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' app/pubspec.yaml)
           echo "version=$VER" >> $GITHUB_OUTPUT
+
+      # app/rust/.cargo/config.toml replaces crates-io with the committed
+      # vendor tree, so a crate added to Cargo.toml but not vendored fails
+      # the build with "no matching package named ... found". Check the
+      # vendor tree against Cargo.lock before cargo tries to resolve it.
+      - name: Check the vendored Rust crates match Cargo.lock
+        run: tool/ci/rust_vendor.sh --check
 
       - name: Build release macOS app
         working-directory: app

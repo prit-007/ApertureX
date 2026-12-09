@@ -97,6 +97,13 @@ pub struct PreviewBaseSpec {
     pub blur_background_blur: bool,
     /// Bokeh kernel sample count: 12 (interactive scrub), 36 (settle), 64 (export).
     pub blur_sample_count: u8,
+    // Manual transform (LightCraft parity)
+    pub vertical: f32,
+    pub horizontal: f32,
+    pub aspect: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
 }
 
 impl Default for PreviewBaseSpec {
@@ -109,6 +116,12 @@ impl Default for PreviewBaseSpec {
             crop_t: 0.0,
             crop_r: 1.0,
             crop_b: 1.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: 0.0,
             highlights: 0.0,
             clarity: 0.0,
@@ -257,6 +270,155 @@ pub fn preview_base(
     crate::preview::run_base(handle, &spec, &layers, &patches)
 }
 
+/// Renders only the visible window of `(frame_w, frame_h)` without caching.
+#[allow(clippy::too_many_arguments)]
+pub fn preview_render_window(
+    handle: u64,
+    spec: PreviewBaseSpec,
+    layers: Vec<MaskLayer>,
+    retouch_patches: Vec<ApiRetouchPatch>,
+    frame_w: u32,
+    frame_h: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+) -> Result<RgbaImage, String> {
+    let patches = to_engine_patches(&retouch_patches);
+    crate::preview::render_window(
+        handle, &spec, &layers, &patches, frame_w, frame_h, x, y, w, h,
+    )
+}
+
+/// Returns the cached base if present, else a fast downscaled preview fitting `max_edge`.
+pub fn preview_quick_view(handle: u64, max_edge: u32) -> Result<RgbaImage, String> {
+    crate::preview::quick_view(handle, max_edge)
+}
+
+/// Fire-and-forget background render and cache of `handle`.
+pub fn preview_prefetch(
+    handle: u64,
+    spec: PreviewBaseSpec,
+    layers: Vec<MaskLayer>,
+    retouch_patches: Vec<ApiRetouchPatch>,
+) -> Result<(), String> {
+    let patches = to_engine_patches(&retouch_patches);
+    crate::preview::prefetch(handle, spec, layers, patches)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreviewCacheStatsInfo {
+    pub entry_count: u32,
+    pub total_bytes: u64,
+    pub budget_bytes: u64,
+}
+
+fn global_preview_cache() -> Result<crate::preview_cache::PreviewDiskCache, String> {
+    let dir = std::env::temp_dir().join("aperturex_preview_cache");
+    crate::preview_cache::PreviewDiskCache::open(dir, 256 * 1024 * 1024)
+        .map_err(|e| format!("preview cache open failed: {e}"))
+}
+
+fn hash_slice_to_32(bytes: &[u8]) -> Result<[u8; 32], String> {
+    if bytes.len() != 32 {
+        return Err(format!(
+            "expected 32-byte content hash, got {}",
+            bytes.len()
+        ));
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(bytes);
+    Ok(out)
+}
+
+pub fn preview_cache_get(
+    content_hash: Vec<u8>,
+    settings_hash: u64,
+    width: u32,
+    height: u32,
+) -> Result<Option<Vec<u8>>, String> {
+    let key = crate::preview_cache::PreviewCacheKey::new(
+        hash_slice_to_32(&content_hash)?,
+        settings_hash,
+        width,
+        height,
+        crate::preview_cache::RENDERER_VERSION,
+    );
+    global_preview_cache()?
+        .get(&key)
+        .map_err(|e| format!("preview cache get failed: {e}"))
+}
+
+pub fn preview_cache_put(
+    content_hash: Vec<u8>,
+    settings_hash: u64,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+) -> Result<(), String> {
+    let key = crate::preview_cache::PreviewCacheKey::new(
+        hash_slice_to_32(&content_hash)?,
+        settings_hash,
+        width,
+        height,
+        crate::preview_cache::RENDERER_VERSION,
+    );
+    global_preview_cache()?
+        .put(&key, &rgba)
+        .map_err(|e| format!("preview cache put failed: {e}"))
+}
+
+pub fn preview_cache_stats() -> Result<PreviewCacheStatsInfo, String> {
+    let s = global_preview_cache()?
+        .stats()
+        .map_err(|e| format!("preview cache stats failed: {e}"))?;
+    Ok(PreviewCacheStatsInfo {
+        entry_count: s.entry_count,
+        total_bytes: s.total_bytes,
+        budget_bytes: s.budget_bytes,
+    })
+}
+
+pub fn preview_cache_clear() -> Result<(), String> {
+    global_preview_cache()?
+        .clear()
+        .map_err(|e| format!("preview cache clear failed: {e}"))
+}
+
+/// Batch-warms the persistent preview cache for [paths] at [target_long].
+pub fn library_build_previews(
+    paths: Vec<String>,
+    target_long: u32,
+    cancel_token: u64,
+) -> Result<u32, String> {
+    let cache = global_preview_cache()?;
+    let mut built = 0u32;
+    for path in paths {
+        if cancel_token == u64::MAX {
+            break;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok((img, _)) = crate::decode::decode_level(&bytes, Some(&path), None, target_long)
+        else {
+            continue;
+        };
+        let content_hash = crate::sha256::sha256(&bytes);
+        let key = crate::preview_cache::PreviewCacheKey::new(
+            content_hash,
+            0,
+            img.width as u32,
+            img.height as u32,
+            crate::preview_cache::RENDERER_VERSION,
+        );
+        if cache.get(&key).ok().flatten().is_none() && cache.put(&key, &img.rgba).is_ok() {
+            built += 1;
+        }
+    }
+    Ok(built)
+}
+
 /// Bins the **cached base** (after geometry/spatial/masks) through the
 /// colour pipeline. No pixels cross the bridge — only params in, four
 /// 256-bin `Vec<u32>` channels out. Errors if no base has been baked yet.
@@ -346,6 +508,12 @@ mod tests {
             crop_t: 0.0,
             crop_r: 1.0,
             crop_b: 1.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: 0.0,
             highlights: 0.0,
             clarity: 0.0,
@@ -428,6 +596,20 @@ mod tests {
     }
 
     #[test]
+    fn manual_transform_engages_the_fused_base() {
+        let src = grid(4, 3);
+        let mut spec = identity_spec();
+        spec.scale = 2.0;
+        spec.offset_x = 0.25;
+        spec.offset_y = -0.25;
+        let h = preview_open(src.clone(), 4, 3).expect("preview_open must succeed");
+        let frame = preview_base(h, spec, Vec::new(), Vec::new()).unwrap();
+        assert_eq!((frame.width, frame.height), (4, 3));
+        assert_ne!(frame.rgba, src, "manual transform must warp the baked base");
+        preview_close(h);
+    }
+
+    #[test]
     fn fused_base_matches_the_sequential_bridge_chain() {
         // The invariant that keeps preview == export: one fused call must
         // equal geometry_apply → optics_apply → retouch_apply → spatial_apply
@@ -482,6 +664,12 @@ mod tests {
             crop_t: 0.0,
             crop_r: 0.75,
             crop_b: 1.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: sh,
             highlights: hi,
             clarity: cl,
@@ -839,5 +1027,44 @@ mod tests {
             result.is_err(),
             "an undecodable container must fail instead of recursing"
         );
+    }
+
+    #[test]
+    fn preview_render_window_clamps_to_bounds() {
+        let rgba = grid(8, 6);
+        let handle = preview_open(rgba, 8, 6).expect("preview_open");
+        let result = preview_render_window(
+            handle,
+            PreviewBaseSpec::default(),
+            vec![],
+            vec![],
+            8,
+            6,
+            9999,
+            9999,
+            100,
+            100,
+        );
+        preview_close(handle);
+        let img = result.expect("preview_render_window ok");
+        assert_eq!(img.width, 1);
+        assert_eq!(img.height, 1);
+        assert_eq!(img.rgba.len(), 4);
+    }
+
+    #[test]
+    fn preview_quick_view_returns_cached_base_when_present() {
+        let rgba = grid(8, 6);
+        let handle = preview_open(rgba, 8, 6).expect("preview_open");
+        let spec = PreviewBaseSpec {
+            flip_h: true,
+            ..Default::default()
+        };
+        let baked = preview_base(handle, spec, vec![], vec![]).expect("preview_base");
+        let quick = preview_quick_view(handle, 16).expect("preview_quick_view");
+        preview_close(handle);
+        assert_eq!(quick.width, baked.width);
+        assert_eq!(quick.height, baked.height);
+        assert_eq!(quick.rgba, baked.rgba);
     }
 }

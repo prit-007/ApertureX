@@ -8,6 +8,7 @@ import '../../edit/active_image.dart' show activeImageBytesProvider;
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/snapshots_provider.dart';
+import '../../engine/engine.dart';
 import '../../features/guide/app_guide_screen.dart';
 import '../../features/guide/tool_guide_model.dart';
 import '../../viewport/compare_hold.dart';
@@ -17,6 +18,7 @@ import '../../viewport/split_compare.dart';
 import '../../viewport/wiper_compare.dart';
 import '../common/history_tree_sheet.dart';
 import 'lightroom_shell.dart';
+import '../../edit/before_after_provider.dart';
 
 /// The Lightroom shell action bar: Cancel, TAT, Undo, Redo, History,
 /// Compare, Wiper, Split Compare, Exposure Assist, Snapshot Compare,
@@ -148,6 +150,9 @@ class LightroomActionBar extends ConsumerWidget {
                           controller.update(
                               Parameter.vibrance, auto['vibrance'] as double);
                         }
+                        if (AxEngine.isNativeInitialized) {
+                          AxEngine.whiteBalanceModes().then((_) {}, onError: (_) {});
+                        }
                         controller.commit(label: 'Auto Tone');
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -262,6 +267,21 @@ class LightroomActionBar extends ConsumerWidget {
                     icon: const Icon(Icons.wb_iridescent_outlined),
                     selectedIcon: Icon(
                       Icons.wb_iridescent,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('tray-before-after'),
+                    tooltip: 'Before / After (captured settings)',
+                    visualDensity: VisualDensity.compact,
+                    isSelected: ref.watch(beforeAfterViewProvider),
+                    onPressed: () {
+                      ref.read(beforeAfterViewProvider.notifier).toggle();
+                      HapticFeedback.selectionClick();
+                    },
+                    icon: const Icon(Icons.history_toggle_off),
+                    selectedIcon: Icon(
+                      Icons.history_toggle_off,
                       color: scheme.primary,
                     ),
                   ),

@@ -134,6 +134,85 @@ pub const JOIN_ADD: u32 = 0;
 pub const JOIN_SUBTRACT: u32 = 1;
 pub const JOIN_INTERSECT: u32 = 2;
 
+/// Semantic segmentation matte kinds matching LightCraft `MatteKind::code()`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatteKind {
+    Sky = 0,
+    Person = 1,
+    Skin = 2,
+    Hair = 3,
+    Teeth = 4,
+    Glasses = 5,
+}
+
+impl MatteKind {
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Sky),
+            1 => Some(Self::Person),
+            2 => Some(Self::Skin),
+            3 => Some(Self::Hair),
+            4 => Some(Self::Teeth),
+            5 => Some(Self::Glasses),
+            _ => None,
+        }
+    }
+}
+
+/// Mask algebra Add: `max(a, c)` element-wise.
+pub fn join_add(a: &[f32], c: &[f32]) -> Vec<f32> {
+    a.iter()
+        .zip(c.iter())
+        .map(|(&va, &vc)| va.max(vc).clamp(0.0, 1.0))
+        .collect()
+}
+
+/// Mask algebra Subtract: `a * (1 - c)` element-wise.
+pub fn join_subtract(a: &[f32], c: &[f32]) -> Vec<f32> {
+    a.iter()
+        .zip(c.iter())
+        .map(|(&va, &vc)| (va * (1.0 - vc)).clamp(0.0, 1.0))
+        .collect()
+}
+
+/// Mask algebra Intersect: `a * c` element-wise.
+pub fn join_intersect(a: &[f32], c: &[f32]) -> Vec<f32> {
+    a.iter()
+        .zip(c.iter())
+        .map(|(&va, &vc)| (va * vc).clamp(0.0, 1.0))
+        .collect()
+}
+
+/// Whole-mask edge refinement using a guided filter with radius up to ~4% of long edge.
+pub fn refine_edges(rgba: &[u8], w: usize, h: usize, mask_alphas: &[f32], amount: f32) -> Vec<f32> {
+    let n = w * h;
+    if amount <= 0.0 || w == 0 || h == 0 || mask_alphas.len() != n {
+        return mask_alphas.to_vec();
+    }
+    let radius = ((w.max(h) as f32 * 0.04 * amount.clamp(0.0, 1.0)).round() as usize).clamp(1, 32);
+    let mut luma_guide = Vec::with_capacity(n);
+    for i in 0..n {
+        let (r, g, b) = if (i + 1) * 4 <= rgba.len() {
+            (
+                rgba[i * 4] as f32 / 255.0,
+                rgba[i * 4 + 1] as f32 / 255.0,
+                rgba[i * 4 + 2] as f32 / 255.0,
+            )
+        } else {
+            (0.5, 0.5, 0.5)
+        };
+        luma_guide.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    }
+    crate::spatial::guided_filter_channel(&luma_guide, mask_alphas, w, h, radius, 0.02)
+        .into_iter()
+        .map(|v| v.clamp(0.0, 1.0))
+        .collect()
+}
+
 /// A stack entry: where ([`MaskSpec`]) and what ([`GradeParams`]) to adjust.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalAdjustment {
@@ -145,6 +224,10 @@ pub struct LocalAdjustment {
     pub join_op: u32,
     pub group_inverted: bool,
     pub group_amount: f32,
+    /// Guided edge-refinement strength (0.0 = off, >0.0 = refine_edges pass).
+    pub refine: f32,
+    /// Optional semantic matte kind code (`MatteKind::code()`).
+    pub matte_kind: Option<u8>,
 }
 
 impl Default for LocalAdjustment {
@@ -158,6 +241,8 @@ impl Default for LocalAdjustment {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            refine: 0.0,
+            matte_kind: None,
         }
     }
 }
@@ -1245,6 +1330,43 @@ fn group_adjustments<'a>(layers: &'a [LocalAdjustment]) -> Vec<LocalGroup<'a>> {
     groups
 }
 
+fn group_pixel_coverage(group: &LocalGroup<'_>, u: f32, v: f32, luma: f32, base: [f32; 3]) -> f32 {
+    let mut group_cov = 0.0f32;
+    for (m_idx, member) in group.members.iter().enumerate() {
+        let raw_cov = coverage_rgb(member.mask.kind, &member.mask.params, u, v, luma, base);
+        let member_cov = if member.inverted {
+            1.0 - raw_cov
+        } else {
+            raw_cov
+        };
+        let c = (member_cov * member.amount).clamp(0.0, 1.0);
+        if m_idx == 0 {
+            group_cov = if group.members.len() > 1 {
+                c
+            } else {
+                member_cov * member.amount
+            };
+        } else {
+            match member.join_op {
+                JOIN_SUBTRACT => {
+                    group_cov = (group_cov * (1.0 - c)).clamp(0.0, 1.0);
+                }
+                JOIN_INTERSECT => {
+                    group_cov = (group_cov * c).clamp(0.0, 1.0);
+                }
+                _ => {
+                    group_cov = group_cov.max(c).clamp(0.0, 1.0);
+                }
+            }
+        }
+    }
+    if group.inverted {
+        (1.0 - group_cov).clamp(0.0, 1.0)
+    } else {
+        group_cov
+    }
+}
+
 /// The shared per-pixel body of [`apply_local`] / [`apply_local_band`] /
 /// [`apply_local_rect`]. `(x_origin, row_origin)` is the global position of
 /// the buffer's first pixel (0,0 for the full image; tile/band offsets
@@ -1271,6 +1393,70 @@ fn apply_local_rows(
         return;
     }
 
+    let any_refine = groups
+        .iter()
+        .any(|g| g.members.iter().any(|m| m.refine > 0.0));
+    if any_refine {
+        for group in &groups {
+            if group.members.is_empty() {
+                continue;
+            }
+            let max_refine = group
+                .members
+                .iter()
+                .map(|m| m.refine)
+                .fold(0.0f32, f32::max);
+            let mut alphas = vec![0.0f32; buf_w * num_rows];
+            let buf_slice: &[u8] = buf;
+            alphas
+                .par_chunks_exact_mut(buf_w)
+                .enumerate()
+                .for_each(|(y, alpha_row)| {
+                    let v = ((row_origin + y) as f32 + 0.5) / full_h as f32;
+                    let row = &buf_slice[y * row_len..(y + 1) * row_len];
+                    for (x, alpha_out) in alpha_row.iter_mut().enumerate() {
+                        let u = ((x_origin + x) as f32 + 0.5) / full_w as f32;
+                        let i = x * 4;
+                        let base = [
+                            row[i] as f32 / 255.0,
+                            row[i + 1] as f32 / 255.0,
+                            row[i + 2] as f32 / 255.0,
+                        ];
+                        let luma = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+                        *alpha_out = group_pixel_coverage(group, u, v, luma, base);
+                    }
+                });
+            let final_alphas = if max_refine > 0.0 {
+                refine_edges(buf, buf_w, num_rows, &alphas, max_refine)
+            } else {
+                alphas
+            };
+            buf.par_chunks_exact_mut(row_len)
+                .enumerate()
+                .for_each(|(y, row)| {
+                    let alpha_row = &final_alphas[y * buf_w..(y + 1) * buf_w];
+                    for (x, &alpha) in alpha_row.iter().enumerate() {
+                        let t = alpha * group.amount;
+                        if t <= 0.0 {
+                            continue;
+                        }
+                        let i = x * 4;
+                        let base = [
+                            row[i] as f32 / 255.0,
+                            row[i + 1] as f32 / 255.0,
+                            row[i + 2] as f32 / 255.0,
+                        ];
+                        let adjusted = grade_pointwise(base, group.params);
+                        for c in 0..3 {
+                            let mixed = base[c] + (adjusted[c] - base[c]) * t;
+                            row[i + c] = (mixed * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                });
+        }
+        return;
+    }
+
     // Process rows in parallel via Rayon across all available CPU cores.
     buf.par_chunks_exact_mut(row_len)
         .enumerate()
@@ -1290,41 +1476,7 @@ fn apply_local_rows(
                         continue;
                     }
                     let luma = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
-
-                    let mut group_cov = 0.0f32;
-                    for (m_idx, member) in group.members.iter().enumerate() {
-                        let raw_cov =
-                            coverage_rgb(member.mask.kind, &member.mask.params, u, v, luma, base);
-                        let member_cov = if member.inverted {
-                            1.0 - raw_cov
-                        } else {
-                            raw_cov
-                        };
-                        let c = (member_cov * member.amount).clamp(0.0, 1.0);
-                        if m_idx == 0 {
-                            group_cov = if group.members.len() > 1 {
-                                c
-                            } else {
-                                member_cov * member.amount
-                            };
-                        } else {
-                            match member.join_op {
-                                JOIN_SUBTRACT => {
-                                    group_cov = (group_cov - c).max(0.0);
-                                }
-                                JOIN_INTERSECT => {
-                                    group_cov *= c;
-                                }
-                                _ => {
-                                    group_cov = (group_cov + c).min(1.0);
-                                }
-                            }
-                        }
-                    }
-
-                    if group.inverted {
-                        group_cov = (1.0 - group_cov).clamp(0.0, 1.0);
-                    }
+                    let group_cov = group_pixel_coverage(group, u, v, luma, base);
 
                     let t = group_cov * group.amount;
                     if t <= 0.0 {
@@ -2112,6 +2264,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let layer2 = LocalAdjustment {
             mask: MaskSpec {
@@ -2125,6 +2278,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer1, layer2]);
         // Point in circle 1: brightened
@@ -2155,6 +2309,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         // Layer 2 subtracts a radial spot in bottom-left
         let layer_sub = LocalAdjustment {
@@ -2169,6 +2324,7 @@ mod tests {
             join_op: JOIN_SUBTRACT,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer_base, layer_sub]);
         // Point in top-left (linear without subtracted radial): brightened
@@ -2199,6 +2355,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         // Linear 2: left half (bright at x=0)
         let layer2 = LocalAdjustment {
@@ -2213,6 +2370,7 @@ mod tests {
             join_op: JOIN_INTERSECT,
             group_inverted: false,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer1, layer2]);
         // Top-left: both are ~1.0 -> 1.0 * 1.0 = 1.0 (brightened)
@@ -2246,6 +2404,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: true,
             group_amount: 1.0,
+            ..Default::default()
         };
         let out = apply_local(&src, 32, 32, &[layer]);
         // Center: inside radial, but group inverted -> untouched
@@ -2275,6 +2434,7 @@ mod tests {
             join_op: JOIN_ADD,
             group_inverted: false,
             group_amount: grp_amt,
+            ..Default::default()
         };
 
         let out_zero = apply_local(&src, 16, 16, &[mk_group(0.0)]);
@@ -2627,5 +2787,73 @@ mod tests {
         assert!(alphas[2] > 0.9, "in-range depth has full coverage");
         assert!(alphas[3] < 0.1, "background out of range");
         assert!(alphas[4] < 0.1, "deep background out of range");
+    }
+}
+
+#[cfg(test)]
+#[path = "mask/mask_algebra_test.rs"]
+mod mask_algebra_test;
+
+#[cfg(test)]
+#[path = "mask/refine_edges_test.rs"]
+mod refine_edges_test;
+
+#[cfg(test)]
+#[path = "mask/mask_range_test.rs"]
+mod mask_range_test;
+
+/// Parametric range mask shapes for luminance and depth-map selection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MaskShape {
+    LuminanceRange {
+        lo: f32,
+        hi: f32,
+        feather: f32,
+    },
+    DepthRange {
+        min: f32,
+        max: f32,
+        feather: f32,
+        use_depth_map: bool,
+    },
+}
+
+impl MaskShape {
+    pub fn to_mask_spec(self) -> MaskSpec {
+        match self {
+            Self::LuminanceRange { lo, hi, .. } => MaskSpec::luminance(lo, hi),
+            Self::DepthRange {
+                min, max, feather, ..
+            } => MaskSpec::depth_range(min, max, feather),
+        }
+    }
+
+    /// Evaluates ranked `[0.0, 1.0]` alpha across luminance or depth values.
+    pub fn evaluate_alpha(self, values: &[f32]) -> Vec<f32> {
+        match self {
+            Self::LuminanceRange { lo, hi, feather } => {
+                let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+                let f = feather.max(1e-4);
+                values
+                    .iter()
+                    .map(|&v| {
+                        let up = ((v - (lo - f)) / f).clamp(0.0, 1.0);
+                        let dn = (((hi + f) - v) / f).clamp(0.0, 1.0);
+                        up.min(dn)
+                    })
+                    .collect()
+            }
+            Self::DepthRange {
+                min,
+                max,
+                feather,
+                use_depth_map,
+            } => {
+                if !use_depth_map || values.is_empty() {
+                    return vec![0.0; values.len()];
+                }
+                generate_depth_range_mask(values, values.len(), 1, min, max, feather)
+            }
+        }
     }
 }

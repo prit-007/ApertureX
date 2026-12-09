@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 
+import '../color/advanced_spec.dart';
 import '../color/grade_spec.dart';
 import '../color/histogram_view.dart';
 import '../color/imported_lut.dart';
@@ -1550,6 +1551,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     final h = _baseH;
     if (rgba == null || w <= 0 || h <= 0) {
       ref.read(pixelSamplerProvider.notifier).setSampler(null);
+      ref.read(pixelRgbSamplerProvider.notifier).setSampler(null);
       return;
     }
     ref.read(pixelSamplerProvider.notifier).setSampler((double u, double v) {
@@ -1561,6 +1563,13 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       final g = rgba[i + 1] / 255.0;
       final b = rgba[i + 2] / 255.0;
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    });
+    ref.read(pixelRgbSamplerProvider.notifier).setSampler((double u, double v) {
+      final x = (u * w).clamp(0, w - 1).toInt();
+      final y = (v * h).clamp(0, h - 1).toInt();
+      final i = (y * w + x) * 4;
+      if (i + 2 >= rgba.length) return null;
+      return <double>[rgba[i] / 255.0, rgba[i + 1] / 255.0, rgba[i + 2] / 255.0];
     });
   }
 
@@ -1584,7 +1593,11 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       final isScrubbing =
           !forceFullRes && (_isScrubbing || ref.read(editActivityProvider));
       final targetSize = isScrubbing ? _scrubLutSize : _previewLutSize;
-      final data = await AxEngine.bakeLut3d(spec, size: targetSize);
+      final data = await AxEngine.bakeLut3d(
+        spec,
+        size: targetSize,
+        advanced: AdvancedSpec.fromRecipe(recipe),
+      );
       if (token != _bakeToken) return;
       lutImage = await lutAtlasToImage(
         LutAtlas(size: data.size, rgba: data.rgba),

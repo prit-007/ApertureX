@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Centralized internationalized strings and localization delegate for ApertureX (#10).
 class AppStrings {
@@ -23,6 +23,18 @@ class AppStrings {
 
   String _t(Map<String, String> translations, String enDefault) {
     return translations[locale.languageCode] ?? enDefault;
+  }
+
+  String _fmt(
+    Map<String, String> translations,
+    String enDefault,
+    List<Object?> args,
+  ) {
+    var out = translations[locale.languageCode] ?? enDefault;
+    for (var i = 0; i < args.length; i++) {
+      out = out.replaceAll('{$i}', '${args[i]}');
+    }
+    return out;
   }
 
   // --- General Navigation & Headers ---
@@ -1151,6 +1163,118 @@ class AppStrings {
         'zh': '克隆',
       }, 'Clone');
 
+  String get retouchFindSource => _t({
+        'es': 'Buscar origen',
+        'de': 'Quelle finden',
+        'fr': 'Trouver source',
+        'ja': 'ソース検索',
+        'zh': '查找源',
+      }, 'Find Source');
+
+  String get retouchRedEyeSpotPlus => _t({
+        'es': 'Ojos rojos +',
+        'de': 'Rote Augen +',
+        'fr': 'Yeux rouges +',
+        'ja': '赤目補正 +',
+        'zh': '红眼 +',
+      }, 'Red Eye +');
+
+  String get retouchDetectDust => _t({
+        'es': 'Detectar polvo',
+        'de': 'Staub erkennen',
+        'fr': 'Détecter poussière',
+        'ja': 'ホコリ検出',
+        'zh': '检测灰尘',
+      }, 'Detect Dust');
+
+  String get retouchDetectBlemishes => _t({
+        'es': 'Detectar manchas',
+        'de': 'Flecken erkennen',
+        'fr': 'Détecter défauts',
+        'ja': 'シミ検出',
+        'zh': '检测瑕疵',
+      }, 'Detect Blemishes');
+
+  String get maskRefineEdges => _t({
+        'es': 'Refinar bordes',
+        'de': 'Kanten verfeinern',
+        'fr': 'Affiner les bords',
+        'ja': '境界を微調整',
+        'zh': '优化边缘',
+      }, 'Refine Edges');
+
+  String get exportPresets => _t({
+        'es': 'Ajustes de exportación',
+        'de': 'Export-Vorgaben',
+        'fr': 'Préréglages d’export',
+        'ja': '書き出しプリセット',
+        'zh': '导出预设',
+      }, 'Export Presets');
+
+  String get uprightOff => _t({
+        'es': 'Desactivado',
+        'de': 'Aus',
+        'fr': 'Désactivé',
+        'ja': 'オフ',
+        'zh': '关闭',
+      }, 'Off');
+
+  String get uprightAuto => _t({
+        'es': 'Auto',
+        'de': 'Auto',
+        'fr': 'Auto',
+        'ja': '自動',
+        'zh': '自动',
+      }, 'Auto');
+
+  String get uprightGuided => _t({
+        'es': 'Guiado',
+        'de': 'Geführt',
+        'fr': 'Avec repères',
+        'ja': 'ガイド付き',
+        'zh': '参考线',
+      }, 'Guided');
+
+  String get uprightLevel => _t({
+        'es': 'Nivel',
+        'de': 'Ebene',
+        'fr': 'Niveau',
+        'ja': '水平',
+        'zh': '水平',
+      }, 'Level');
+
+  String get uprightVertical => _t({
+        'es': 'Vertical',
+        'de': 'Vertikal',
+        'fr': 'Vertical',
+        'ja': '垂直',
+        'zh': '垂直',
+      }, 'Vertical');
+
+  String get uprightFull => _t({
+        'es': 'Completo',
+        'de': 'Voll',
+        'fr': 'Complet',
+        'ja': 'フル',
+        'zh': '完全',
+      }, 'Full');
+
+  String get settingsXmpSidecar => _t({
+        'es': 'Sidecar XMP automático',
+        'de': 'Automatisches XMP-Sidecar',
+        'fr': 'Sidecar XMP automatique',
+        'ja': 'XMPサイドカー自動保存',
+        'zh': '自动 XMP 附属文件',
+      }, 'Auto XMP Sidecar');
+
+  String get settingsXmpSidecarDesc => _t({
+        'es': 'Guardar ediciones no destructivas en archivos .xmp',
+        'de': 'Nicht-destruktive Bearbeitungen in .xmp-Dateien speichern',
+        'fr': 'Enregistrer les retouches dans des fichiers .xmp',
+        'ja': '非破壊編集を .xmp ファイルに保存します',
+        'zh': '将无损编辑保存为 .xmp 附属文件',
+      }, 'Write non-destructive edits to .xmp sidecars');
+
   String get retouchSkinSmooth => _t({
         'es': 'Suavizar piel',
         'de': 'Haut glätten',
@@ -1174,6 +1298,22 @@ class AppStrings {
         'ja': '歯を白く',
         'zh': '美白牙齿',
       }, 'Teeth');
+
+  String get retouchRemove => _t({
+        'es': 'Eliminar',
+        'de': 'Entfernen',
+        'fr': 'Supprimer',
+        'ja': '削除',
+        'zh': '移除',
+      }, 'Remove');
+
+  String get retouchFill => _t({
+        'es': 'Rellenar',
+        'de': 'Füllen',
+        'fr': 'Remplir',
+        'ja': '塗りつぶし',
+        'zh': '填充',
+      }, 'Fill');
 
   String get retouchSpotSettings => _t({
         'es': 'Ajustes del punto',
@@ -1410,6 +1550,14 @@ class AppStrings {
         'ja': 'プロファイル補正を有効化',
         'zh': '启用配置文件修正',
       }, 'Enable Profile Corrections');
+
+  String get opticsMatchLensProfile => _t({
+        'es': 'Coincidir perfil de lente',
+        'de': 'Objektivprofil zuordnen',
+        'fr': 'Associer un profil d\'objectif',
+        'ja': 'レンズプロファイルを一致',
+        'zh': '匹配镜头配置文件',
+      }, 'Match lens profile');
 
   String get opticsProfileSubtitle => _t({
         'es': 'Perfiles de distorsión geométrica y viñeteado',
@@ -1782,6 +1930,1806 @@ class AppStrings {
         'zh': '关闭',
       }, 'Close');
 
+
+  String get cancel => _t({
+        'es': 'Cancelar',
+        'de': 'Abbrechen',
+        'fr': 'Annuler',
+        'ja': 'キャンセル',
+        'zh': '取消',
+      }, 'Cancel');
+
+  String get apply => _t({
+        'es': 'Aplicar',
+        'de': 'Anwenden',
+        'fr': 'Appliquer',
+        'ja': '適用',
+        'zh': '应用',
+      }, 'Apply');
+
+  String get save => _t({
+        'es': 'Guardar',
+        'de': 'Speichern',
+        'fr': 'Enregistrer',
+        'ja': '保存',
+        'zh': '保存',
+      }, 'Save');
+
+  String get delete => _t({
+        'es': 'Eliminar',
+        'de': 'Löschen',
+        'fr': 'Supprimer',
+        'ja': '削除',
+        'zh': '删除',
+      }, 'Delete');
+
+  String get reset => _t({
+        'es': 'Restablecer',
+        'de': 'Zurücksetzen',
+        'fr': 'Réinitialiser',
+        'ja': 'リセット',
+        'zh': '重置',
+      }, 'Reset');
+
+  String get clear => _t({
+        'es': 'Limpiar',
+        'de': 'Löschen',
+        'fr': 'Effacer',
+        'ja': 'クリア',
+        'zh': '清除',
+      }, 'Clear');
+
+  String get done => _t({
+        'es': 'Hecho',
+        'de': 'Fertig',
+        'fr': 'Terminé',
+        'ja': '完了',
+        'zh': '完成',
+      }, 'Done');
+
+  String get open => _t({
+        'es': 'Abrir',
+        'de': 'Öffnen',
+        'fr': 'Ouvrir',
+        'ja': '開く',
+        'zh': '打开',
+      }, 'Open');
+
+  String get share => _t({
+        'es': 'Compartir',
+        'de': 'Teilen',
+        'fr': 'Partager',
+        'ja': '共有',
+        'zh': '分享',
+      }, 'Share');
+
+  String get tryAgain2 => _t({
+        'es': 'Reintentar',
+        'de': 'Erneut versuchen',
+        'fr': 'Réessayer',
+        'ja': '再試行',
+        'zh': '重试',
+      }, 'Retry');
+
+  String get select => _t({
+        'es': 'Seleccionar',
+        'de': 'Auswählen',
+        'fr': 'Sélectionner',
+        'ja': '選択',
+        'zh': '选择',
+      }, 'Select');
+
+  String get none => _t({
+        'es': 'Ninguno',
+        'de': 'Keine',
+        'fr': 'Aucun',
+        'ja': 'なし',
+        'zh': '无',
+      }, 'None');
+
+  String get rename => _t({
+        'es': 'Renombrar',
+        'de': 'Umbenennen',
+        'fr': 'Renommer',
+        'ja': '名前を変更',
+        'zh': '重命名',
+      }, 'Rename');
+
+  String get add => _t({
+        'es': 'Añadir',
+        'de': 'Hinzufügen',
+        'fr': 'Ajouter',
+        'ja': '追加',
+        'zh': '添加',
+      }, 'Add');
+
+  String get galleryNoPhotosLoaded => _t({
+        'es': 'No hay fotos cargadas en la galería',
+        'de': 'Keine Fotos in der Galerie geladen',
+        'fr': 'Aucune photo chargée dans la galerie',
+        'ja': 'ギャラリーに写真が読み込まれていません',
+        'zh': '图库中未加载照片',
+      }, 'No photos loaded in gallery');
+
+  String get galleryScanningDuplicates => _t({
+        'es': 'Buscando duplicados mediante hash perceptual…',
+        'de': 'Duplikate werden per perceptuellem Hash gesucht…',
+        'fr': 'Recherche de doublons par hachage perceptuel…',
+        'ja': '知覚ハッシュで重複を検索中…',
+        'zh': '正在通过感知哈希扫描重复项…',
+      }, 'Scanning for duplicates using perceptual hashing…');
+
+  String get gallerySelectDuplicates => _t({
+        'es': 'Seleccionar duplicados',
+        'de': 'Duplikate auswählen',
+        'fr': 'Sélectionner les doublons',
+        'ja': '重複を選択',
+        'zh': '选择重复项',
+      }, 'Select Duplicates');
+
+  String get galleryScanningQuality => _t({
+        'es': 'Analizando nitidez y ojos de las fotos…',
+        'de': 'Schärfe und Augen der Fotos werden geprüft…',
+        'fr': 'Analyse de la netteté et des yeux des photos…',
+        'ja': '写真のピントと目を検査中…',
+        'zh': '正在检查照片清晰度与眼睛状态…',
+      }, 'Scanning photos for blur & eye quality…');
+
+  String get galleryScanCompleteSharp => _t({
+        'es': 'Análisis completo: ¡Todas las fotos están nítidas!',
+        'de': 'Prüfung abgeschlossen: Alle Fotos sind scharf!',
+        'fr': 'Analyse terminée : toutes les photos sont nettes !',
+        'ja': '検査完了：すべての写真が鮮明です！',
+        'zh': '扫描完成：所有照片都很清晰！',
+      }, 'Scan complete: All scanned photos look sharp!');
+
+  String get galleryTagInCatalog => _t({
+        'es': 'Etiquetar en el catálogo',
+        'de': 'Im Katalog markieren',
+        'fr': 'Étiqueter dans le catalogue',
+        'ja': 'カタログにタグ付け',
+        'zh': '在目录中标记',
+      }, 'Tag in Catalog');
+
+  String get galleryAutoImportStopped => _t({
+        'es': 'Monitor de importación automática detenido',
+        'de': 'Überwachung des Auto-Imports gestoppt',
+        'fr': 'Surveillance de l\'import automatique arrêtée',
+        'ja': '自動インポートの監視を停止しました',
+        'zh': '自动导入文件夹监视已停止',
+      }, 'Auto-import folder watcher stopped');
+
+  String get galleryStudioTetheredShooting => _t({
+        'es': 'Disparo tethered en estudio',
+        'de': 'Studio-Tethered-Aufnahme',
+        'fr': 'Prise de vue tethered en studio',
+        'ja': 'スタジオ tether 撮影',
+        'zh': '影棚联机拍摄',
+      }, 'Studio Tethered Shooting');
+
+  String get galleryVideoColorStudio => _t({
+        'es': 'Estudio de color para vídeo',
+        'de': 'Video-Farbstudio',
+        'fr': 'Studio couleur vidéo',
+        'ja': 'ビデオカラースタジオ',
+        'zh': '视频调色工作室',
+      }, 'Video Color Studio');
+
+  String get galleryPrintContactSheet => _t({
+        'es': 'Impresión y hoja de contactos',
+        'de': 'Druck & Kontaktbogen',
+        'fr': 'Impression & planche-contact',
+        'ja': '印刷とコンタクトシート',
+        'zh': '打印与联系表',
+      }, 'Print & Contact Sheet');
+
+  String get gallerySmartCollections => _t({
+        'es': 'Colecciones inteligentes',
+        'de': 'Intelligente Sammlungen',
+        'fr': 'Collections intelligentes',
+        'ja': 'スマートコレクション',
+        'zh': '智能收藏集',
+      }, 'Smart Collections');
+
+  String get galleryFindCleanDuplicates => _t({
+        'es': 'Buscar y limpiar duplicados',
+        'de': 'Duplikate finden und bereinigen',
+        'fr': 'Trouver et nettoyer les doublons',
+        'ja': '重複の検出と整理',
+        'zh': '查找并清理重复项',
+      }, 'Find & Clean Duplicates');
+
+  String get galleryCullBlurryClosedEyes => _t({
+        'es': 'Descartar desenfocadas / ojos cerrados',
+        'de': 'Unscharfe / geschlossene Augen auswählen',
+        'fr': 'Élaguer flou / yeux fermés',
+        'ja': 'ぼけ・閉眼写真の整理',
+        'zh': '挑选模糊／闭眼照片',
+      }, 'Cull Blurry / Closed Eyes');
+
+  String get galleryAutoImportWatcher => _t({
+        'es': 'Monitor de carpeta de importación automática',
+        'de': 'Ordnerüberwachung für Auto-Import',
+        'fr': 'Surveillance de dossier d\'import automatique',
+        'ja': '自動インポートフォルダ監視',
+        'zh': '自动导入文件夹监视器',
+      }, 'Auto-Import Folder Watcher');
+
+  String get galleryImportPhotos => _t({
+        'es': 'Importar fotos...',
+        'de': 'Fotos importieren...',
+        'fr': 'Importer des photos...',
+        'ja': '写真をインポート...',
+        'zh': '导入照片...',
+      }, 'Import photos...');
+
+  String get galleryBuildPreviews => _t({
+        'es': 'Generar vistas previas',
+        'de': 'Vorschauen erstellen',
+        'fr': 'Générer les aperçus',
+        'ja': 'プレビューを生成',
+        'zh': '生成预览图',
+      }, 'Build previews');
+
+  String get galleryPeopleAndFaces => _t({
+        'es': 'Personas y rostros...',
+        'de': 'Personen & Gesichter...',
+        'fr': 'Personnes et visages...',
+        'ja': '人物と顔...',
+        'zh': '人物与人脸...',
+      }, 'People & Faces...');
+
+  String get galleryPlacesAndGpx => _t({
+        'es': 'Lugares y pistas GPX...',
+        'de': 'Orte & GPX-Tracks...',
+        'fr': 'Lieux et traces GPX...',
+        'ja': '場所と GPX トラック...',
+        'zh': '地点与 GPX 轨迹...',
+      }, 'Places & GPX...');
+
+  String get galleryCatalogUndo => _t({
+        'es': 'Deshacer acción de catálogo',
+        'de': 'Katalog-Aktion rückgängig',
+        'fr': 'Annuler l\'action du catalogue',
+        'ja': 'カタログ操作を元に戻す',
+        'zh': '撤销目录操作',
+      }, 'Undo catalogue action');
+
+  String get galleryCatalogRedo => _t({
+        'es': 'Rehacer acción de catálogo',
+        'de': 'Katalog-Aktion wiederholen',
+        'fr': 'Rétablir l\'action du catalogue',
+        'ja': 'カタログ操作をやり直す',
+        'zh': '重做目录操作',
+      }, 'Redo catalogue action');
+
+  String get settingsDenoiseModels => _t({
+        'es': 'Modelos de reducción de ruido',
+        'de': 'Rauschunterdrückungs-Modelle',
+        'fr': 'Modèles de réduction du bruit',
+        'ja': 'ノイズ除去モデル',
+        'zh': '降噪模型管理器',
+      }, 'Denoise Models...');
+
+  String get galleryPhotos => _t({
+        'es': 'Fotos',
+        'de': 'Fotos',
+        'fr': 'Photos',
+        'ja': '写真',
+        'zh': '照片',
+      }, 'Photos');
+
+  String get galleryEdits => _t({
+        'es': 'Ediciones',
+        'de': 'Bearbeitungen',
+        'fr': 'Éditions',
+        'ja': '編集',
+        'zh': '编辑',
+      }, 'Edits');
+
+  String get galleryTryTheEditor => _t({
+        'es': 'Probar el editor',
+        'de': 'Editor ausprobieren',
+        'fr': 'Essayer l\'éditeur',
+        'ja': 'エディタを試す',
+        'zh': '试用编辑器',
+      }, 'Try the editor');
+
+  String get galleryChooseAFolder => _t({
+        'es': 'Elige una carpeta',
+        'de': 'Ordner auswählen',
+        'fr': 'Choisir un dossier',
+        'ja': 'フォルダを選択',
+        'zh': '选择文件夹',
+      }, 'Choose a folder');
+
+  String get galleryOpenASample => _t({
+        'es': 'Abrir un ejemplo',
+        'de': 'Beispiel öffnen',
+        'fr': 'Ouvrir un exemple',
+        'ja': 'サンプルを開く',
+        'zh': '打开示例',
+      }, 'Open a sample');
+
+  String get galleryAllowAccess => _t({
+        'es': 'Permitir acceso',
+        'de': 'Zugriff erlauben',
+        'fr': 'Autoriser l\'accès',
+        'ja': 'アクセスを許可',
+        'zh': '允许访问',
+      }, 'Allow access');
+
+  String get galleryOpenSettings => _t({
+        'es': 'Abrir ajustes',
+        'de': 'Einstellungen öffnen',
+        'fr': 'Ouvrir les paramètres',
+        'ja': '設定を開く',
+        'zh': '打开设置',
+      }, 'Open settings');
+
+  String get galleryTour => _t({
+        'es': 'Visita guiada',
+        'de': 'Tour',
+        'fr': 'Visite',
+        'ja': 'ツアー',
+        'zh': '导览',
+      }, 'Tour');
+
+  String get exportFormatHeif => _t({
+        'es': 'HEIF (ISO-BMFF)',
+        'de': 'HEIF (ISO-BMFF)',
+        'fr': 'HEIF (ISO-BMFF)',
+        'ja': 'HEIF (ISO-BMFF)',
+        'zh': 'HEIF (ISO-BMFF)',
+      }, 'HEIF (ISO-BMFF)');
+
+  String get exportFormatTiff16 => _t({
+        'es': 'TIFF de 16 bits',
+        'de': 'TIFF 16-Bit',
+        'fr': 'TIFF 16 bits',
+        'ja': 'TIFF 16ビット',
+        'zh': 'TIFF 16 位',
+      }, 'TIFF 16-bit');
+
+  String get exportFormatRawDng => _t({
+        'es': 'RAW DNG',
+        'de': 'RAW DNG',
+        'fr': 'RAW DNG',
+        'ja': 'RAW DNG',
+        'zh': 'RAW DNG',
+      }, 'RAW DNG');
+
+  String get exportFormatWebp => _t({
+        'es': 'WebP',
+        'de': 'WebP',
+        'fr': 'WebP',
+        'ja': 'WebP',
+        'zh': 'WebP',
+      }, 'WebP');
+
+  String get exportFormatJxl => _t({
+        'es': 'JPEG XL',
+        'de': 'JPEG XL',
+        'fr': 'JPEG XL',
+        'ja': 'JPEG XL',
+        'zh': 'JPEG XL',
+      }, 'JPEG XL');
+
+  String get exportColorSpaceSrgbWeb => _t({
+        'es': 'sRGB (Web)',
+        'de': 'sRGB (Web)',
+        'fr': 'sRGB (Web)',
+        'ja': 'sRGB (Web)',
+        'zh': 'sRGB (Web)',
+      }, 'sRGB (Web)');
+
+  String get exportColorSpaceDisplayP3 => _t({
+        'es': 'Display-P3 (WCG)',
+        'de': 'Display-P3 (WCG)',
+        'fr': 'Display-P3 (WCG)',
+        'ja': 'Display-P3 (WCG)',
+        'zh': 'Display-P3 (WCG)',
+      }, 'Display-P3 (WCG)');
+
+  String get exportUltraHdr => _t({
+        'es': 'Ultra HDR (ISO 21496-1)',
+        'de': 'Ultra HDR (ISO 21496-1)',
+        'fr': 'Ultra HDR (ISO 21496-1)',
+        'ja': 'Ultra HDR (ISO 21496-1)',
+        'zh': 'Ultra HDR (ISO 21496-1)',
+      }, 'Ultra HDR (ISO 21496-1)');
+
+  String get exportEmbeddedGainMapDesc => _t({
+        'es': 'Mapa de ganancia integrado para pantallas OLED y monitores HDR',
+        'de': 'Eingebettete Gain Map für OLED-Bildschirme und HDR-Displays',
+        'fr': 'Gain map intégré pour écrans OLED et affichages HDR',
+        'ja': 'OLED画面・HDRディスプレイ向け埋め込みゲインマップ',
+        'zh': '为 OLED 屏幕和 HDR 显示器嵌入增益图',
+      }, 'Embedded gain map for OLED screens & HDR displays');
+
+  String get exportPreventUpscaling => _t({
+        'es': 'Evitar el escalado si el original es más pequeño',
+        'de': 'Vergrößerung verhindern, wenn das Original kleiner ist',
+        'fr': 'Empêcher l\'agrandissement si l\'original est plus petit',
+        'ja': '元画像が小さい場合は拡大しない',
+        'zh': '原始尺寸较小时禁止放大',
+      }, 'Prevent upscaling if original is smaller');
+
+  String get exportFrameScreen => _t({
+        'es': 'Pantalla',
+        'de': 'Bildschirm',
+        'fr': 'Écran',
+        'ja': 'スクリーン',
+        'zh': '屏幕',
+      }, 'Screen');
+
+  String get exportFrameMattePaper => _t({
+        'es': 'Papel mate',
+        'de': 'Mattes Papier',
+        'fr': 'Papier mat',
+        'ja': 'マットペーパー',
+        'zh': '哑光纸',
+      }, 'Matte Paper');
+
+  String get exportFrameGlossyPaper => _t({
+        'es': 'Papel brillante',
+        'de': 'Glänzendes Papier',
+        'fr': 'Papier brillant',
+        'ja': 'グロスペーパー',
+        'zh': '光面纸',
+      }, 'Glossy Paper');
+
+  String get exportC2paTitle => _t({
+        'es': 'Credenciales de contenido C2PA',
+        'de': 'C2PA Content Credentials',
+        'fr': 'Identifiants de contenu C2PA',
+        'ja': 'C2PA コンテンツクレデンシャル',
+        'zh': 'C2PA 内容凭证',
+      }, 'C2PA Content Credentials');
+
+  String get exportC2paDesc => _t({
+        'es': 'Incrusta la trazabilidad criptográfica a prueba de manipulaciones en APP11',
+        'de': 'Manipulationssichere kryptografische Herkunft in APP11 einbetten',
+        'fr': 'Intègre une provenance cryptographique infalsifiable dans APP11',
+        'ja': '改ざん検知可能な暗号学的来歴を APP11 に埋め込みます',
+        'zh': '在 APP11 中嵌入防篡改的加密来源信息',
+      }, 'Embed tamper-evident cryptographic provenance in APP11');
+
+  String get exportPhotographerSignature => _t({
+        'es': 'Firma de texto del fotógrafo',
+        'de': 'Textsignatur des Fotografen',
+        'fr': 'Signature textuelle du photographe',
+        'ja': '写真家テキスト署名',
+        'zh': '摄影师文字签名',
+      }, 'Photographer Text Signature');
+
+  String get exportPhotographerSignatureDesc => _t({
+        'es': 'Tipografía vectorial con sombra difusa antihalo',
+        'de': 'Vektor-Typografie mit Anti-Halo-Schlagschatten',
+        'fr': 'Typographie vectorielle avec ombre portée anti-halo',
+        'ja': 'アンチハロのドロップシャドウ付きベクタータイポグラフィ',
+        'zh': '带抗光晕投影的矢量排版',
+      }, 'Vector typography with anti-halation drop shadow');
+
+  String get exportPlacementGrid => _t({
+        'es': 'Cuadrícula de placement:',
+        'de': 'Platzierungsraster:',
+        'fr': 'Grille de placement :',
+        'ja': '配置グリッド:',
+        'zh': '位置网格：',
+      }, 'Placement Grid:');
+
+  String get exportColorTheme => _t({
+        'es': 'Tema de color:',
+        'de': 'Farbschema:',
+        'fr': 'Thème de couleur :',
+        'ja': 'カラーテーマ:',
+        'zh': '配色主题：',
+      }, 'Color Theme:');
+
+  String get exportAntiHalationShadow => _t({
+        'es': 'Sombra difusa antihalo',
+        'de': 'Anti-Halo-Schlagschatten',
+        'fr': 'Ombre portée anti-halo',
+        'ja': 'アンチハロー ドロップシャドウ',
+        'zh': '抗光晕投影',
+      }, 'Anti-halation Drop Shadow');
+
+  String get exportAntiHalationShadowDesc => _t({
+        'es': 'Garantiza que el texto siga visible sobre cualquier fondo',
+        'de': 'Sorgt dafür, dass Text auf jedem Hintergrund lesbar bleibt',
+        'fr': 'Garantit que le texte reste lisible sur tout fond',
+        'ja': 'どんな写真背景でも文字が読めるようにします',
+        'zh': '确保文字在任何照片背景上都清晰可见',
+      }, 'Ensures text remains visible on any photo background');
+
+  String get exportCustomGraphicLogo => _t({
+        'es': 'Logotipo gráfico personalizado (PNG)',
+        'de': 'Eigenes Grafiklogo (PNG)',
+        'fr': 'Logo graphique personnalisé (PNG)',
+        'ja': 'カスタムグラフィックロゴ (PNG)',
+        'zh': '自定义图形标志 (PNG)',
+      }, 'Custom Graphic Logo (PNG)');
+
+  String get exportCustomGraphicLogoDesc => _t({
+        'es': 'Marca de agua con logo vectorial/PNG transparente',
+        'de': 'Wasserzeichen mit transparentem Vektor-/PNG-Logo',
+        'fr': 'Filigrane avec logo vectoriel/PNG transparent',
+        'ja': '透明なベクター／PNG ロゴの透かし',
+        'zh': '透明矢量／PNG 标志水印',
+      }, 'Transparent vector/PNG logo watermark');
+
+  String get exportTiledPattern => _t({
+        'es': 'Patrón en mosaico (protección de pruebas de cliente)',
+        'de': 'Gekacheltes Muster (Kundenproof-Schutz)',
+        'fr': 'Motif en mosaïque (protection des épreuves client)',
+        'ja': 'タイル模様（クライアント校正保護）',
+        'zh': '平铺图案（客户样张保护）',
+      }, 'Tiled Pattern (Client Proof Protection)');
+
+  String get exportTiledPatternDesc => _t({
+        'es': 'Repite la marca de agua en todo el lienzo para pruebas',
+        'de': 'Wiederholt das Wasserzeichen über die gesamte Fläche',
+        'fr': 'Répète le filigrane sur toute la toile pour les épreuves',
+        'ja': '校正用にキャンバス全面で透かしを並べます',
+        'zh': '在整个画布上重复水印以用于样张',
+      }, 'Repeats watermark across full canvas for proofing');
+
+  String get exportMuseumFrame => _t({
+        'es': 'Marco de museo (pasatex EXIF)',
+        'de': 'Museumsrahmen (EXIF-Passepartout)',
+        'fr': 'Cadre de musée (passe-partout EXIF)',
+        'ja': 'ミュージアムフレーム (EXIF マット)',
+        'zh': '博物馆装裱框 (EXIF 卡纸)',
+      }, 'Museum Frame (EXIF Mat)');
+
+  String get exportMuseumFrameDesc => _t({
+        'es': 'Amplía el lienzo con borde de galería y tipografía de cámara',
+        'de': 'Erweitert die Fläche mit Galerie-Rand und Kameratypografie',
+        'fr': 'Étend la toile avec bordure de galerie et typographie d\'appareil',
+        'ja': 'ギャラリーの枠とカメラタイポグラフィでキャンバスを拡張します',
+        'zh': '以画廊边框和相机字体扩展画布',
+      }, 'Expands canvas with gallery border & camera typography');
+
+  String get exportThemeStudioWhite => _t({
+        'es': 'Blanco de estudio',
+        'de': 'Studioweiß',
+        'fr': 'Blanc studio',
+        'ja': 'スタジオホワイト',
+        'zh': '影棚白',
+      }, 'Studio White');
+
+  String get exportThemeMatteDark => _t({
+        'es': 'Negro mate',
+        'de': 'Mattes Schwarz',
+        'fr': 'Noir mat',
+        'ja': 'マットダーク',
+        'zh': '哑光深色',
+      }, 'Matte Dark');
+
+  String get exportThemeWarmGallery => _t({
+        'es': 'Galería cálida',
+        'de': 'Warme Galerie',
+        'fr': 'Galerie chaleureuse',
+        'ja': 'ウォームギャラリー',
+        'zh': '暖调画廊',
+      }, 'Warm Gallery');
+
+  String get exportOfflineBadge => _t({
+        'es': 'Insignia sin conexión de ApertureX',
+        'de': 'ApertureX-Offline-Badge',
+        'fr': 'Badge hors ligne ApertureX',
+        'ja': 'ApertureX オフラインバッジ',
+        'zh': 'ApertureX 离线徽章',
+      }, 'ApertureX Offline Badge');
+
+  String get exportOfflineBadgeText => _t({
+        'es': '⬡ Editado en ApertureX | 100 % sin conexión',
+        'de': '⬡ In ApertureX bearbeitet | 100 % offline',
+        'fr': '⬡ Édité dans ApertureX | 100 % hors ligne',
+        'ja': '⬡ ApertureX で編集 | 100% オフライン',
+        'zh': '⬡ 在 ApertureX 中编辑 | 100% 离线',
+      }, '⬡ Edited in ApertureX | 100% Offline');
+
+  String get exportOpenProStudio => _t({
+        'es': 'Abrir el estudio de exportación Pro',
+        'de': 'Pro-Export-Studio öffnen',
+        'fr': 'Ouvrir le studio d\'export Pro',
+        'ja': 'Pro エクスポートスタジオを開く',
+        'zh': '打开专业导出工作室',
+      }, 'Open Pro Export Studio');
+
+  String get exportSaveToApertureX => _t({
+        'es': 'Guardar en ApertureX',
+        'de': 'In ApertureX speichern',
+        'fr': 'Enregistrer dans ApertureX',
+        'ja': 'ApertureX に保存',
+        'zh': '保存到 ApertureX',
+      }, 'Save to ApertureX');
+
+  String get exportSaveToPhotos => _t({
+        'es': 'Guardar en Fotos',
+        'de': 'In Fotos speichern',
+        'fr': 'Enregistrer dans Photos',
+        'ja': '写真に保存',
+        'zh': '保存到照片',
+      }, 'Save to Photos');
+
+  String get exportTiff16Option => _t({
+        'es': 'Exportar TIFF de 16 bits',
+        'de': 'TIFF 16-Bit exportieren',
+        'fr': 'Exporter en TIFF 16 bits',
+        'ja': 'TIFF 16ビットで書き出し',
+        'zh': '导出 TIFF 16 位',
+      }, 'Export TIFF 16-bit');
+
+  String get exportBackgroundQueue => _t({
+        'es': 'Exportación en cola de fondo',
+        'de': 'Export in der Hintergrundwarteschlange',
+        'fr': 'Export en file d\'arrière-plan',
+        'ja': 'バックグラウンドキュー書き出し',
+        'zh': '后台队列导出',
+      }, 'Background Queue Export');
+
+  String get exportShareEllipsis => _t({
+        'es': 'Compartir…',
+        'de': 'Teilen…',
+        'fr': 'Partager…',
+        'ja': '共有…',
+        'zh': '分享…',
+      }, 'Share…');
+
+  String get exportSaveCopy => _t({
+        'es': 'Guardar copia',
+        'de': 'Kopie speichern',
+        'fr': 'Enregistrer une copie',
+        'ja': 'コピーを保存',
+        'zh': '保存副本',
+      }, 'Save Copy');
+
+  String get exportOverwrite => _t({
+        'es': 'Sobrescribir',
+        'de': 'Überschreiben',
+        'fr': 'Écraser',
+        'ja': '上書き',
+        'zh': '覆盖',
+      }, 'Overwrite');
+
+  String get exportBottomRight => _t({
+        'es': 'Abajo a la derecha',
+        'de': 'Unten rechts',
+        'fr': 'En bas à droite',
+        'ja': '右下',
+        'zh': '右下',
+      }, 'Bottom Right');
+
+  String get exportBottomLeft => _t({
+        'es': 'Abajo a la izquierda',
+        'de': 'Unten links',
+        'fr': 'En bas à gauche',
+        'ja': '左下',
+        'zh': '左下',
+      }, 'Bottom Left');
+
+  String get exportTopRight => _t({
+        'es': 'Arriba a la derecha',
+        'de': 'Oben rechts',
+        'fr': 'En haut à droite',
+        'ja': '右上',
+        'zh': '右上',
+      }, 'Top Right');
+
+  String get settingsPrecisionPanels => _t({
+        'es': 'Paneles de precisión',
+        'de': 'Präzisionspanele',
+        'fr': 'Panneaux de précision',
+        'ja': '精密パネル',
+        'zh': '精密面板',
+      }, 'Precision Panels');
+
+  String get settingsSnapseedGestures => _t({
+        'es': 'Gestos Snapseed',
+        'de': 'Snapseed-Gesten',
+        'fr': 'Gestes Snapseed',
+        'ja': 'Snapseed ジェスチャー',
+        'zh': 'Snapseed 手势',
+      }, 'Snapseed Gestures');
+
+  String get settingsInvertedStylusEraser => _t({
+        'es': 'Borrador con lápiz invertido',
+        'de': 'Umgekehrter Stift als Radiergummi',
+        'fr': 'Gomme inversée avec le stylet',
+        'ja': '反転stylus消去',
+        'zh': '反用手写笔橡皮擦',
+      }, 'Inverted Stylus Eraser');
+
+  String get settingsInvertedStylusEraserDesc => _t({
+        'es': 'Invierte el lápiz activo al modo borrador para eliminar máscaras',
+        'de': 'Aktiven Stift in Radiermodus schalten, um Masken zu entfernen',
+        'fr': 'Basculer le stylet actif en mode gomme pour retirer les masques',
+        'ja': 'ペンを消去モードに切り替えてマスクを削除します',
+        'zh': '将活动手写笔切换为橡皮擦模式以移除蒙版',
+      }, 'Flip active pen to eraser mode for mask removal');
+
+  String get settingsOriginal => _t({
+        'es': 'Original',
+        'de': 'Original',
+        'fr': 'Original',
+        'ja': 'オリジナル',
+        'zh': '原始',
+      }, 'Original');
+
+  String get settingsAiModelsPlugins => _t({
+        'es': 'Modelos y plugins de IA (Neural Forge)',
+        'de': 'KI-Modelle und Plugins (Neural Forge)',
+        'fr': 'Modèles et plugins IA (Neural Forge)',
+        'ja': 'AI モデルとプラグイン (Neural Forge)',
+        'zh': 'AI 模型与插件 (Neural Forge)',
+      }, 'AI Models & Plugins (Neural Forge)');
+
+  String get settingsAiModelsPluginsDesc => _t({
+        'es': 'Instala modelos de IA personalizados mediante enlaces de GitHub, HuggingFace o archivos',
+        'de': 'Installiere eigene KI-Modelle über GitHub-Links, HuggingFace oder Dateien',
+        'fr': 'Installez des modèles IA personnalisés via liens GitHub, HuggingFace ou fichiers',
+        'ja': 'GitHub リンク、HuggingFace、ファイルからカスタム AI モデルをインストール',
+        'zh': '通过 GitHub 链接、HuggingFace 或文件安装自定义 AI 模型',
+      }, 'Install custom AI models via GitHub links, HuggingFace, or files');
+
+  String get settingsDiagnosticsDesc => _t({
+        'es': 'Registro de diagnóstico en el dispositivo de eventos del editor y del motor',
+        'de': 'Geräteinternes Diagnoseprotokoll für Editor- und Engine-Ereignisse',
+        'fr': 'Flux de diagnostic local des événements de l\'éditeur et du moteur',
+        'ja': 'エディターとエンジンのイベントを端末内で診断ログに記録',
+        'zh': '在设备上记录编辑器与引擎事件的诊断日志',
+      }, 'On-device diagnostic feed of editor and engine events');
+
+  String get settingsAcademy => _t({
+        'es': 'ApertureX Academy',
+        'de': 'ApertureX Academy',
+        'fr': 'ApertureX Academy',
+        'ja': 'ApertureX Academy',
+        'zh': 'ApertureX Academy',
+      }, 'ApertureX Academy');
+
+  String get settingsAcademyDesc => _t({
+        'es': 'Guías interactivas de herramientas, consejos pro y clases de fotografía',
+        'de': 'Interaktive Werkzeugführer, Profi-Tipps und Fotografie-Masterclasses',
+        'fr': 'Guides interactifs, conseils pro et masterclasses de photographie',
+        'ja': 'インタラクティブなツールガイド、プロのヒント、フォトマスタークラス',
+        'zh': '交互式工具指南、专业技巧与摄影大师课',
+      }, 'Interactive tool guides, pro tips, and photography masterclasses');
+
+  String get settingsOnboardingTour => _t({
+        'es': 'Visita guiada de incorporación',
+        'de': 'App-Onboarding-Tour',
+        'fr': 'Visite de découverte de l\'application',
+        'ja': 'アプリのオンボーディングツアー',
+        'zh': '应用入门导览',
+      }, 'App Onboarding Tour');
+
+  String get settingsOnboardingTourDesc => _t({
+        'es': 'Reinicia la visita guiada interactiva y la configuración del estudio',
+        'de': 'Startet die interaktive Einführung und die Studio-Einrichtung neu',
+        'fr': 'Relance la visite interactive initiale et la configuration du studio',
+        'ja': 'インタラクティブな初回ツアーとスタジオ設定をやり直します',
+        'zh': '重新启动交互式首次导览和工作室设置',
+      }, 'Relaunch the interactive first-run tour and studio setup');
+
+  String get settingsGesturesShortcuts => _t({
+        'es': 'Gestos y atajos del editor',
+        'de': 'Editor-Gesten und Tastenkürzel',
+        'fr': 'Gestes et raccourcis de l\'éditeur',
+        'ja': 'エディターのジェスチャーとショートカット',
+        'zh': '编辑器手势与快捷键',
+      }, 'Editor Gestures & Shortcuts');
+
+  String get settingsGesturesShortcutsDesc => _t({
+        'es': 'Gestos táctiles interactivos, flujo con lápiz y atajos de teclado',
+        'de': 'Interaktive Touch-Gesten, Stift-Workflow und Tastenkürzel',
+        'fr': 'Gestes tactiles interactifs, flux au stylet et raccourcis clavier',
+        'ja': 'インタラクティブなタッチジェスチャー、stylusワークフロー、キーボードショートカット',
+        'zh': '交互式触摸手势、手写笔工作流与键盘快捷键',
+      }, 'Interactive touch gestures, stylus workflow, and keyboard shortcuts');
+
+  String get settingsCheckForUpdates => _t({
+        'es': 'Buscar actualizaciones',
+        'de': 'Nach Updates suchen',
+        'fr': 'Rechercher des mises à jour',
+        'ja': '更新を確認',
+        'zh': '检查更新',
+      }, 'Check for Updates');
+
+  String get settingsCheckForUpdatesDesc => _t({
+        'es': 'Consulta las versiones de GitHub para ver la última versión y el registro de cambios',
+        'de': 'GitHub-Releases auf die neueste Version und das Änderungsprotokoll prüfen',
+        'fr': 'Consulter les versions GitHub pour la dernière version et le journal des modifications',
+        'ja': 'GitHub リリースで最新バージョンと変更履歴を確認します',
+        'zh': '在 GitHub Releases 中查看最新版本与更新日志',
+      }, 'Check GitHub Releases for the latest version & changelog');
+
+  String get settingsAboutDevelopers => _t({
+        'es': 'Acerca de ApertureX y sus desarrolladores',
+        'de': 'Über ApertureX und die Entwickler',
+        'fr': 'À propos d\'ApertureX et des développeurs',
+        'ja': 'ApertureX と開発者について',
+        'zh': '关于 ApertureX 与开发者',
+      }, 'About ApertureX & Developers');
+
+  String get settingsOpenSourceLicenses => _t({
+        'es': 'Licencias de código abierto',
+        'de': 'Open-Source-Lizenzen',
+        'fr': 'Licences open source',
+        'ja': 'オープンソースライセンス',
+        'zh': '开源许可证',
+      }, 'Open-Source Licenses');
+
+  String get settingsOpenSourceLicensesDesc => _t({
+        'es': 'GPL-3.0, MIT, Apache-2.0, BSD-3 y dependencias del motor',
+        'de': 'GPL-3.0, MIT, Apache-2.0, BSD-3 und Engine-Abhängigkeiten',
+        'fr': 'GPL-3.0, MIT, Apache-2.0, BSD-3 et dépendances du moteur',
+        'ja': 'GPL-3.0、MIT、Apache-2.0、BSD-3 とエンジンの依存関係',
+        'zh': 'GPL-3.0、MIT、Apache-2.0、BSD-3 及引擎依赖项',
+      }, 'GPL-3.0, MIT, Apache-2.0, BSD-3, and engine dependencies');
+
+  String get settingsLgplNotice => _t({
+        'es': 'Aviso de cumplimiento de LGPL (#67)',
+        'de': 'LGPL-Konformitätshinweis (#67)',
+        'fr': 'Avis de conformité LGPL (#67)',
+        'ja': 'LGPL 準拠に関する告知 (#67)',
+        'zh': 'LGPL 合规声明 (#67)',
+      }, 'LGPL Compliance Notice (#67)');
+
+  String get settingsLgplNoticeDesc => _t({
+        'es': 'Enlaza dinámicamente LibRaw y Lensfun bajo LGPL v2.1/v3.',
+        'de': 'Bindet LibRaw und Lensfun dynamisch unter LGPL v2.1/v3 ein.',
+        'fr': 'Lie dynamiquement LibRaw et Lensfun sous LGPL v2.1/v3.',
+        'ja': 'LGPL v2.1/v3 の下で LibRaw と Lensfun を動的にリンクしています。',
+        'zh': '依据 LGPL v2.1/v3 动态链接 LibRaw 与 Lensfun。',
+      }, 'Dynamically links LibRaw and Lensfun under LGPL v2.1/v3.');
+
+  String get printStudioTitle => _t({
+        'es': 'Estudio de impresión y hoja de contactos',
+        'de': 'Druck- und Kontaktbogen-Studio',
+        'fr': 'Studio impression et planche-contact',
+        'ja': '印刷・コンタクトシートスタジオ',
+        'zh': '打印与联系表工作室',
+      }, 'Print & Contact Sheet Studio');
+
+  String get printExportPdf => _t({
+        'es': 'Exportar PDF',
+        'de': 'PDF exportieren',
+        'fr': 'Exporter en PDF',
+        'ja': 'PDF を書き出す',
+        'zh': '导出 PDF',
+      }, 'Export PDF');
+
+  String get printPaperSize => _t({
+        'es': 'Tamaño del papel',
+        'de': 'Papierformat',
+        'fr': 'Format du papier',
+        'ja': '用紙サイズ',
+        'zh': '纸张尺寸',
+      }, 'Paper Size');
+
+  String get printOrientation => _t({
+        'es': 'Orientación',
+        'de': 'Ausrichtung',
+        'fr': 'Orientation',
+        'ja': '方向',
+        'zh': '方向',
+      }, 'Orientation');
+
+  String get printPortrait => _t({
+        'es': 'Vertical',
+        'de': 'Hochformat',
+        'fr': 'Portrait',
+        'ja': '縦',
+        'zh': '纵向',
+      }, 'Portrait');
+
+  String get printLandscape => _t({
+        'es': 'Horizontal',
+        'de': 'Querformat',
+        'fr': 'Paysage',
+        'ja': '横',
+        'zh': '横向',
+      }, 'Landscape');
+
+  String get printCutMarks => _t({
+        'es': 'Marcas de corte',
+        'de': 'Schnittmarken',
+        'fr': 'Traits de coupe',
+        'ja': 'トリムマーク',
+        'zh': '裁切标记',
+      }, 'Cut Marks');
+
+  String get printCutMarksDesc => _t({
+        'es': 'Dibuja guías de recorte en las esquinas',
+        'de': 'Zeigt Schnitt- und Beschnittlinien in den Ecken an',
+        'fr': 'Affiche les repères de coupe et de rognage dans les coins',
+        'ja': '角にトリム／クロップのガイド線を描画します',
+        'zh': '在角部绘制裁切／裁边参考线',
+      }, 'Render corner crop/trim guidelines');
+
+  String get printPageNumbers => _t({
+        'es': 'Números de página',
+        'de': 'Seitenzahlen',
+        'fr': 'Numéros de page',
+        'ja': 'ページ番号',
+        'zh': '页码',
+      }, 'Page Numbers');
+
+  String get printPageNumbersDesc => _t({
+        'es': 'Numeración de páginas al pie de la página',
+        'de': 'Seitennummerierung am Seitenfuß',
+        'fr': 'Pagination en bas de page',
+        'ja': 'ページ下部にページ番号を印刷します',
+        'zh': '在页面底部打印页码',
+      }, 'Print pagination at bottom of page');
+
+  String get printLayoutMode => _t({
+        'es': 'Modo de diseño',
+        'de': 'Layout-Modus',
+        'fr': 'Mode de mise en page',
+        'ja': 'レイアウトモード',
+        'zh': '布局模式',
+      }, 'Layout Mode');
+
+  String get printSinglePhoto => _t({
+        'es': 'Foto única',
+        'de': 'Einzelfoto',
+        'fr': 'Photo unique',
+        'ja': '単一写真',
+        'zh': '单张照片',
+      }, 'Single Photo');
+
+  String get printLayoutContactSheet => _t({
+        'es': 'Hoja de contactos',
+        'de': 'Kontaktabzug',
+        'fr': 'Planche contact',
+        'ja': 'コンタクトシート',
+        'zh': '缩略图索引',
+      }, 'Contact Sheet');
+
+  String get printGridDimensions => _t({
+        'es': 'Dimensiones de la cuadrícula',
+        'de': 'Rastermaße',
+        'fr': 'Dimensions de la grille',
+        'ja': 'グリッド寸法',
+        'zh': '网格尺寸',
+      }, 'Grid Dimensions');
+
+  String get printCellBorders => _t({
+        'es': 'Bordes de celda',
+        'de': 'Zellränder',
+        'fr': 'Bordures des cases',
+        'ja': 'セル罫線',
+        'zh': '单元格边框',
+      }, 'Cell Borders');
+
+  String get printMargins => _t({
+        'es': 'Márgenes (mm)',
+        'de': 'Ränder (mm)',
+        'fr': 'Marges (mm)',
+        'ja': '余白 (mm)',
+        'zh': '边距 (mm)',
+      }, 'Margins (mm)');
+
+  String get printEnableSoftProofing => _t({
+        'es': 'Activar la prueba en papel',
+        'de': 'Soft Proofing aktivieren',
+        'fr': 'Activer l\'épreuve papier',
+        'ja': 'ソフトプルーフを有効化',
+        'zh': '启用软打样',
+      }, 'Enable Soft Proofing');
+
+  String get printEnableSoftProofingDesc => _t({
+        'es': 'Simula la salida de la impresora y el papel de destino',
+        'de': 'Simuliert die Ausgabe von Zieldrucker und Papier',
+        'fr': 'Simule le rendu de l\'imprimante et du papier cibles',
+        'ja': '対象プリンターと用紙の出力結果をシミュレートします',
+        'zh': '模拟目标打印机与纸张的输出效果',
+      }, 'Simulate target printer & paper output');
+
+  String get printTargetProfile => _t({
+        'es': 'Perfil de destino / ICC',
+        'de': 'Zielprofil / ICC',
+        'fr': 'Profil cible / ICC',
+        'ja': '対象プロファイル / ICC',
+        'zh': '目标配置文件 / ICC',
+      }, 'Target Profile / ICC');
+
+  String get printRenderingIntent => _t({
+        'es': 'Intención de renderizado',
+        'de': 'Rendering Intent',
+        'fr': 'Intention de rendu',
+        'ja': 'レンダリング意図',
+        'zh': '渲染意图',
+      }, 'Rendering Intent');
+
+  String get printSimulatePaperInk => _t({
+        'es': 'Simular papel y tinta',
+        'de': 'Papier und Tinte simulieren',
+        'fr': 'Simuler le papier et l\'encre',
+        'ja': '用紙とインクをシミュレート',
+        'zh': '模拟纸张与油墨',
+      }, 'Simulate Paper & Ink');
+
+  String get printSimulatePaperInkDesc => _t({
+        'es': 'Simula el punto blanco del papel y el límite de negro DMax de la tinta',
+        'de': 'Simuliert Weißpunkt des Papiers und DMax-Schwarzgrenze der Tinte',
+        'fr': 'Simule le point blanc du papier et la limite de noir DMax de l\'encre',
+        'ja': '用紙の白点とインクの DMax 黒域をシミュレートします',
+        'zh': '模拟纸张白点与油墨 DMax 黑位极限',
+      }, 'Simulate paper white point & ink DMax black limit');
+
+  String get printGamutWarning => _t({
+        'es': 'Aviso de gamut',
+        'de': 'Gamut-Warnung',
+        'fr': 'Alerte de gamut',
+        'ja': '色域警告',
+        'zh': '色域警告',
+      }, 'Gamut Warning');
+
+  String get printGamutWarningDesc => _t({
+        'es': 'Colores destacados que superan el gamut de la impresora de destino',
+        'de': 'Lichterfarben, die das Gamut des Zieldruckers überschreiten',
+        'fr': 'Couleurs hautes en lumière dépassant le gamut de l\'imprimante cible',
+        'ja': '対象プリンターの gamut を超える明るい色',
+        'zh': '超出目标打印机色域的高光颜色',
+      }, 'Highlight colors exceeding target printer gamut');
+
+  String get printShowCaptions => _t({
+        'es': 'Mostrar rótulos',
+        'de': 'Bildbeschriftungen anzeigen',
+        'fr': 'Afficher les légendes',
+        'ja': 'キャプションを表示',
+        'zh': '显示说明文字',
+      }, 'Show Captions');
+
+  String get printShowCaptionsDesc => _t({
+        'es': 'Incluye anotaciones de metadatos bajo las fotos',
+        'de': 'Metadaten-Anmerkungen unter den Fotos einfügen',
+        'fr': 'Inclure les annotations de métadonnées sous les photos',
+        'ja': '写真の下にメタデータ注釈を配置します',
+        'zh': '在照片下方包含元数据标注',
+      }, 'Include metadata annotations under photos');
+
+  String get printFilename => _t({
+        'es': 'Nombre de archivo',
+        'de': 'Dateiname',
+        'fr': 'Nom du fichier',
+        'ja': 'ファイル名',
+        'zh': '文件名',
+      }, 'Filename');
+
+  String get printExifExposure => _t({
+        'es': 'Exposición EXIF',
+        'de': 'EXIF-Belichtung',
+        'fr': 'Exposition EXIF',
+        'ja': 'EXIF 露出',
+        'zh': 'EXIF 曝光',
+      }, 'EXIF Exposure');
+
+  String get printExifExposureDesc => _t({
+        'es': 'Velocidad de obturación, apertura y ajuste ISO',
+        'de': 'Verschlusszeit, Blende und ISO-Einstellung',
+        'fr': 'Vitesse d\'obturation, ouverture et réglage ISO',
+        'ja': 'シャッター速度、絞り、ISO 設定',
+        'zh': '快门速度、光圈与 ISO 设置',
+      }, 'Shutter, aperture, and ISO settings');
+
+  String get settingsTileLimitDefault => _t({
+        'es': '512 MB (predeterminado)',
+        'de': '512 MB (Standard)',
+        'fr': '512 Mo (par défaut)',
+        'ja': '512 MB（デフォルト）',
+        'zh': '512 MB（默认）',
+      }, '512 MB (Default)');
+
+  String get galleryWelcomeTitle => _t({
+        'es': 'Te damos la bienvenida a ApertureX',
+        'de': 'Willkommen bei ApertureX',
+        'fr': 'Bienvenue dans ApertureX',
+        'ja': 'ApertureX へようこそ',
+        'zh': '欢迎使用 ApertureX',
+      }, 'Welcome to ApertureX');
+
+  String get galleryWelcomeSubtitle => _t({
+        'es': 'Haz un recorrido rápido por las interfaces duales y las herramientas pro',
+        'de': 'Kurzer Rundgang durch die dualen Shells und die Profi-Werkzeuge',
+        'fr': 'Visite rapide des doubles interfaces et des outils pro',
+        'ja': 'デュアルシェルとプロツールを素早く紹介',
+        'zh': '快速了解双重界面与专业工具',
+      }, 'Take a quick tour of dual shells & pro tools');
+
+  String get exportStudioTitle => _t({
+        'es': 'Estudio de exportación',
+        'de': 'Export-Studio',
+        'fr': 'Studio d\'export',
+        'ja': 'エクスポートスタジオ',
+        'zh': '导出工作室',
+      }, 'Export Studio');
+
+  String get exportUpdatingWatermark => _t({
+        'es': 'Actualizando la marca de agua…',
+        'de': 'Wasserzeichen wird aktualisiert…',
+        'fr': 'Mise à jour du filigrane…',
+        'ja': '透かしを更新中…',
+        'zh': '正在更新水印…',
+      }, 'Updating watermark…');
+
+  String get exportQuickProfiles => _t({
+        'es': 'PERFILES RÁPIDOS',
+        'de': 'SCHNELLPROFILE',
+        'fr': 'PROFILS RAPIDES',
+        'ja': 'クイックプロファイル',
+        'zh': '快速配置文件',
+      }, 'QUICK PROFILES');
+
+  String get exportHeifContainerDesc => _t({
+        'es': 'Contenedor ISO-BMFF estándar (marca mif1 con elemento de imagen JPEG). Totalmente compatible con lectores HEIF estándar sin códecs propietarios.',
+        'de': 'Standard-ISO-BMFF-Container (mif1-Marke mit JPEG-Bildelement). Vollständig kompatibel mit Standard-HEIF-Readern ohne proprietäre Codecs.',
+        'fr': 'Conteneur ISO-BMFF standard (marque mif1 avec élément image JPEG). Entièrement compatible avec les lecteurs HEIF standard, sans codecs propriétaires.',
+        'ja': '標準 ISO-BMFF コンテナー（mif1 ブランド、JPEG 画像アイテム）。独自 codecs なしで標準 HEIF リーダーと完全に互換。',
+        'zh': '标准 ISO-BMFF 容器（mif1 标识，JPEG 图像项）。无需专有编解码器即可与标准 HEIF 阅读器完全兼容。',
+      }, 'Standard ISO-BMFF container (mif1 brand with JPEG image item). Fully compatible with standard HEIF readers without proprietary codecs.');
+
+  String get exportColorSpaceLabel => _t({
+        'es': 'Espacio de color:',
+        'de': 'Farbraum:',
+        'fr': 'Espace colorimétrique :',
+        'ja': 'カラースペース:',
+        'zh': '色彩空间：',
+      }, 'Color Space:');
+
+  String get exportWatermarkStyles => _t({
+        'es': 'Estilos de marca de agua:',
+        'de': 'Wasserzeichen-Stile:',
+        'fr': 'Styles de filigrane :',
+        'ja': '透かしスタイル:',
+        'zh': '水印样式：',
+      }, 'Watermark Styles:');
+
+  String get exportSaveTitle => _t({
+        'es': 'Exportar y guardar',
+        'de': 'Exportieren und speichern',
+        'fr': 'Exporter et enregistrer',
+        'ja': '書き出しと保存',
+        'zh': '导出与保存',
+      }, 'Export & Save');
+
+  String get exportProStudioDesc => _t({
+        'es': 'Lienzo de exportación de página completa al estilo Lightroom y suite de marcas de agua',
+        'de': 'Exportfläche im Lightroom-Stil über die ganze Seite samt Wasserzeichen-Paket',
+        'fr': 'Zone d\'export pleine page façon Lightroom et suite de filigranes',
+        'ja': 'Lightroom 風フルページ書き出しキャンバスと透かしスイート',
+        'zh': '全页 Lightroom 风格导出画布与水印套件',
+      }, 'Full-page Lightroom-style export canvas & watermarking suite');
+
+  String get exportSaveToApertureXDesc => _t({
+        'es': 'Renderiza e indexa en la galería de Ediciones de la app',
+        'de': 'In der Bearbeitungsgalerie der App rendern und indexieren',
+        'fr': 'Rendu et indexation dans la galerie Éditions de l\'application',
+        'ja': 'アプリ内「編集」ギャラリーにレンダリングして登録',
+        'zh': '在应用内“编辑”图库中渲染并建立索引',
+      }, 'Render and index in the in-app Edits gallery');
+
+  String get exportSaveToPhotosDesc => _t({
+        'es': 'JPEG a resolución completa con XMP sidecar en el dispositivo',
+        'de': 'JPEG in voller Auflösung mit XMP-Sidecar auf dem Gerät',
+        'fr': 'JPEG pleine résolution avec sidecar XMP sur l\'appareil',
+        'ja': 'フル解像度 JPEG と XMP サイドカーをデバイスへ',
+        'zh': '全分辨率 JPEG 与 XMP 边车文件写入设备',
+      }, 'Full-resolution JPEG with XMP sidecar to device');
+
+  String get exportPngOption => _t({
+        'es': 'Exportar PNG (sin pérdida de 8 bits)',
+        'de': 'PNG exportieren (verlustfrei, 8 Bit)',
+        'fr': 'Exporter en PNG (sans perte, 8 bits)',
+        'ja': 'PNG を書き出し（无损 8 ビット）',
+        'zh': '导出 PNG（无损 8 位）',
+      }, 'Export PNG (Lossless 8-bit)');
+
+  String get exportPngOptionDesc => _t({
+        'es': 'PNG comprimido sin pérdida para imprenta, web y archivo',
+        'de': 'Verlustfrei komprimiertes PNG für Druck, Web und Archiv',
+        'fr': 'PNG compressé sans perte pour impression, web et archivage',
+        'ja': '印刷・Web・アーカイブ向けの無損失圧縮 PNG',
+        'zh': '用于印刷、网页与归档的无损压缩 PNG',
+      }, 'Lossless compressed PNG for print, web & archival');
+
+  String get exportWebpOption => _t({
+        'es': 'Exportar WebP',
+        'de': 'WebP exportieren',
+        'fr': 'Exporter en WebP',
+        'ja': 'WebP を書き出し',
+        'zh': '导出 WebP',
+      }, 'Export WebP');
+
+  String get exportWebpOptionDesc => _t({
+        'es': 'WebP con o sin pérdida para web y uso en redes sociales',
+        'de': 'WebP mit oder ohne Kompression für Web und soziale Medien',
+        'fr': 'WebP avec ou sans perte pour le web et les réseaux sociaux',
+        'ja': 'Web およびソーシャルメディア向けの可逆／非可逆 WebP',
+        'zh': '用于网页与社交媒体的有损/无损 WebP',
+      }, 'Lossless or lossy WebP for web & social media');
+
+  String get exportJxlOption => _t({
+        'es': 'Exportar JPEG XL',
+        'de': 'JPEG XL exportieren',
+        'fr': 'Exporter en JPEG XL',
+        'ja': 'JPEG XL を書き出し',
+        'zh': '导出 JPEG XL',
+      }, 'Export JPEG XL');
+
+  String get exportJxlOptionDesc => _t({
+        'es': 'JPEG XL con alta eficiencia para web y archivo',
+        'de': 'Hocheffizientes JPEG XL für Web und Archiv',
+        'fr': 'JPEG XL à haute efficience pour le web et l’archivage',
+        'ja': 'Web およびアーカイブ向けの高効率 JPEG XL',
+        'zh': '用于网页与归档的高效率 JPEG XL',
+      }, 'High-efficiency JPEG XL for web & archival');
+
+  String get exportDngOption => _t({
+        'es': 'Exportar DNG (sin pérdida + ediciones)',
+        'de': 'DNG exportieren (verlustfrei + Bearbeitungen)',
+        'fr': 'Exporter en DNG (sans perte + éditions)',
+        'ja': 'DNG を書き出し（無損失＋編集）',
+        'zh': '导出 DNG（无损＋编辑）',
+      }, 'Export DNG (Lossless + Edits)');
+
+  String get exportDngOptionDesc => _t({
+        'es': 'Datos CFA originales del sensor con receta XMP inyectada',
+        'de': 'Originale CFA-Sensordaten mit eingebettetem XMP-Rezept',
+        'fr': 'Données CFA brutes du capteur avec recette XMP injectée',
+        'ja': '元の CFA センサーデータに XMP レシピを埋め込み',
+        'zh': '原始 CFA 传感器数据并注入 XMP 配方',
+      }, 'Original raw CFA sensor data with injected XMP recipe');
+
+  String get exportBackgroundQueueDesc => _t({
+        'es': 'Encola la exportación en segundo plano para que sigas editando',
+        'de': 'Export im Hintergrund einreihen, damit du weiter bearbeiten kannst',
+        'fr': 'Met l\'export en file d\'arrière-plan pour continuer à éditer',
+        'ja': 'バックグラウンドで書き出しをキューし、編集を続けられます',
+        'zh': '将导出加入后台队列，让你继续编辑',
+      }, 'Queue export in background so you can continue editing');
+
+  String get exportShareDesc => _t({
+        'es': 'Comparte la imagen y el sidecar XMP con otras apps',
+        'de': 'Bild und XMP-Sidecar mit anderen Apps teilen',
+        'fr': 'Partagez l\'image et le sidecar XMP avec d\'autres applications',
+        'ja': '画像と XMP サイドカーを他のアプリと共有',
+        'zh': '与其他应用分享图像和 XMP 边车文件',
+      }, 'Share image and XMP sidecar with other apps');
+
+  String get exportPresetCard => _t({
+        'es': 'Exportar como tarjeta de preajuste (QR)',
+        'de': 'Als Preset-Karte (QR) exportieren',
+        'fr': 'Exporter en carte de préréglage (QR)',
+        'ja': 'プリセットカード (QR) として書き出し',
+        'zh': '导出为预设卡片 (QR)',
+      }, 'Export as Preset Card (QR)');
+
+  String get exportPresetCardDesc => _t({
+        'es': 'Comparte el ajuste de color como una tarjeta QR con marca de agua para Instagram y Reddit',
+        'de': 'Teile die Farbkorrektur als QR-Karte mit Wasserzeichen für Instagram und Reddit',
+        'fr': 'Partagez le réglage de couleur sous forme de carte QR filigranée pour Instagram et Reddit',
+        'ja': 'カラーグレードを透かし入り QR カードとして Instagram や Reddit で共有',
+        'zh': '将调色分享为带水印的 QR 卡片，适用于 Instagram 和 Reddit',
+      }, 'Share color grade as a watermarked QR card for Instagram & Reddit');
+
+  String get exportSaveDestination => _t({
+        'es': 'Destino de guardado',
+        'de': 'Speicherziel',
+        'fr': 'Destination d\'enregistrement',
+        'ja': '保存先',
+        'zh': '保存位置',
+      }, 'Save Destination');
+
+  String get exportQuickProfile => _t({
+        'es': 'Perfil de exportación rápida',
+        'de': 'Schnellexportprofil',
+        'fr': 'Profil d\'export rapide',
+        'ja': 'クイック書き出しプロファイル',
+        'zh': '快速导出配置文件',
+      }, 'Quick Export Profile');
+
+  String get exportFilenameTemplate => _t({
+        'es': 'Plantilla de nombre de archivo',
+        'de': 'Dateinamen-Vorlage',
+        'fr': 'Modèle de nom de fichier',
+        'ja': 'ファイル名テンプレート',
+        'zh': '文件名模板',
+      }, 'Filename Template');
+
+  String get exportGamutLabel => _t({
+        'es': 'Gamut:',
+        'de': 'Gamut:',
+        'fr': 'Gamut :',
+        'ja': '色域:',
+        'zh': '色域：',
+      }, 'Gamut:');
+
+  String get exportBrandingWatermark => _t({
+        'es': 'Marca y marca de agua',
+        'de': 'Branding und Wasserzeichen',
+        'fr': 'Marquage et filigrane',
+        'ja': 'ブランド表示と透かし',
+        'zh': '品牌标识与水印',
+      }, 'Branding & Watermark');
+
+  String get exportPositionLabel => _t({
+        'es': 'Posición:',
+        'de': 'Position:',
+        'fr': 'Position :',
+        'ja': '位置:',
+        'zh': '位置：',
+      }, 'Position:');
+
+  String get settingsTileCacheLimit => _t({
+        'es': 'Límite de caché LRU de mosaicos',
+        'de': 'Kachel-LRU-Cache-Limit',
+        'fr': 'Limite du cache LRU de tuiles',
+        'ja': 'タイル LRU キャッシュ上限',
+        'zh': '图块 LRU 缓存上限',
+      }, 'Tile LRU Cache Limit');
+
+  String get settingsPreviewCacheTitle => _t({
+        'es': 'Caché de vistas previas en disco',
+        'de': 'Vorschau-Festplattencache',
+        'fr': 'Cache disque des aperçus',
+        'ja': 'プレビューディスクキャッシュ',
+        'zh': '预览磁盘缓存',
+      }, 'Preview Disk Cache');
+
+  String get settingsClearPreviewCache => _t({
+        'es': 'Limpiar caché de vistas previas',
+        'de': 'Vorschau-Cache leeren',
+        'fr': 'Vider le cache des aperçus',
+        'ja': 'プレビューキャッシュを消去',
+        'zh': '清除预览缓存',
+      }, 'Clear preview cache');
+
+  String get settingsPreviewCacheCleared => _t({
+        'es': 'Caché de vistas previas limpiada',
+        'de': 'Vorschau-Cache geleert',
+        'fr': 'Cache des aperçus vidé',
+        'ja': 'プレビューキャッシュを消去しました',
+        'zh': '预览缓存已清除',
+      }, 'Preview cache cleared');
+
+  String get settingsMaximumDimension => _t({
+        'es': 'Dimensión máxima',
+        'de': 'Maximale Dimension',
+        'fr': 'Dimension maximale',
+        'ja': '最大寸法',
+        'zh': '最大尺寸',
+      }, 'Maximum Dimension');
+
+  String get settingsFdroidPrivacy => _t({
+        'es': 'Garantía de privacidad de F-Droid',
+        'de': 'F-Droid-Datenschutzgarantie',
+        'fr': 'Garantie de confidentialité F-Droid',
+        'ja': 'F-Droid プライバシー保証',
+        'zh': 'F-Droid 隐私保障',
+      }, 'F-Droid Privacy Guarantee');
+
+  String get printGamutWarningBanner => _t({
+        'es': 'ADVERTENCIA DE GAMUT',
+        'de': 'GAMUT-WARNUNG',
+        'fr': 'ALERTE DE GAMUT',
+        'ja': '色域警告',
+        'zh': '色域警告',
+      }, 'GAMUT WARNING');
+
+  String get printNoPhotoSelected => _t({
+        'es': 'Ninguna foto seleccionada',
+        'de': 'Kein Foto ausgewählt',
+        'fr': 'Aucune photo sélectionnée',
+        'ja': '写真が選択されていません',
+        'zh': '未选择照片',
+      }, 'No Photo Selected');
+
+  String galleryScanComplete(Object? p0) => _fmt({
+        'es': 'Se escanearon {0} fotos: ¡No se encontraron duplicados!',
+        'de': '{0} Fotos gescannt: Keine Duplikate gefunden!',
+        'fr': '{0} photos analysées : aucun doublon trouvé !',
+        'ja': '{0} 枚をスキャンしました。重複は見つかりませんでした！',
+        'zh': '已扫描 {0} 张照片：未发现重复项！',
+      }, 'Scanned {0} photos: No duplicates found!', [
+        p0,
+      ]);
+
+  String galleryDuplicateGroups(Object? p0) => _fmt({
+        'es': 'Grupos de duplicados ({0} duplicados)',
+        'de': 'Duplikatgruppen ({0} Duplikate)',
+        'fr': 'Groupes de doublons ({0} doublons)',
+        'ja': '重複グループ（{0} 件の重複）',
+        'zh': '重复项分组（{0} 个重复项）',
+      }, 'Duplicate Groups ({0} duplicates)', [
+        p0,
+      ]);
+
+  String galleryDuplicatesSelected(Object? p0) => _fmt({
+        'es': '{0} duplicados seleccionados para revisar/accionar',
+        'de': '{0} Duplikate zur Prüfung/Aktion ausgewählt',
+        'fr': '{0} doublons sélectionnés pour révision/action',
+        'ja': '確認・処理用に {0} 件の重複を選択しました',
+        'zh': '已选择 {0} 个重复项以便审阅/处理',
+      }, 'Selected {0} duplicates for review/action', [
+        p0,
+      ]);
+
+  String galleryClusterLabel(Object? p0, Object? p1) => _fmt({
+        'es': 'Grupo n.º {0} ({1} tomas)',
+        'de': 'Cluster #{0} ({1} Aufnahmen)',
+        'fr': 'Groupe n° {0} ({1} photos)',
+        'ja': 'クラスター #{0}（{1} 枚）',
+        'zh': '聚类 #{0}（{1} 张）',
+      }, 'Cluster #{0} ({1} shots)', [
+        p0,
+        p1,
+      ]);
+
+  String galleryQualityCulling(Object? p0) => _fmt({
+        'es': 'Selección por calidad ({0} marcados)',
+        'de': 'Qualitätsauswahl ({0} markiert)',
+        'fr': 'Sélection par qualité ({0} signalés)',
+        'ja': '品質カリング（{0} 件を検出）',
+        'zh': '质量筛选（{0} 个被标记）',
+      }, 'Quality Culling ({0} flagged)', [
+        p0,
+      ]);
+
+  String galleryTaggedCount(Object? p0) => _fmt({
+        'es': '{0} fotos etiquetadas en el catálogo',
+        'de': '{0} Fotos im Katalog markiert',
+        'fr': '{0} photos étiquetées dans le catalogue',
+        'ja': 'カタログで {0} 枚にタグ付けしました',
+        'zh': '已在图库中标记 {0} 张照片',
+      }, 'Tagged {0} photos in catalog', [
+        p0,
+      ]);
+
+  String galleryAutoImported(Object? p0) => _fmt({
+        'es': 'Nueva foto importada automáticamente: {0}',
+        'de': 'Neues Foto automatisch importiert: {0}',
+        'fr': 'Nouvelle photo importée automatiquement : {0}',
+        'ja': '新しい写真を自動インポートしました: {0}',
+        'zh': '已自动导入新照片：{0}',
+      }, 'Auto-imported new photo: {0}', [
+        p0,
+      ]);
+
+  String galleryWatchingFolder(Object? p0) => _fmt({
+        'es': 'Vigilando la carpeta para importación automática: {0}',
+        'de': 'Überwache Ordner auf Auto-Import: {0}',
+        'fr': 'Surveillance du dossier pour l\'import automatique : {0}',
+        'ja': '自動インポート用フォルダーを監視中: {0}',
+        'zh': '正在监视文件夹以自动导入：{0}',
+      }, 'Watching folder for auto-import: {0}', [
+        p0,
+      ]);
+
+  String gallerySetColorLabel(Object? p0) => _fmt({
+        'es': 'Definir etiqueta de color ({0} seleccionados)',
+        'de': 'Farblabel festlegen ({0} ausgewählt)',
+        'fr': 'Définir l\'étiquette de couleur ({0} sélectionnés)',
+        'ja': 'カラーラベルを設定（{0} 件選択中）',
+        'zh': '设置颜色标签（已选 {0} 项）',
+      }, 'Set Color Label ({0} selected)', [
+        p0,
+      ]);
+
+  String galleryErrorLoadingEdits(Object? p0) => _fmt({
+        'es': 'Error al cargar las ediciones: {0}',
+        'de': 'Fehler beim Laden der Bearbeitungen: {0}',
+        'fr': 'Erreur lors du chargement des éditions : {0}',
+        'ja': '編集の読み込みエラー: {0}',
+        'zh': '加载编辑时出错：{0}',
+      }, 'Error loading edits: {0}', [
+        p0,
+      ]);
+
+  String galleryPrimaryAsset(Object? p0) => _fmt({
+        'es': 'Principal: {0}',
+        'de': 'Primär: {0}',
+        'fr': 'Principal : {0}',
+        'ja': 'メイン: {0}',
+        'zh': '主图：{0}',
+      }, 'Primary: {0}', [
+        p0,
+      ]);
+
+  String exportDimensionsSummary(Object? p0, Object? p1, Object? p2, Object? p3) => _fmt({
+        'es': '{0} • {1}×{2} px • {3}',
+        'de': '{0} • {1}×{2} px • {3}',
+        'fr': '{0} • {1}×{2} px • {3}',
+        'ja': '{0} • {1}×{2} px • {3}',
+        'zh': '{0} • {1}×{2} px • {3}',
+      }, '{0} • {1}×{2} px • {3}', [
+        p0,
+        p1,
+        p2,
+        p3,
+      ]);
+
+  String exportQualityLabel(Object? p0) => _fmt({
+        'es': 'Calidad: {0} %',
+        'de': 'Qualität: {0} %',
+        'fr': 'Qualité : {0} %',
+        'ja': '品質: {0}%',
+        'zh': '质量：{0}%',
+      }, 'Quality: {0}%', [
+        p0,
+      ]);
+
+  String exportHeadroomLabel(Object? p0) => _fmt({
+        'es': 'Margen: +{0} EV',
+        'de': 'Latenzreserve: +{0} EV',
+        'fr': 'Marge : +{0} EV',
+        'ja': 'ヘッドルーム: +{0} EV',
+        'zh': '余量：+{0} EV',
+      }, 'Headroom: +{0} EV', [
+        p0,
+      ]);
+
+  String exportPeakHeadroomLabel(Object? p0) => _fmt({
+        'es': 'Margen máximo: +{0} EV',
+        'de': 'Maximale Latenzreserve: +{0} EV',
+        'fr': 'Marge maximale : +{0} EV',
+        'ja': '最大ヘッドルーム: +{0} EV',
+        'zh': '峰值余量：+{0} EV',
+      }, 'Peak Headroom: +{0} EV', [
+        p0,
+      ]);
+
+  String exportResizeModeLabel(Object? p0, Object? p1) => _fmt({
+        'es': '{0}: {1} px',
+        'de': '{0}: {1} px',
+        'fr': '{0} : {1} px',
+        'ja': '{0}: {1} px',
+        'zh': '{0}：{1} px',
+      }, '{0}: {1} px', [
+        p0,
+        p1,
+      ]);
+
+  String exportPxLabel(Object? p0) => _fmt({
+        'es': '{0} px',
+        'de': '{0} px',
+        'fr': '{0} px',
+        'ja': '{0} px',
+        'zh': '{0} px',
+      }, '{0} px', [
+        p0,
+      ]);
+
+  String exportScaleLabel(Object? p0) => _fmt({
+        'es': 'Escala: {0} %',
+        'de': 'Skalierung: {0} %',
+        'fr': 'Échelle : {0} %',
+        'ja': 'スケール: {0}%',
+        'zh': '缩放：{0}%',
+      }, 'Scale: {0}%', [
+        p0,
+      ]);
+
+  String exportSharpenAmountLabel(Object? p0) => _fmt({
+        'es': 'Cantidad: {0} %',
+        'de': 'Betrag: {0} %',
+        'fr': 'Quantité : {0} %',
+        'ja': 'Amount: {0}%',
+        'zh': '强度：{0}%',
+      }, 'Amount: {0}%', [
+        p0,
+      ]);
+
+  String exportSignatureOpacityLabel(Object? p0) => _fmt({
+        'es': 'Opacidad: {0} %',
+        'de': 'Deckkraft: {0} %',
+        'fr': 'Opacité : {0} %',
+        'ja': '不透明度: {0}%',
+        'zh': '不透明度：{0}%',
+      }, 'Opacity: {0}%', [
+        p0,
+      ]);
+
+  String exportSignatureSizeLabel(Object? p0) => _fmt({
+        'es': 'Tamaño: {0} %',
+        'de': 'Größe: {0} %',
+        'fr': 'Taille : {0} %',
+        'ja': 'サイズ: {0}%',
+        'zh': '大小：{0}%',
+      }, 'Size: {0}%', [
+        p0,
+      ]);
+
+  String exportSignatureMarginLabel(Object? p0) => _fmt({
+        'es': 'Margen: {0} %',
+        'de': 'Rand: {0} %',
+        'fr': 'Marge : {0} %',
+        'ja': '余白: {0}%',
+        'zh': '边距：{0}%',
+      }, 'Margin: {0}%', [
+        p0,
+      ]);
+
+  String exportLogoFileLabel(Object? p0) => _fmt({
+        'es': 'Archivo: {0}',
+        'de': 'Datei: {0}',
+        'fr': 'Fichier : {0}',
+        'ja': 'ファイル: {0}',
+        'zh': '文件：{0}',
+      }, 'File: {0}', [
+        p0,
+      ]);
+
+  String exportLogoScaleLabel(Object? p0) => _fmt({
+        'es': 'Escala: {0} %',
+        'de': 'Skalierung: {0} %',
+        'fr': 'Échelle : {0} %',
+        'ja': 'スケール: {0}%',
+        'zh': '缩放：{0}%',
+      }, 'Scale: {0}%', [
+        p0,
+      ]);
+
+  String exportLogoOpacityLabel(Object? p0) => _fmt({
+        'es': 'Opacidad: {0} %',
+        'de': 'Deckkraft: {0} %',
+        'fr': 'Opacité : {0} %',
+        'ja': '不透明度: {0}%',
+        'zh': '不透明度：{0}%',
+      }, 'Opacity: {0}%', [
+        p0,
+      ]);
+
+  String exportTiledOpacityLabel(Object? p0) => _fmt({
+        'es': 'Opacidad: {0} %',
+        'de': 'Deckkraft: {0} %',
+        'fr': 'Opacité : {0} %',
+        'ja': '不透明度: {0}%',
+        'zh': '不透明度：{0}%',
+      }, 'Opacity: {0}%', [
+        p0,
+      ]);
+
+  String exportPreviewLabel(Object? p0) => _fmt({
+        'es': 'Vista previa: {0}',
+        'de': 'Vorschau: {0}',
+        'fr': 'Aperçu : {0}',
+        'ja': 'プレビュー: {0}',
+        'zh': '预览：{0}',
+      }, 'Preview: {0}', [
+        p0,
+      ]);
+
+  String exportOpacityLabel(Object? p0) => _fmt({
+        'es': 'Opacidad ({0} %):',
+        'de': 'Deckkraft ({0} %):',
+        'fr': 'Opacité ({0} %) :',
+        'ja': '不透明度 ({0}%):',
+        'zh': '不透明度（{0}%）：',
+      }, 'Opacity ({0}%):', [
+        p0,
+      ]);
+
+  String settingsAiActiveCount(Object? p0) => _fmt({
+        'es': '{0} activos',
+        'de': '{0} aktiv',
+        'fr': '{0} actifs',
+        'ja': '有効 {0} 件',
+        'zh': '{0} 个已启用',
+      }, '{0} Active', [
+        p0,
+      ]);
+
+  String settingsActivityLogCount(Object? p0) => _fmt({
+        'es': 'Registro de actividad ({0} eventos)',
+        'de': 'Aktivitätsprotokoll ({0} Ereignisse)',
+        'fr': 'Journal d\'activité ({0} événements)',
+        'ja': '操作履歴（{0} 件）',
+        'zh': '活动日志（{0} 个事件）',
+      }, 'Activity Log ({0} events)', [
+        p0,
+      ]);
+
+  String printPdfGenerated(Object? p0) => _fmt({
+        'es': 'PDF generado correctamente ({0} KB)',
+        'de': 'PDF erfolgreich erzeugt ({0} KB)',
+        'fr': 'PDF généré avec succès ({0} Ko)',
+        'ja': 'PDF を生成しました ({0} KB)',
+        'zh': 'PDF 生成成功（{0} KB）',
+      }, 'PDF Generated successfully ({0} KB)', [
+        p0,
+      ]);
+
+  String printPdfFailed(Object? p0) => _fmt({
+        'es': 'Error al generar el PDF: {0}',
+        'de': 'PDF konnte nicht erzeugt werden: {0}',
+        'fr': 'Échec de la génération du PDF : {0}',
+        'ja': 'PDF の生成に失敗しました: {0}',
+        'zh': '生成 PDF 失败：{0}',
+      }, 'Failed to generate PDF: {0}', [
+        p0,
+      ]);
+
+  String printPageIndicator(Object? p0, Object? p1) => _fmt({
+        'es': 'Página {0} de {1}',
+        'de': 'Seite {0} von {1}',
+        'fr': 'Page {0} sur {1}',
+        'ja': 'ページ {0} / {1}',
+        'zh': '第 {0} 页，共 {1} 页',
+      }, 'Page {0} of {1}', [
+        p0,
+        p1,
+      ]);
+
+  String printRowsLabel(Object? p0) => _fmt({
+        'es': 'Filas: {0}',
+        'de': 'Zeilen: {0}',
+        'fr': 'Lignes : {0}',
+        'ja': '行: {0}',
+        'zh': '行数：{0}',
+      }, 'Rows: {0}', [
+        p0,
+      ]);
+
+  String printColumnsLabel(Object? p0) => _fmt({
+        'es': 'Columnas: {0}',
+        'de': 'Spalten: {0}',
+        'fr': 'Colonnes : {0}',
+        'ja': '列: {0}',
+        'zh': '列数：{0}',
+      }, 'Columns: {0}', [
+        p0,
+      ]);
+
+  String printAllMarginsLabel(Object? p0) => _fmt({
+        'es': 'Todos los márgenes: {0} mm',
+        'de': 'Alle Ränder: {0} mm',
+        'fr': 'Toutes les marges : {0} mm',
+        'ja': 'すべての余白: {0} mm',
+        'zh': '所有边距：{0} mm',
+      }, 'All Margins: {0} mm', [
+        p0,
+      ]);
+
+  String galleryDuplicateEntry(Object? p0, Object? p1) => _fmt({
+        'es': '{0} (dif: {1})',
+        'de': '{0} (Diff: {1})',
+        'fr': '{0} (diff : {1})',
+        'ja': '{0} (差分: {1})',
+        'zh': '{0}（差异：{1}）',
+      }, '{0} (diff: {1})', [
+        p0,
+        p1,
+      ]);
+
+  String exportTitleWithFormat(Object? p0, Object? p1, Object? p2) => _fmt({
+        'es': 'Exportar {0} ({1}×{2})',
+        'de': '{0} ({1}×{2})',
+        'fr': 'Exporter {0} ({1}×{2})',
+        'ja': '{0} ({1}×{2})',
+        'zh': '导出 {0}（{1}×{2}）',
+      }, 'Export {0} ({1}×{2})', [
+        p0,
+        p1,
+        p2,
+      ]);
+
+  String printConfigSummary(Object? p0, Object? p1) => _fmt({
+        'es': '{0} · {1}',
+        'de': '{0} · {1}',
+        'fr': '{0} · {1}',
+        'ja': '{0} · {1}',
+        'zh': '{0} · {1}',
+      }, '{0} · {1}', [
+        p0,
+        p1,
+      ]);
   static const LocalizationsDelegate<AppStrings> delegate =
       _AppStringsDelegate();
 }

@@ -22,11 +22,15 @@ in the app (`flutter_licenses` / `LicenseRegistry`) once code exists.
 | [`flutter_riverpod`](https://pub.dev/packages/flutter_riverpod) | ^3.4.3 | MIT | Flutter-side Riverpod bindings (`ProviderScope`, widget consumers) for app-wide state: recipe controller, gallery, node editor | ✅ |
 | [`riverpod`](https://pub.dev/packages/riverpod) | ^3.4.3 | MIT | Riverpod core; explicit version pin alongside `flutter_riverpod` (no direct imports yet) | ✅ |
 | [`flutter_rust_bridge`](https://pub.dev/packages/flutter_rust_bridge) | v2.x | MIT / Apache-2.0 | Dart ↔ Rust FFI codegen | ✅ |
+| [`freezed_annotation`](https://pub.dev/packages/freezed_annotation) | ^3.1.0 | MIT | Annotations for FRB-generated sealed union types (`EngineError`) | ✅ |
 | [`image`](https://pub.dev/packages/image) | ^4.12.0 | MIT | Pure-Dart PNG decode for HALD CLUT LUT import (ADR 0009) | ✅ |
 | [`intl`](https://pub.dev/packages/intl) | ^0.20.2 | BSD-3-Clause | Internationalization, pluralization, and localized date/number formatting | ✅ |
 | [`flutter_localizations`](https://api.flutter.dev/flutter/flutter_localizations/flutter_localizations-library.html) | Flutter SDK | BSD-3-Clause | Multi-language localization delegates and material/cupertino text directions | ✅ |
 | [`jpeg-encoder`](https://crates.io/crates/jpeg-encoder) | ^0.7.1 | (MIT OR Apache-2.0) AND IJG | Rust JPEG encode for full-res export | ✅ |
 | [`rawler`](https://crates.io/crates/rawler) | ^0.8.0 | LGPL-2.1 | Pure-Rust RAW/DNG decode (ADR 0005, `rawler`-first) | ✅ |
+| [`serde`](https://crates.io/crates/serde) | ^1.0.229 | MIT OR Apache-2.0 | Serialization/deserialization for engine command JSON and export options | ✅ |
+| [`serde_json`](https://crates.io/crates/serde_json) | ^1.0.154 | MIT OR Apache-2.0 | JSON parsing and formatting for engine command dispatch | ✅ |
+| [`thiserror`](https://crates.io/crates/thiserror) | ^2.0.21 | MIT OR Apache-2.0 | Ergonomic error enum derivation for `EngineError` | ✅ |
 | [`share_plus`](https://pub.dev/packages/share_plus) | ^13.3.1 | BSD-3-Clause | System share sheet for exported JPEGs and activity logs | ✅ |
 | [`sqlite3`](https://pub.dev/packages/sqlite3) | ^3.5.2 | BSD-3-Clause | Dart FFI bindings to SQLite for drift; since 3.5.2 its native-assets build hook bundles `libsqlite3` on every platform, replacing `sqlite3_flutter_libs` (#104; pinned via `dependency_overrides`, F-Droid vendoring tracked in #69) | ✅ |
 | [`qr_flutter`](https://pub.dev/packages/qr_flutter) | ^4.1.0 | BSD-3-Clause | QR code generation and rendering for Look/QR open standard sharing | ✅ |
@@ -36,6 +40,10 @@ in the app (`flutter_licenses` / `LicenseRegistry`) once code exists.
 | [`ort`](https://crates.io/crates/ort) | =2.0.0-rc.15 | MIT OR Apache-2.0 | Safe Rust bindings for ONNX Runtime Mobile (`ai` feature; not in the default build) | ✅ |
 | [`ort-sys`](https://crates.io/crates/ort-sys) | =2.0.0-rc.15 | MIT OR Apache-2.0 | Low-level ONNX Runtime bindings and native runtime (`ai` feature; not in the default build) | ✅ |
 | [`zune-jpeg`](https://crates.io/crates/zune-jpeg) | ^0.5.15 | MIT OR Apache-2.0 OR Zlib | Rust JPEG decode for the ROI/proxy path | ✅ |
+| [`image-webp`](https://crates.io/crates/image-webp) | ^0.2.5 | MIT OR Apache-2.0 | Pure-Rust WebP encode (VP8L lossless / VP8 lossy) for the WebP export path | ✅ |
+| [`quick-xml`](https://crates.io/crates/quick-xml) | ^0.30 | MIT | Bounded XML parser for lensfun camera/lens profile databases | ✅ |
+| [`zune-jpegxl`](https://crates.io/crates/zune-jpegxl) | ^0.5.3 | MIT OR Apache-2.0 OR Zlib | Pure-Rust modular JPEG XL encode for the JXL export path | ✅ |
+| [`zune-core`](https://crates.io/crates/zune-core) | ^0.5.4 | MIT OR Apache-2.0 OR Zlib | Shared color/options types for the `zune-jpeg` and `zune-jpegxl` codecs | ✅ |
 | [`Pat David Film Curves`](https://pixls.us) | PIXLS.US / G'MIC | CC-BY-SA-4.0 | Analog film curve reference models and color transfer profiles | ✅ |
 
 Apache-2.0 and GPL-3.0 are mutually compatible (both are modern, patent-granting
@@ -45,6 +53,11 @@ licenses); the Apache NOTICE must be carried through, which we do here.
 GPL-2.0-or-later, which is compatible with this project's GPL-3.0-or-later
 outbound license, so the combined work may be distributed under GPL-3 while
 preserving rawler's notice.
+
+`image-webp`, `zune-jpegxl` and `zune-core` are pure-Rust codecs under
+MIT/Apache-2.0/Zlib, so they cross-compile unchanged for Android and iOS
+without a native toolchain, and their permissive terms are compatible with
+this project's GPL-3.0-or-later outbound license.
 
 `jpeg-encoder` is `(MIT OR Apache-2.0) AND IJG`: it embeds the IJG
 (Independent JPEG Group) JPEG reference implementation, whose permissive license

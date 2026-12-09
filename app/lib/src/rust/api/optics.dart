@@ -85,3 +85,16 @@ Future<Uint8List> opticsLensProfile({
   distortion: distortion,
   vignetting: vignetting,
 );
+
+/// Matches a shot against a lensfun XML database (Phase 23) and returns JSON `{matched, camera, lens, crop}`.
+Future<String> opticsMatchLens({
+  required List<int> xmlBytes,
+  required List<String> exifStrings,
+  required double focal,
+  required double aperture,
+}) => RustLib.instance.api.crateApiOpticsOpticsMatchLens(
+  xmlBytes: xmlBytes,
+  exifStrings: exifStrings,
+  focal: focal,
+  aperture: aperture,
+);

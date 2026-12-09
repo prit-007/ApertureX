@@ -12,7 +12,8 @@ import 'mask.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'retouch.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`
+// These functions are ignored because they are not marked as `pub`: `global_preview_cache`, `hash_slice_to_32`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`
 
 /// Uploads a decoded RGBA proxy into the resident store; returns a handle.
 ///
@@ -100,6 +101,96 @@ Future<RgbaImage> previewBase({
   spec: spec,
   layers: layers,
   retouchPatches: retouchPatches,
+);
+
+/// Renders only the visible window of `(frame_w, frame_h)` without caching.
+Future<RgbaImage> previewRenderWindow({
+  required BigInt handle,
+  required PreviewBaseSpec spec,
+  required List<MaskLayer> layers,
+  required List<ApiRetouchPatch> retouchPatches,
+  required int frameW,
+  required int frameH,
+  required int x,
+  required int y,
+  required int w,
+  required int h,
+}) => RustLib.instance.api.crateApiPreviewPreviewRenderWindow(
+  handle: handle,
+  spec: spec,
+  layers: layers,
+  retouchPatches: retouchPatches,
+  frameW: frameW,
+  frameH: frameH,
+  x: x,
+  y: y,
+  w: w,
+  h: h,
+);
+
+/// Returns the cached base if present, else a fast downscaled preview fitting `max_edge`.
+Future<RgbaImage> previewQuickView({
+  required BigInt handle,
+  required int maxEdge,
+}) => RustLib.instance.api.crateApiPreviewPreviewQuickView(
+  handle: handle,
+  maxEdge: maxEdge,
+);
+
+/// Fire-and-forget background render and cache of `handle`.
+Future<void> previewPrefetch({
+  required BigInt handle,
+  required PreviewBaseSpec spec,
+  required List<MaskLayer> layers,
+  required List<ApiRetouchPatch> retouchPatches,
+}) => RustLib.instance.api.crateApiPreviewPreviewPrefetch(
+  handle: handle,
+  spec: spec,
+  layers: layers,
+  retouchPatches: retouchPatches,
+);
+
+Future<Uint8List?> previewCacheGet({
+  required List<int> contentHash,
+  required BigInt settingsHash,
+  required int width,
+  required int height,
+}) => RustLib.instance.api.crateApiPreviewPreviewCacheGet(
+  contentHash: contentHash,
+  settingsHash: settingsHash,
+  width: width,
+  height: height,
+);
+
+Future<void> previewCachePut({
+  required List<int> contentHash,
+  required BigInt settingsHash,
+  required int width,
+  required int height,
+  required List<int> rgba,
+}) => RustLib.instance.api.crateApiPreviewPreviewCachePut(
+  contentHash: contentHash,
+  settingsHash: settingsHash,
+  width: width,
+  height: height,
+  rgba: rgba,
+);
+
+Future<PreviewCacheStatsInfo> previewCacheStats() =>
+    RustLib.instance.api.crateApiPreviewPreviewCacheStats();
+
+Future<void> previewCacheClear() =>
+    RustLib.instance.api.crateApiPreviewPreviewCacheClear();
+
+/// Batch-warms the persistent preview cache for [paths] at [target_long].
+Future<int> libraryBuildPreviews({
+  required List<String> paths,
+  required int targetLong,
+  required BigInt cancelToken,
+}) => RustLib.instance.api.crateApiPreviewLibraryBuildPreviews(
+  paths: paths,
+  targetLong: targetLong,
+  cancelToken: cancelToken,
 );
 
 /// Bins the **cached base** (after geometry/spatial/masks) through the
@@ -230,6 +321,12 @@ class PreviewBaseSpec {
 
   /// Bokeh kernel sample count: 12 (interactive scrub), 36 (settle), 64 (export).
   final int blurSampleCount;
+  final double vertical;
+  final double horizontal;
+  final double aspect;
+  final double scale;
+  final double offsetX;
+  final double offsetY;
 
   const PreviewBaseSpec({
     required this.flipH,
@@ -291,6 +388,12 @@ class PreviewBaseSpec {
     required this.blurBokehBoost,
     required this.blurBackgroundBlur,
     required this.blurSampleCount,
+    required this.vertical,
+    required this.horizontal,
+    required this.aspect,
+    required this.scale,
+    required this.offsetX,
+    required this.offsetY,
   });
 
   /// Maps the flat blur fields onto the engine's [`crate::blur::LensBlurParams`].
@@ -360,7 +463,13 @@ class PreviewBaseSpec {
       blurBokehShape.hashCode ^
       blurBokehBoost.hashCode ^
       blurBackgroundBlur.hashCode ^
-      blurSampleCount.hashCode;
+      blurSampleCount.hashCode ^
+      vertical.hashCode ^
+      horizontal.hashCode ^
+      aspect.hashCode ^
+      scale.hashCode ^
+      offsetX.hashCode ^
+      offsetY.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -425,7 +534,38 @@ class PreviewBaseSpec {
           blurBokehShape == other.blurBokehShape &&
           blurBokehBoost == other.blurBokehBoost &&
           blurBackgroundBlur == other.blurBackgroundBlur &&
-          blurSampleCount == other.blurSampleCount;
+          blurSampleCount == other.blurSampleCount &&
+          vertical == other.vertical &&
+          horizontal == other.horizontal &&
+          aspect == other.aspect &&
+          scale == other.scale &&
+          offsetX == other.offsetX &&
+          offsetY == other.offsetY;
+}
+
+class PreviewCacheStatsInfo {
+  final int entryCount;
+  final BigInt totalBytes;
+  final BigInt budgetBytes;
+
+  const PreviewCacheStatsInfo({
+    required this.entryCount,
+    required this.totalBytes,
+    required this.budgetBytes,
+  });
+
+  @override
+  int get hashCode =>
+      entryCount.hashCode ^ totalBytes.hashCode ^ budgetBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreviewCacheStatsInfo &&
+          runtimeType == other.runtimeType &&
+          entryCount == other.entryCount &&
+          totalBytes == other.totalBytes &&
+          budgetBytes == other.budgetBytes;
 }
 
 /// Dimensions of the frame a [`preview_render`] just wrote into the bound

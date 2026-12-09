@@ -27,6 +27,8 @@ pub(crate) fn to_engine_patches(patches: &[ApiRetouchPatch]) -> Vec<RetouchPatch
                 2 => RetouchMode::SkinSmooth,
                 3 => RetouchMode::EyeBrighten,
                 4 => RetouchMode::TeethWhiten,
+                5 => RetouchMode::Remove,
+                6 => RetouchMode::Fill,
                 _ => {
                     if p.is_clone {
                         RetouchMode::Clone
@@ -62,4 +64,104 @@ pub fn retouch_apply(
     let internal_patches = to_engine_patches(&patches);
 
     retouch::apply_retouch(&rgba, width as usize, height as usize, &internal_patches)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AutoSourcePoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Finds the best clean source point around `(target_x, target_y)`, avoiding `avoid` points.
+#[allow(clippy::too_many_arguments)]
+pub fn retouch_auto_source(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    target_x: f32,
+    target_y: f32,
+    radius: f32,
+    avoid_x: f32,
+    avoid_y: f32,
+) -> Option<AutoSourcePoint> {
+    if crate::validate::validate_rgba(&rgba, width, height).is_err() {
+        return None;
+    }
+    let avoid = if avoid_x >= 0.0 && avoid_y >= 0.0 {
+        vec![(avoid_x, avoid_y)]
+    } else {
+        vec![]
+    };
+    let (x, y) = retouch::pick_source(
+        &rgba,
+        width as usize,
+        height as usize,
+        target_x,
+        target_y,
+        radius,
+        &avoid,
+    );
+    Some(AutoSourcePoint { x, y })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ApiDetectedSpot {
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub score: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ApiFaceBox {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// Detects sensor dust spots (capped at 60) on a preview-scale RGBA image.
+pub fn retouch_detect_dust(rgba: Vec<u8>, width: u32, height: u32) -> Vec<ApiDetectedSpot> {
+    if crate::validate::validate_rgba(&rgba, width, height).is_err() {
+        return Vec::new();
+    }
+    crate::nr::dust_detection(&rgba, width as usize, height as usize)
+        .into_iter()
+        .map(|s| ApiDetectedSpot {
+            x: s.x,
+            y: s.y,
+            radius: s.radius,
+            score: s.score,
+        })
+        .collect()
+}
+
+/// Detects face blemishes (capped at 6 per face) inside the given face boxes.
+pub fn retouch_detect_blemishes(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    faces: Vec<ApiFaceBox>,
+) -> Vec<ApiDetectedSpot> {
+    if crate::validate::validate_rgba(&rgba, width, height).is_err() {
+        return Vec::new();
+    }
+    let core_faces: Vec<crate::nr::FaceBox> = faces
+        .into_iter()
+        .map(|f| crate::nr::FaceBox {
+            x: f.x,
+            y: f.y,
+            w: f.w,
+            h: f.h,
+        })
+        .collect();
+    crate::nr::blemish_detection(&rgba, width as usize, height as usize, &core_faces)
+        .into_iter()
+        .map(|s| ApiDetectedSpot {
+            x: s.x,
+            y: s.y,
+            radius: s.radius,
+            score: s.score,
+        })
+        .collect()
 }

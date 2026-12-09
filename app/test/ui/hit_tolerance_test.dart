@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aperturex/ui/common/node_overlay.dart';
 import 'package:aperturex/ui/common/tone_curve_editor.dart';

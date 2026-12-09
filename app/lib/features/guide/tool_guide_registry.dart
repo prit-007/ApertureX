@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'tool_guide_model.dart';
 
 /// Central catalog of interactive guides and pro masterclasses for ApertureX.

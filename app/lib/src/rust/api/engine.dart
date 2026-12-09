@@ -5,6 +5,26 @@
 
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
+part 'engine.freezed.dart';
+
+// These functions are ignored because they are not marked as `pub`: `dispatch_command`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`, `fmt`
+
+/// Sets the engine memory budget in megabytes and returns the previous budget.
+Future<int> setMemoryBudget({required int megabytes}) =>
+    RustLib.instance.api.crateApiEngineSetMemoryBudget(megabytes: megabytes);
+
+/// Execute an engine command by id with JSON parameters (`""` or `"{}"` = none).
+///
+/// Single JSON command dispatch mirroring LightCraft's `Session::execute`.
+Future<String> engineExecute({
+  required String command,
+  required String paramsJson,
+}) => RustLib.instance.api.crateApiEngineEngineExecute(
+  command: command,
+  paramsJson: paramsJson,
+);
 
 /// Engine crate version — proves a `String` crosses the bridge.
 Future<String> engineVersion() =>
@@ -34,3 +54,20 @@ Future<Uint8List> syntheticJpeg({required int width, required int height}) =>
       width: width,
       height: height,
     );
+
+@freezed
+sealed class EngineError with _$EngineError implements FrbException {
+  const EngineError._();
+
+  /// A command failed or was refused: unknown id, bad parameters, etc.
+  const factory EngineError.command(String field0) = EngineError_Command;
+
+  /// A photo could not be rendered or exported (unreadable file, unsupported format, etc.).
+  const factory EngineError.render(String field0) = EngineError_Render;
+
+  /// The library could not be opened or modified.
+  const factory EngineError.library_(String field0) = EngineError_Library;
+
+  /// No photo exists with the given id.
+  const factory EngineError.noPhoto(BigInt field0) = EngineError_NoPhoto;
+}

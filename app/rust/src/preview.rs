@@ -48,7 +48,7 @@ use crate::blur::LensBlurParams;
 use crate::color;
 use crate::geometry;
 use crate::histogram;
-use crate::mask::{self, LocalAdjustment, MaskSpec};
+use crate::mask::{self, LocalAdjustment};
 use crate::optics::{self, OpticsParams};
 use crate::retouch::RetouchPatch;
 use crate::spatial::{self, SpatialParams};
@@ -82,6 +82,12 @@ pub struct BlurStageKey {
     pub crop_t: f32,
     pub crop_r: f32,
     pub crop_b: f32,
+    pub vertical: f32,
+    pub horizontal: f32,
+    pub aspect: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
     pub optics: OpticsParams,
     pub blur: LensBlurParams,
     pub patches: Vec<RetouchPatch>,
@@ -96,6 +102,192 @@ pub struct BlurStageCache {
     pub width: u32,
     pub height: u32,
     pub focus_mask: Option<Arc<Vec<f32>>>,
+}
+
+/// A window of the full output, in its pixels: what a zoomed view needs,
+/// rendered without materializing or caching the whole frame in `resident.base`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PixelWindow {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
+}
+
+impl PixelWindow {
+    /// Clamps this window inside a `full_w × full_h` frame: at least one pixel, wholly inside.
+    pub fn clamped(self, full_w: usize, full_h: usize) -> PixelWindow {
+        let (fw, fh) = (full_w.max(1), full_h.max(1));
+        let x = self.x.min(fw - 1);
+        let y = self.y.min(fh - 1);
+        PixelWindow {
+            x,
+            y,
+            w: self.w.clamp(1, fw - x),
+            h: self.h.clamp(1, fh - y),
+        }
+    }
+}
+
+/// Prepared intermediate planes for [`StageCache`], keyed by `(src_ptr, geo)`.
+#[derive(Clone)]
+pub struct Prepared {
+    pub img: Arc<Vec<u8>>,
+    pub width: u32,
+    pub height: u32,
+    pub log_l: Option<Arc<Vec<f32>>>,
+    pub base: Option<Arc<Vec<f32>>>,
+    pub clarity_blur: Option<Arc<Vec<f32>>>,
+    pub texture_blur: Option<Arc<Vec<f32>>>,
+    pub sharpen_blur: Option<Arc<Vec<f32>>>,
+    pub dark: Option<Arc<Vec<f32>>>,
+    pub chroma_blur: Option<Arc<Vec<f32>>>,
+    pub px_per_long: f64,
+}
+
+#[derive(Clone)]
+pub struct CacheEntry {
+    pub src_ptr: usize,
+    pub geo: u64,
+    pub prepared: Prepared,
+}
+
+/// Intermediate results of recent renders of one view, reused across slider drags.
+///
+/// Mirrors LightCraft's `StageCache` (capacity 2 by default) so draft-size and
+/// full-size renders or geometry/spatial stages stay warm without re-baking.
+pub struct StageCache {
+    entries: Mutex<Vec<CacheEntry>>,
+    capacity: usize,
+}
+
+impl Default for StageCache {
+    fn default() -> Self {
+        Self::new(2)
+    }
+}
+
+impl StageCache {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            entries: Mutex::new(Vec::new()),
+            capacity: capacity.max(1),
+        }
+    }
+
+    pub fn clear(&self) {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn get(&self, src_ptr: usize, geo: u64) -> Option<CacheEntry> {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|e| e.src_ptr == src_ptr && e.geo == geo)
+            .cloned()
+    }
+
+    pub fn put(&self, entry: CacheEntry) {
+        let mut guard = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.retain(|e| !(e.src_ptr == entry.src_ptr && e.geo == entry.geo));
+        guard.push(entry);
+        while guard.len() > self.capacity {
+            guard.remove(0);
+        }
+    }
+
+    /// Bytes of the intermediate buffers held, counting each unique `Arc` allocation once.
+    pub fn bytes(&self) -> usize {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut total = 0usize;
+        let mut add = |ptr: usize, byte_len: usize| {
+            if !seen.contains(&ptr) {
+                seen.push(ptr);
+                total += byte_len;
+            }
+        };
+        let guard = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        for e in guard.iter() {
+            let p = &e.prepared;
+            add(Arc::as_ptr(&p.img) as usize, p.img.len());
+            for buf in [
+                &p.log_l,
+                &p.base,
+                &p.clarity_blur,
+                &p.texture_blur,
+                &p.sharpen_blur,
+                &p.dark,
+                &p.chroma_blur,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                add(
+                    Arc::as_ptr(buf) as usize,
+                    buf.len() * std::mem::size_of::<f32>(),
+                );
+            }
+        }
+        total
+    }
+}
+
+/// Hash of the base stage inputs (geometry, optics, spatial, retouch, masks)
+/// for [`StageCache`] lookup.
+pub fn plan_geo_hash(
+    spec: &PreviewBaseSpec,
+    src_w: u32,
+    src_h: u32,
+    patches_len: usize,
+    layers_len: usize,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    src_w.hash(&mut h);
+    src_h.hash(&mut h);
+    spec.flip_h.hash(&mut h);
+    spec.flip_v.hash(&mut h);
+    spec.turns.hash(&mut h);
+    spec.crop_l.to_bits().hash(&mut h);
+    spec.crop_t.to_bits().hash(&mut h);
+    spec.crop_r.to_bits().hash(&mut h);
+    spec.crop_b.to_bits().hash(&mut h);
+    spec.vertical.to_bits().hash(&mut h);
+    spec.horizontal.to_bits().hash(&mut h);
+    spec.aspect.to_bits().hash(&mut h);
+    spec.scale.to_bits().hash(&mut h);
+    spec.offset_x.to_bits().hash(&mut h);
+    spec.offset_y.to_bits().hash(&mut h);
+    spec.shadows.to_bits().hash(&mut h);
+    spec.highlights.to_bits().hash(&mut h);
+    spec.clarity.to_bits().hash(&mut h);
+    spec.texture.to_bits().hash(&mut h);
+    spec.sharpen.to_bits().hash(&mut h);
+    spec.dehaze.to_bits().hash(&mut h);
+    spec.denoise_luma.to_bits().hash(&mut h);
+    spec.denoise_chroma.to_bits().hash(&mut h);
+    spec.ai_denoise.to_bits().hash(&mut h);
+    spec.blur_enabled.hash(&mut h);
+    spec.blur_amount.to_bits().hash(&mut h);
+    spec.blur_sample_count.hash(&mut h);
+    patches_len.hash(&mut h);
+    layers_len.hash(&mut h);
+    h.finish()
 }
 
 struct Resident {
@@ -116,6 +308,7 @@ struct Resident {
     depth_map: Option<Arc<DepthMap>>,
     pub(crate) depth_field: Option<Arc<crate::depth::DepthField>>,
     pub(crate) blur_cache: Option<BlurStageCache>,
+    pub(crate) stage_cache: StageCache,
     /// Spike B: platform window backing a Flutter `Texture` (an
     /// `ANativeWindow*` on Android, as `usize`). 0 = unbound; unbound
     /// handles use the return-frame path instead.
@@ -123,12 +316,94 @@ struct Resident {
 }
 
 static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::default()));
+
+#[cfg(test)]
+#[path = "preview/stage_cache_test.rs"]
+mod stage_cache_test;
+
+#[cfg(test)]
+#[path = "preview/cache_test.rs"]
+mod cache_test;
 static DEPTH_COMPUTE_LOCKS: LazyLock<Mutex<HashMap<u64, Arc<Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn lock_store() -> std::sync::MutexGuard<'static, Store> {
     // A panic inside one call must not brick every later call.
     STORE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn enforce_memory_budget(store: &mut Store, keep_id: u64) {
+    let budget_bytes =
+        (crate::session::lock_session().memory_budget_mb as usize).saturating_mul(1024 * 1024);
+    let active_id = crate::session::lock_session().active_photo;
+    let total_bytes = |s: &Store| -> usize {
+        s.images
+            .values()
+            .map(|r| {
+                r.source.len() + r.base.as_ref().map_or(0, |b| b.rgba.len()) + r.stage_cache.bytes()
+            })
+            .sum()
+    };
+    while total_bytes(store) > budget_bytes && store.images.len() > 1 {
+        let victim = store
+            .images
+            .keys()
+            .copied()
+            .filter(|&k| k != keep_id && Some(k) != active_id)
+            .min();
+        if let Some(v) = victim {
+            store.images.remove(&v);
+        } else {
+            break;
+        }
+    }
+}
+
+/// Immediately enforces the current session memory budget on the resident store.
+pub fn enforce_budget_now() {
+    let mut store = lock_store();
+    enforce_memory_budget(&mut store, 0);
+}
+
+/// Applies red-eye correction spots to the resident preview source for [handle]
+/// and invalidates its cached base so the next render reflects the change.
+pub fn apply_redeye_to_resident(
+    handle: u64,
+    spots: &[crate::advanced::RedEyeSpot],
+) -> Result<usize, String> {
+    if spots.is_empty() {
+        return Ok(0);
+    }
+    let mut store = lock_store();
+    let resident = store
+        .images
+        .get_mut(&handle)
+        .ok_or_else(|| format!("unknown preview handle {handle}"))?;
+    let updated = crate::advanced::apply_redeye(
+        &resident.source,
+        resident.width as usize,
+        resident.height as usize,
+        spots,
+    );
+    resident.source = Arc::from(updated.into_boxed_slice());
+    resident.base = None;
+    resident.stage_cache.clear();
+    Ok(spots.len())
+}
+
+/// Returns `(used_bytes, budget_bytes, resident_count)` for the resident preview store.
+pub fn memory_stats() -> (usize, usize, usize) {
+    let store = lock_store();
+    let used: usize = store
+        .images
+        .values()
+        .map(|r| {
+            r.source.len() + r.base.as_ref().map_or(0, |b| b.rgba.len()) + r.stage_cache.bytes()
+        })
+        .sum();
+    let budget =
+        (crate::session::lock_session().memory_budget_mb as usize).saturating_mul(1024 * 1024);
+    (used, budget, store.images.len())
 }
 
 /// Uploads decoded RGBA pixels into the resident store; returns a handle.
@@ -150,9 +425,11 @@ pub fn open(rgba: Vec<u8>, width: u32, height: u32) -> u64 {
             depth_map: None,
             depth_field: None,
             blur_cache: None,
+            stage_cache: StageCache::default(),
             window: 0,
         },
     );
+    enforce_memory_budget(&mut store, id);
     drop(store);
 
     // Async resident depth pre-warming: kick off depth estimation on a background worker thread
@@ -547,6 +824,12 @@ fn transform_depth_map(
         crop_t: spec.crop_t,
         crop_r: spec.crop_r,
         crop_b: spec.crop_b,
+        vertical: spec.vertical,
+        horizontal: spec.horizontal,
+        aspect: spec.aspect,
+        scale: spec.scale,
+        offset_x: spec.offset_x,
+        offset_y: spec.offset_y,
         ..Default::default()
     };
     geometry::transform_plane(
@@ -768,6 +1051,91 @@ pub fn run_base(
     patches: &[RetouchPatch],
 ) -> Result<RgbaImage, String> {
     // 1. Borrow the source under the lock; drop the lock before any math.
+    let (source, src_w, src_h, cached) = {
+        let store = lock_store();
+        let resident = store
+            .images
+            .get(&handle)
+            .ok_or_else(|| format!("unknown preview handle {handle}"))?;
+        let src_ptr = Arc::as_ptr(&resident.source) as *const u8 as usize;
+        let geo = plan_geo_hash(
+            spec,
+            resident.width,
+            resident.height,
+            patches.len(),
+            layers.len(),
+        );
+        let hit = if patches.is_empty() && layers.is_empty() {
+            resident.stage_cache.get(src_ptr, geo)
+        } else {
+            None
+        };
+        (
+            Arc::clone(&resident.source),
+            resident.width,
+            resident.height,
+            hit,
+        )
+    };
+
+    // 2. Heavy math with no lock held (or reuse StageCache hit).
+    let frame = if let Some(entry) = cached {
+        RgbaImage {
+            width: entry.prepared.width,
+            height: entry.prepared.height,
+            rgba: entry.prepared.img.as_ref().clone(),
+        }
+    } else {
+        let baked = bake_base(handle, &source, src_w, src_h, spec, layers, patches);
+        if patches.is_empty() && layers.is_empty() {
+            let src_ptr = Arc::as_ptr(&source) as *const u8 as usize;
+            let geo = plan_geo_hash(spec, src_w, src_h, 0, 0);
+            let entry = CacheEntry {
+                src_ptr,
+                geo,
+                prepared: Prepared {
+                    img: Arc::new(baked.rgba.clone()),
+                    width: baked.width,
+                    height: baked.height,
+                    log_l: None,
+                    base: None,
+                    clarity_blur: None,
+                    texture_blur: None,
+                    sharpen_blur: None,
+                    dark: None,
+                    chroma_blur: None,
+                    px_per_long: baked.width.max(baked.height) as f64,
+                },
+            };
+            let store = lock_store();
+            if let Some(resident) = store.images.get(&handle) {
+                resident.stage_cache.put(entry);
+            }
+        }
+        baked
+    };
+
+    // 3. Re-lock only to cache an Arc of the result for the histogram.
+    cache_base(handle, &frame, spec.shadows, spec.highlights);
+
+    Ok(frame)
+}
+
+/// Renders only the visible [`PixelWindow`] of `(frame_w, frame_h)` without
+/// caching into `resident.base` (mirroring LightCraft's `render_view_window`).
+#[allow(clippy::too_many_arguments)]
+pub fn render_window(
+    handle: u64,
+    spec: &PreviewBaseSpec,
+    layers: &[MaskLayer],
+    patches: &[RetouchPatch],
+    frame_w: u32,
+    frame_h: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+) -> Result<RgbaImage, String> {
     let (source, src_w, src_h) = {
         let store = lock_store();
         let resident = store
@@ -781,13 +1149,123 @@ pub fn run_base(
         )
     };
 
-    // 2. Heavy math with no lock held.
-    let frame = bake_base(handle, &source, src_w, src_h, spec, layers, patches);
+    let fw = frame_w.max(1) as usize;
+    let fh = frame_h.max(1) as usize;
+    let win = PixelWindow {
+        x: x as usize,
+        y: y as usize,
+        w: w.max(1) as usize,
+        h: h.max(1) as usize,
+    }
+    .clamped(fw, fh);
 
-    // 3. Re-lock only to cache an Arc of the result for the histogram.
-    cache_base(handle, &frame, spec.shadows, spec.highlights);
+    let baked = bake_base(handle, &source, src_w, src_h, spec, layers, patches);
+    let (full_rgba, full_w, full_h) = if baked.width as usize != fw || baked.height as usize != fh {
+        let target_max = fw.max(fh);
+        if baked.width.max(baked.height) as usize > target_max {
+            crate::geometry::downscale(
+                &baked.rgba,
+                baked.width as usize,
+                baked.height as usize,
+                target_max,
+            )
+        } else {
+            (baked.rgba, baked.width as usize, baked.height as usize)
+        }
+    } else {
+        (baked.rgba, baked.width as usize, baked.height as usize)
+    };
 
-    Ok(frame)
+    let win = win.clamped(full_w, full_h);
+    let mut out = Vec::with_capacity(win.w * win.h * 4);
+    for row in win.y..(win.y + win.h) {
+        let start = (row * full_w + win.x) * 4;
+        let end = start + win.w * 4;
+        out.extend_from_slice(&full_rgba[start..end]);
+    }
+
+    Ok(RgbaImage {
+        width: win.w as u32,
+        height: win.h as u32,
+        rgba: out,
+    })
+}
+
+/// Returns the cached `base` if present, else the resident source downscaled
+/// to `max_edge` (mirroring LightCraft's `render_quick_view`).
+pub fn quick_view(handle: u64, max_edge: u32) -> Result<RgbaImage, String> {
+    let (base_opt, source, src_w, src_h) = {
+        let store = lock_store();
+        let resident = store
+            .images
+            .get(&handle)
+            .ok_or_else(|| format!("unknown preview handle {handle}"))?;
+        (
+            resident.base.as_ref().map(Arc::clone),
+            Arc::clone(&resident.source),
+            resident.width,
+            resident.height,
+        )
+    };
+
+    let limit = max_edge.max(1) as usize;
+    if let Some(base) = base_opt {
+        if base.width.max(base.height) as usize > limit {
+            let (rgba, nw, nh) = crate::geometry::downscale(
+                &base.rgba,
+                base.width as usize,
+                base.height as usize,
+                limit,
+            );
+            return Ok(RgbaImage {
+                width: nw as u32,
+                height: nh as u32,
+                rgba,
+            });
+        }
+        return Ok(RgbaImage {
+            width: base.width,
+            height: base.height,
+            rgba: base.rgba.clone(),
+        });
+    }
+
+    if src_w.max(src_h) as usize > limit {
+        let (rgba, nw, nh) =
+            crate::geometry::downscale(&source, src_w as usize, src_h as usize, limit);
+        Ok(RgbaImage {
+            width: nw as u32,
+            height: nh as u32,
+            rgba,
+        })
+    } else {
+        Ok(RgbaImage {
+            width: src_w,
+            height: src_h,
+            rgba: source.to_vec(),
+        })
+    }
+}
+
+/// Fire-and-forget background render+cache of `handle` (mirroring LightCraft's `prefetch_view`).
+pub fn prefetch(
+    handle: u64,
+    spec: PreviewBaseSpec,
+    layers: Vec<MaskLayer>,
+    patches: Vec<RetouchPatch>,
+) -> Result<(), String> {
+    {
+        let store = lock_store();
+        if !store.images.contains_key(&handle) {
+            return Err(format!("unknown preview handle {handle}"));
+        }
+    }
+    let _ = std::thread::Builder::new()
+        .name(format!("preview-prefetch-{handle}"))
+        .spawn(move || {
+            let _ = run_base(handle, &spec, &layers, &patches);
+        });
+    Ok(())
 }
 
 /// The fused pipeline proper: flip → rotate → normalized crop → spatial →
@@ -856,6 +1334,26 @@ fn bake_base(
     let blur_params = spec.blur_params();
     let mut focus_mask_out: Option<Arc<Vec<f32>>> = None;
 
+    if spec.vertical != 0.0
+        || spec.horizontal != 0.0
+        || spec.aspect != 0.0
+        || (spec.scale - 1.0).abs() > f32::EPSILON
+        || spec.offset_x != 0.0
+        || spec.offset_y != 0.0
+    {
+        let hmat = crate::transform::manual(
+            spec.vertical,
+            spec.horizontal,
+            0.0,
+            spec.aspect,
+            spec.scale,
+            spec.offset_x,
+            spec.offset_y,
+        );
+        buf = Cow::Owned(geometry::warp_homography_rgba(
+            &buf, w as usize, h as usize, &hmat,
+        ));
+    }
     if !blur_params.is_neutral() {
         let depth_len = {
             let store = lock_store();
@@ -873,6 +1371,12 @@ fn bake_base(
             crop_t: spec.crop_t,
             crop_r: spec.crop_r,
             crop_b: spec.crop_b,
+            vertical: spec.vertical,
+            horizontal: spec.horizontal,
+            aspect: spec.aspect,
+            scale: spec.scale,
+            offset_x: spec.offset_x,
+            offset_y: spec.offset_y,
             optics: optics_params,
             blur: blur_params,
             patches: patches.to_vec(),
@@ -1042,22 +1546,7 @@ fn bake_base(
     }
 
     if !layers.is_empty() {
-        let core: Vec<LocalAdjustment> = layers
-            .iter()
-            .map(|l| LocalAdjustment {
-                mask: MaskSpec {
-                    kind: l.kind,
-                    params: l.mask.clone(),
-                },
-                params: l.params.to_core(),
-                inverted: l.inverted,
-                amount: l.amount,
-                group_id: l.group_id.clone(),
-                join_op: l.join_op,
-                group_inverted: l.group_inverted,
-                group_amount: l.group_amount,
-            })
-            .collect();
+        let core: Vec<LocalAdjustment> = layers.iter().map(MaskLayer::to_core).collect();
         buf = Cow::Owned(mask::apply_local(&buf, w as usize, h as usize, &core));
     }
 

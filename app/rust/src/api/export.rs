@@ -18,8 +18,6 @@ use crate::api::retouch::{to_engine_patches, ApiRetouchPatch};
 use crate::export;
 use crate::export_pipeline::{self, ExportOutcome, ExportRecipe};
 use crate::geometry::{self, GeometrySpec};
-use crate::hdr_merge;
-use crate::mask::{self, LocalAdjustment};
 use crate::optics::OpticsParams;
 use crate::spatial::SpatialParams;
 use crate::ultrahdr;
@@ -159,10 +157,10 @@ pub fn export_hdr_merge(
         return Err("at least one exposure required".to_string());
     }
 
-    // Convert Dart-facing specs to internal HdrExposure structs
-    let exps: Vec<hdr_merge::HdrExposure> = exposures
+    // Convert Dart-facing specs to Phase 25 merge::hdr::HdrExposure structs
+    let exps: Vec<crate::merge::hdr::HdrExposure> = exposures
         .iter()
-        .map(|e| hdr_merge::HdrExposure {
+        .map(|e| crate::merge::hdr::HdrExposure {
             rgba: e.rgba.clone(),
             width: e.width as usize,
             height: e.height as usize,
@@ -170,13 +168,13 @@ pub fn export_hdr_merge(
         })
         .collect();
 
-    // Merge into linear HDR radiance
-    let radiance = hdr_merge::merge_exposures(&exps)?;
+    // Merge into linear HDR radiance with Phase 25 saturation-aware deghosting
+    let radiance = crate::merge::hdr::merge_with_deghost(&exps)?;
 
     // Tone map to SDR
     let w = exposures[0].width as usize;
     let h = exposures[0].height as usize;
-    let sdr = hdr_merge::tone_map_to_sdr(&radiance, w, h);
+    let sdr = crate::merge::hdr::tone_map_to_sdr(&radiance, w, h);
 
     // Encode Ultra HDR JPEG with embedded gain map
     let metadata = ultrahdr::UltraHdrMetadata {
@@ -195,6 +193,26 @@ pub fn export_hdr_merge(
     )?;
 
     Ok(jpeg)
+}
+
+/// Merges bracketed exposures into a linear 16-bit DNG using Phase 25 `merge::hdr`.
+pub fn export_hdr_dng(exposures: Vec<HdrExposureSpec>) -> Result<Vec<u8>, String> {
+    if exposures.is_empty() {
+        return Err("at least one exposure required".to_string());
+    }
+    let exps: Vec<crate::merge::hdr::HdrExposure> = exposures
+        .iter()
+        .map(|e| crate::merge::hdr::HdrExposure {
+            rgba: e.rgba.clone(),
+            width: e.width as usize,
+            height: e.height as usize,
+            ev: e.ev,
+        })
+        .collect();
+    let radiance = crate::merge::hdr::merge_with_deghost(&exps)?;
+    let w = exposures[0].width as usize;
+    let h = exposures[0].height as usize;
+    crate::merge::hdr::write_linear_dng(&radiance, w, h, crate::merge::hdr::DngSamples::Sixteen)
 }
 
 /// Everything [`export_full`] bakes, in one bridge struct — geometry, spatial,
@@ -217,6 +235,12 @@ pub struct ExportSpec {
     pub perspective_y: f32,
     pub skew_x: f32,
     pub skew_y: f32,
+    pub vertical: f32,
+    pub horizontal: f32,
+    pub aspect: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
     // spatial
     pub shadows: f32,
     pub highlights: f32,
@@ -283,6 +307,9 @@ pub struct ExportSpec {
     pub blur_sample_count: u8,
     // encode
     pub quality: u8,
+    /// Encoder format: "jpeg" | "png" | "tiff" | "psd" | "webp" | "avif" | "jxl" | ...
+    /// Defaults to "jpeg". Non-JPEG formats skip EXIF/C2PA/ultra-HDR injection.
+    pub format_name: String,
     /// Longest-side cap for the export (0 = full resolution).
     pub max_dim: u32,
     /// Band height for the banded stages (0 = a 256-row default).
@@ -299,6 +326,211 @@ pub struct ExportSpec {
     pub lut_atlas: Vec<u8>,
     /// Dimension of the 3D LUT cube (e.g. 33 or 65; 0 = no imported LUT).
     pub lut_size: u32,
+    /// Treatment index: 0 = color, 1 = black & white.
+    pub treatment: u8,
+    /// B&W mixer band weights (8 bands, `-1..1`).
+    pub bw_mix: Vec<f32>,
+    /// HDR headroom in EV stops used by the HDR edit tone mapper.
+    pub hdr_max_ev: f32,
+    /// HDR edit SDR brightness in stops.
+    pub hdr_sdr_brightness: f32,
+    /// HDR edit SDR contrast (`-1..1`).
+    pub hdr_sdr_contrast: f32,
+    /// HDR edit SDR highlights (`-1..1`).
+    pub hdr_sdr_highlights: f32,
+    /// HDR edit SDR shadows (`-1..1`).
+    pub hdr_sdr_shadows: f32,
+    /// HDR edit SDR whites (`-1..1`).
+    pub hdr_sdr_whites: f32,
+    /// HDR edit SDR clarity (`-1..1`).
+    pub hdr_sdr_clarity: f32,
+    /// Red-eye correction spots (normalized coordinates).
+    pub redeye_spots: Vec<RedeyeSpot>,
+}
+
+/// A red-eye correction spot in normalized image coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedeyeSpot {
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub darken: f32,
+}
+
+/// The advanced grade (treatment, B&W mixer, HDR edit, red-eye) a recipe
+/// carries into the export pipeline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdvancedGrade {
+    pub treatment: crate::advanced::Treatment,
+    pub bw_mix: [f32; 8],
+    pub hdr: crate::advanced::HdrEdit,
+    pub redeye: Vec<crate::advanced::RedEyeSpot>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExportDimensions {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ExportPresetInfo {
+    pub id: String,
+    pub name: String,
+    pub options_json: String,
+}
+
+/// Validates a JSON string of `ExportOptions` (rejects unknown keys / invalid ranges).
+pub fn export_options_validate(options_json: String) -> Result<(), String> {
+    let val: serde_json::Value =
+        serde_json::from_str(&options_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    crate::export_options::ExportOptions::from_params(&val).map(|_| ())
+}
+
+/// Computes output dimensions for `(src_w, src_h)` given `ExportOptions` JSON without encoding.
+pub fn export_size(
+    src_w: u32,
+    src_h: u32,
+    options_json: String,
+) -> Result<ExportDimensions, String> {
+    let val: serde_json::Value =
+        serde_json::from_str(&options_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    let opts = crate::export_options::ExportOptions::from_params(&val)?;
+    let (w, h) = opts.resize.apply(src_w as f64, src_h as f64);
+    Ok(ExportDimensions {
+        width: w,
+        height: h,
+    })
+}
+
+/// Returns built-in export presets.
+pub fn export_builtin_presets() -> Vec<ExportPresetInfo> {
+    crate::export_options::ExportOptions::builtin_presets()
+        .into_iter()
+        .map(|p| ExportPresetInfo {
+            id: p.id,
+            name: p.name,
+            options_json: serde_json::to_string(&p.options).unwrap_or_else(|_| "{}".to_string()),
+        })
+        .collect()
+}
+
+/// Encodes a pre-rendered RGBA8 buffer according to an `ExportOptions` JSON
+/// contract: resize, output sharpening, metadata policy, and optional `limit_kb`
+/// binary quality search for JPEG.
+pub fn export_with_options(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    options_json: String,
+    exif: Vec<u8>,
+) -> Result<ExportBytes, String> {
+    crate::validate::validate_rgba(&rgba, width, height)?;
+    let val: serde_json::Value =
+        serde_json::from_str(&options_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    let opts = crate::export_options::ExportOptions::from_params(&val)?;
+    if !opts.format.is_rendered() {
+        return Err(format!(
+            "format '{:?}' requires the original source file",
+            opts.format
+        ));
+    }
+    let (tw, th) = opts.resize.apply(width as f64, height as f64);
+    let (buf, rw, rh) = if (tw, th) != (width, height) && tw > 0 && th > 0 {
+        let long_edge = tw.max(th) as usize;
+        let (d, dw, dh) =
+            crate::geometry::downscale(&rgba, width as usize, height as usize, long_edge);
+        (d, dw as u32, dh as u32)
+    } else {
+        (rgba, width, height)
+    };
+    let finished = crate::export_pipeline::finish_export_frame(
+        crate::export_pipeline::ExportFrame {
+            rgba: buf,
+            width: rw,
+            height: rh,
+        },
+        opts.sharpen,
+        opts.sharpen_amount,
+        0,
+        [0, 0, 0, 255],
+    );
+    let (buf, rw, rh) = (finished.rgba, finished.width, finished.height);
+    let filtered_exif = opts.metadata.filter_exif(&exif);
+    let bytes = if opts.format == crate::export_options::ExportFormat::Jpeg {
+        if let Some(kb) = opts.limit_kb.filter(|&k| k > 0) {
+            crate::export::encode_jpeg_with_limit(
+                &buf,
+                rw,
+                rh,
+                (kb as usize) * 1024,
+                opts.quality,
+                &filtered_exif,
+            )?
+        } else {
+            crate::export::encode_jpeg(&buf, rw, rh, opts.quality, &filtered_exif)?
+        }
+    } else {
+        opts.format.encode_rgba(&buf, rw, rh, opts.quality)?
+    };
+    Ok(ExportBytes {
+        cancelled: false,
+        bytes,
+        mime: opts.format.mime_type().to_string(),
+    })
+}
+
+/// Finishes and encodes an RGBA8 buffer in [format_name] (jpeg, png, tiff, psd, webp, avif, jxl, rendereddng).
+#[allow(clippy::too_many_arguments)]
+pub fn export_encode_format(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    format_name: String,
+    quality: u8,
+    sharpen_for: u8,
+    sharpen_amount: u8,
+    border_px: u32,
+    border_rgba: Vec<u8>,
+) -> Result<Vec<u8>, String> {
+    if crate::validate::validate_rgba(&rgba, width, height).is_err() {
+        return Err("invalid rgba dimensions".to_string());
+    }
+    let fmt = crate::export_options::ExportFormat::parse(&format_name)
+        .ok_or_else(|| format!("unknown export format: {format_name}"))?;
+    let sf = match sharpen_for {
+        1 => crate::export_options::SharpenFor::Screen,
+        2 => crate::export_options::SharpenFor::Matte,
+        3 => crate::export_options::SharpenFor::Glossy,
+        _ => crate::export_options::SharpenFor::None,
+    };
+    let sa = match sharpen_amount {
+        0 => crate::export_options::SharpenAmount::Low,
+        2 => crate::export_options::SharpenAmount::High,
+        _ => crate::export_options::SharpenAmount::Standard,
+    };
+    let b_rgba = if border_rgba.len() >= 4 {
+        [
+            border_rgba[0],
+            border_rgba[1],
+            border_rgba[2],
+            border_rgba[3],
+        ]
+    } else {
+        [255, 255, 255, 255]
+    };
+    let finished = export_pipeline::finish_export_frame(
+        export_pipeline::ExportFrame {
+            rgba,
+            width,
+            height,
+        },
+        sf,
+        sa,
+        border_px,
+        b_rgba,
+    );
+    fmt.encode_rgba(&finished.rgba, finished.width, finished.height, quality)
 }
 
 impl ExportSpec {
@@ -332,6 +564,42 @@ impl ExportSpec {
             profile_vignetting: self.profile_vignetting,
         }
     }
+
+    /// Maps the flat advanced fields onto the engine's treatment, B&W mixer,
+    /// HDR edit, and red-eye spot types.
+    pub fn advanced_grade(&self) -> AdvancedGrade {
+        let mut bw_mix = [0.0f32; 8];
+        for (i, slot) in bw_mix.iter_mut().enumerate() {
+            *slot = self.bw_mix.get(i).copied().unwrap_or(0.0);
+        }
+        AdvancedGrade {
+            treatment: if self.treatment == 1 {
+                crate::advanced::Treatment::Bw
+            } else {
+                crate::advanced::Treatment::Color
+            },
+            bw_mix,
+            hdr: crate::advanced::HdrEdit {
+                max_ev: self.hdr_max_ev,
+                sdr_brightness: self.hdr_sdr_brightness,
+                sdr_contrast: self.hdr_sdr_contrast,
+                sdr_highlights: self.hdr_sdr_highlights,
+                sdr_shadows: self.hdr_sdr_shadows,
+                sdr_whites: self.hdr_sdr_whites,
+                sdr_clarity: self.hdr_sdr_clarity,
+            },
+            redeye: self
+                .redeye_spots
+                .iter()
+                .map(|s| crate::advanced::RedEyeSpot {
+                    x: s.x,
+                    y: s.y,
+                    radius: s.radius,
+                    darken: s.darken,
+                })
+                .collect(),
+        }
+    }
 }
 
 /// The result of [`export_full`]: JPEG bytes, or a flag when the export was
@@ -341,6 +609,14 @@ pub struct ExportResult {
     /// True when a cancel token fired — [jpeg] is then empty.
     pub cancelled: bool,
     pub jpeg: Vec<u8>,
+}
+
+/// Format-parameterized export result returned by [`export_full_encoded`].
+#[derive(Debug)]
+pub struct ExportBytes {
+    pub cancelled: bool,
+    pub bytes: Vec<u8>,
+    pub mime: String,
 }
 
 /// Specifications for watermark, signature, museum frame, tiled proof, and FOSS badge.
@@ -616,6 +892,59 @@ pub fn export_full_with_branding(
     )
 }
 
+/// Renders the full non-destructive edit pipeline once and encodes to [format]
+/// (`png`, `tiff`, `tiff16`, `heic`, `avif`, `psd`, `webp`, `jxl`, `jpeg`, `rendereddng`).
+/// Refuses `dng` and `original` because they require the original source file.
+#[allow(clippy::too_many_arguments)]
+pub fn export_full_encoded(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    mut spec: ExportSpec,
+    layers: Vec<MaskLayer>,
+    retouch_patches: Vec<ApiRetouchPatch>,
+    params: ColorParams,
+    curves: CurveParams,
+    hsl: Vec<f32>,
+    exif: Vec<u8>,
+    branding: ExportBrandingSpec,
+    c2pa: C2paExportSpec,
+    format: String,
+    quality: u8,
+) -> Result<ExportBytes, String> {
+    crate::validate::validate_rgba(&rgba, width, height)?;
+    let fmt = crate::export_options::ExportFormat::parse(&format)
+        .ok_or_else(|| format!("unknown export format: {format}"))?;
+    if !fmt.is_rendered() {
+        return Err(format!(
+            "format '{format}' requires the original source file, not rendered RGBA pixels"
+        ));
+    }
+    spec.format_name = format;
+    spec.quality = quality;
+    let res = export_full_with_branding_inner(
+        &rgba,
+        width,
+        height,
+        spec,
+        layers,
+        retouch_patches,
+        params,
+        curves,
+        hsl,
+        exif,
+        branding,
+        c2pa,
+        None,
+        None,
+    )?;
+    Ok(ExportBytes {
+        cancelled: res.cancelled,
+        bytes: res.jpeg,
+        mime: fmt.mime_type().to_string(),
+    })
+}
+
 /// Runs the complete export recipe using image memory already resident in Rust
 /// under [handle], avoiding bridge serialization of multi-megapixel RGBA buffers (P1).
 /// Also automatically reuses any cached depth map associated with the handle (P4).
@@ -680,6 +1009,7 @@ fn export_full_with_branding_inner(
 ) -> Result<ExportResult, String> {
     let (w, h) = (width as usize, height as usize);
 
+    let advanced = spec.advanced_grade();
     let recipe = ExportRecipe {
         geometry: GeometrySpec {
             flip_h: spec.flip_h,
@@ -694,6 +1024,12 @@ fn export_full_with_branding_inner(
             perspective_y: spec.perspective_y,
             skew_x: spec.skew_x,
             skew_y: spec.skew_y,
+            vertical: spec.vertical,
+            horizontal: spec.horizontal,
+            aspect: spec.aspect,
+            scale: spec.scale,
+            offset_x: spec.offset_x,
+            offset_y: spec.offset_y,
         },
         optics: spec.optics_params(),
         retouch: to_engine_patches(&retouch_patches),
@@ -736,27 +1072,16 @@ fn export_full_with_branding_inner(
             output_sharpen_media: spec.output_sharpen_media,
             output_sharpen: spec.output_sharpen,
         },
-        layers: layers
-            .iter()
-            .map(|l| LocalAdjustment {
-                mask: mask::MaskSpec {
-                    kind: l.kind,
-                    params: l.mask.clone(),
-                },
-                params: l.params.to_core(),
-                inverted: l.inverted,
-                amount: l.amount,
-                group_id: l.group_id.clone(),
-                join_op: l.join_op,
-                group_inverted: l.group_inverted,
-                group_amount: l.group_amount,
-            })
-            .collect(),
+        layers: layers.iter().map(MaskLayer::to_core).collect(),
         grade: params.to_core(),
         curves: curves.to_set(),
         hsl: to_hsl24(&hsl),
         lut_atlas: spec.lut_atlas.clone(),
         lut_size: spec.lut_size,
+        treatment: advanced.treatment,
+        bw_mix: advanced.bw_mix,
+        hdr: advanced.hdr,
+        redeye: advanced.redeye,
     };
 
     let token_parts = cancel_flag(spec.cancel_token);
@@ -816,73 +1141,85 @@ fn export_full_with_branding_inner(
         branded_rgba = crate::icc::srgb_to_p3(&branded_rgba, final_w as usize, final_h as usize);
     }
 
-    let mut jpeg = if spec.ultra_hdr {
-        let meta = crate::ultrahdr::UltraHdrMetadata {
-            gain_map_max: if spec.hdr_headroom > 0.0 {
-                spec.hdr_headroom
-            } else {
-                2.0
-            },
-            ..Default::default()
-        };
-        crate::ultrahdr::encode_ultra_hdr_jpeg(
-            &branded_rgba,
-            final_w as usize,
-            final_h as usize,
-            spec.quality,
-            85,
-            &exif,
-            &meta,
-            None,
-        )?
-    } else {
-        export::encode_jpeg(&branded_rgba, final_w, final_h, spec.quality, &exif)?
-    };
+    let fmt = crate::export_options::ExportFormat::parse(&spec.format_name)
+        .ok_or_else(|| format!("unknown export format: {}", spec.format_name))?;
 
-    if is_p3 {
-        let p3_seg = crate::icc::make_p3_app2_segment();
-        jpeg = crate::exif::inject_app1(jpeg, &p3_seg);
-    }
-
-    // If C2PA is requested, sign claims and inject JUMBF APP11
-    if c2pa.enable_c2pa {
-        let (mut priv_key, key_id) = if !c2pa.device_private_key.is_empty() {
-            crate::c2pa::generate_device_key(&c2pa.device_private_key)
-        } else if let Some(ks_seed) = crate::c2pa::get_key_from_keystore(&c2pa.exif_summary) {
-            (ks_seed.to_vec(), c2pa.exif_summary.clone())
-        } else {
-            (Vec::new(), String::new())
-        };
-
-        if !priv_key.is_empty() {
-            let pixel_hash_hex = crate::sha256::sha256_hex(&branded_rgba);
-            let recipe_hash = crate::sha256::sha256_hex(c2pa.recipe_json.as_bytes());
-            let pk_hex = crate::c2pa::public_key_hex_from_seed(&priv_key);
-
-            let actions = ["c2pa.opened", "c2pa.color_adjustments"];
-            let claim = crate::c2pa::build_c2pa_claim(
-                &pixel_hash_hex,
+    let encoded: Vec<u8> = if fmt == crate::export_options::ExportFormat::Jpeg {
+        let mut jpeg = if spec.ultra_hdr {
+            let meta = crate::ultrahdr::UltraHdrMetadata {
+                gain_map_max: if spec.hdr_headroom > 0.0 {
+                    spec.hdr_headroom
+                } else {
+                    2.0
+                },
+                ..Default::default()
+            };
+            crate::ultrahdr::encode_ultra_hdr_jpeg(
+                &branded_rgba,
+                final_w as usize,
+                final_h as usize,
+                spec.quality,
+                85,
+                &exif,
+                &meta,
                 None,
-                &actions,
-                &c2pa.exif_summary,
-                &recipe_hash,
-                &key_id,
-                &pk_hex,
-            );
-            let sig_hex = crate::c2pa::sign_c2pa_claim(&claim, &priv_key);
-            let manifest = crate::c2pa::create_c2pa_manifest(&claim, &sig_hex, &key_id, &pk_hex);
-            jpeg = crate::c2pa::inject_c2pa_app11(jpeg, &manifest);
+            )?
+        } else {
+            export::encode_jpeg(&branded_rgba, final_w, final_h, spec.quality, &exif)?
+        };
 
-            // Zeroize private key material immediately after signing pass
-            priv_key.fill(0);
+        if is_p3 {
+            let p3_seg = crate::icc::make_p3_app2_segment();
+            jpeg = crate::exif::inject_app1(jpeg, &p3_seg);
+        }
+
+        // If C2PA is requested, sign claims and inject JUMBF APP11
+        if c2pa.enable_c2pa {
+            let (mut priv_key, key_id) = if !c2pa.device_private_key.is_empty() {
+                crate::c2pa::generate_device_key(&c2pa.device_private_key)
+            } else if let Some(ks_seed) = crate::c2pa::get_key_from_keystore(&c2pa.exif_summary) {
+                (ks_seed.to_vec(), c2pa.exif_summary.clone())
+            } else {
+                (Vec::new(), String::new())
+            };
+
+            if !priv_key.is_empty() {
+                let pixel_hash_hex = crate::sha256::sha256_hex(&branded_rgba);
+                let recipe_hash = crate::sha256::sha256_hex(c2pa.recipe_json.as_bytes());
+                let pk_hex = crate::c2pa::public_key_hex_from_seed(&priv_key);
+
+                let actions = ["c2pa.opened", "c2pa.color_adjustments"];
+                let claim = crate::c2pa::build_c2pa_claim(
+                    &pixel_hash_hex,
+                    None,
+                    &actions,
+                    &c2pa.exif_summary,
+                    &recipe_hash,
+                    &key_id,
+                    &pk_hex,
+                );
+                let sig_hex = crate::c2pa::sign_c2pa_claim(&claim, &priv_key);
+                let manifest =
+                    crate::c2pa::create_c2pa_manifest(&claim, &sig_hex, &key_id, &pk_hex);
+                jpeg = crate::c2pa::inject_c2pa_app11(jpeg, &manifest);
+
+                // Zeroize private key material immediately after signing pass
+                priv_key.fill(0);
+                std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+            }
+
+            // Scrub bridge-passed private key buffer in-place
+            let mut dev_key = c2pa.device_private_key;
+            dev_key.fill(0);
             std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
         }
 
-        // Scrub bridge-passed private key buffer in-place
-        let mut dev_key = c2pa.device_private_key;
-        dev_key.fill(0);
-        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
-    }
+        jpeg
+    } else {
+        // Non-JPEG formats skip EXIF / ultra-HDR / C2PA injection; they carry
+        // only the branded, graded RGBA pixels encoded in the chosen format.
+        fmt.encode_rgba(&branded_rgba, final_w, final_h, spec.quality)?
+    };
 
     // Encode is the last stage; report a finished export as 1000 permille.
     if let Some(p) = progress {
@@ -890,7 +1227,7 @@ fn export_full_with_branding_inner(
     }
     Ok(ExportResult {
         cancelled: false,
-        jpeg,
+        jpeg: encoded,
     })
 }
 
@@ -945,6 +1282,7 @@ mod tests {
 
     fn spec() -> ExportSpec {
         ExportSpec {
+            format_name: "jpeg".to_string(),
             flip_h: false,
             flip_v: false,
             turns: 0,
@@ -957,6 +1295,12 @@ mod tests {
             perspective_y: 0.0,
             skew_x: 0.0,
             skew_y: 0.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+            aspect: 0.0,
+            scale: 1.0,
+            offset_x: 0.0,
+            offset_y: 0.0,
             shadows: 0.0,
             highlights: 0.0,
             clarity: 0.0,
@@ -1018,6 +1362,16 @@ mod tests {
             hdr_headroom: 2.0,
             lut_atlas: Vec::new(),
             lut_size: 0,
+            treatment: 0,
+            bw_mix: Vec::new(),
+            hdr_max_ev: 0.0,
+            hdr_sdr_brightness: 0.0,
+            hdr_sdr_contrast: 0.0,
+            hdr_sdr_highlights: 0.0,
+            hdr_sdr_shadows: 0.0,
+            hdr_sdr_whites: 0.0,
+            hdr_sdr_clarity: 0.0,
+            redeye_spots: Vec::new(),
         }
     }
 
@@ -1074,6 +1428,72 @@ mod tests {
                 ..Default::default()
             },
             "profile fields must forward verbatim (1.0 = authored-profile neutral)"
+        );
+    }
+
+    /// The advanced grade fields must reach the export recipe — the previous
+    /// wiring hardcoded color treatment, a zero B&W mixer, a neutral HDR edit,
+    /// and no red-eye spots.
+    #[test]
+    fn export_spec_advanced_fields_map_to_grade() {
+        let s = spec();
+        let grade = s.advanced_grade();
+        assert_eq!(grade.treatment, crate::advanced::Treatment::Color);
+        assert_eq!(grade.bw_mix, [0.0; 8]);
+        assert_eq!(grade.hdr, crate::advanced::HdrEdit::default());
+        assert!(grade.redeye.is_empty());
+
+        let mut s = spec();
+        s.treatment = 1;
+        s.bw_mix = vec![0.1, -0.2, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0];
+        s.hdr_max_ev = 1.5;
+        s.hdr_sdr_brightness = 0.25;
+        s.hdr_sdr_highlights = -0.5;
+        s.redeye_spots = vec![RedeyeSpot {
+            x: 0.5,
+            y: 0.5,
+            radius: 0.02,
+            darken: 0.8,
+        }];
+        let grade = s.advanced_grade();
+        assert_eq!(grade.treatment, crate::advanced::Treatment::Bw);
+        assert_eq!(grade.bw_mix[1], -0.2);
+        assert_eq!(grade.hdr.max_ev, 1.5);
+        assert_eq!(grade.hdr.sdr_brightness, 0.25);
+        assert_eq!(grade.hdr.sdr_highlights, -0.5);
+        assert_eq!(grade.redeye.len(), 1);
+        assert_eq!(grade.redeye[0].x, 0.5);
+        assert_eq!(grade.redeye[0].darken, 0.8);
+    }
+
+    /// The B&W treatment must reach the exported pixels: a saturated source
+    /// comes out neutral when the recipe asks for the B&W treatment.
+    #[test]
+    fn bw_treatment_reaches_the_exported_pixels() {
+        let src = solid(32, 24, 200, 100, 50);
+        let mut s = spec();
+        s.treatment = 1;
+        let out = export_full(
+            src,
+            32,
+            24,
+            s,
+            Vec::new(),
+            Vec::new(),
+            ColorParams::default(),
+            neutral_curves(),
+            vec![0.0; 24],
+            Vec::new(),
+        )
+        .unwrap();
+        let img = decode::decode_rgba(&out.jpeg).unwrap();
+        let px = img.rgba;
+        let r = px[0] as i32;
+        let g = px[1] as i32;
+        let b = px[2] as i32;
+        assert!(
+            (r - g).abs() <= 12 && (g - b).abs() <= 12,
+            "B&W export must be neutral, got rgb({r}, {g}, {b})"
         );
     }
 

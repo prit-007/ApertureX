@@ -33,6 +33,9 @@ pub struct ColorParams {
     pub grade_highlight_lum: f32,
     pub grade_blending: f32,
     pub grade_balance: f32,
+    pub grade_global_hue: f32,
+    pub grade_global_sat: f32,
+    pub grade_global_lum: f32,
 }
 
 impl ColorParams {
@@ -59,6 +62,9 @@ impl ColorParams {
             grade_highlight_lum: self.grade_highlight_lum,
             grade_blending: self.grade_blending,
             grade_balance: self.grade_balance,
+            grade_global_hue: self.grade_global_hue,
+            grade_global_sat: self.grade_global_sat,
+            grade_global_lum: self.grade_global_lum,
         }
     }
     pub fn is_neutral(&self) -> bool {
@@ -82,6 +88,8 @@ impl ColorParams {
             && self.grade_highlight_sat == 0.0
             && self.grade_highlight_lum == 0.0
             && self.grade_balance == 0.0
+            && self.grade_global_sat == 0.0
+            && self.grade_global_lum == 0.0
     }
 }
 
@@ -136,12 +144,77 @@ pub struct LutData {
     pub rgba: Vec<u8>,
 }
 
+/// Bridge struct for the point-wise advanced grade (B&W treatment + HDR edit).
+#[derive(Clone, Debug)]
+pub struct AdvancedGradeSpec {
+    pub treatment: u8,
+    pub bw_mix: Vec<f32>,
+    pub hdr_max_ev: f32,
+    pub hdr_sdr_brightness: f32,
+    pub hdr_sdr_contrast: f32,
+    pub hdr_sdr_highlights: f32,
+    pub hdr_sdr_shadows: f32,
+    pub hdr_sdr_whites: f32,
+    pub hdr_sdr_clarity: f32,
+}
+
+impl AdvancedGradeSpec {
+    pub(crate) fn to_core(&self) -> color::AdvancedGrade {
+        let mut mix = [0.0f32; 8];
+        for (i, &v) in self.bw_mix.iter().take(8).enumerate() {
+            mix[i] = v;
+        }
+        color::AdvancedGrade {
+            treatment: if self.treatment == 1 {
+                crate::advanced::Treatment::Bw
+            } else {
+                crate::advanced::Treatment::Color
+            },
+            bw_mix: mix,
+            hdr: crate::advanced::HdrEdit {
+                max_ev: self.hdr_max_ev,
+                sdr_brightness: self.hdr_sdr_brightness,
+                sdr_contrast: self.hdr_sdr_contrast,
+                sdr_highlights: self.hdr_sdr_highlights,
+                sdr_shadows: self.hdr_sdr_shadows,
+                sdr_whites: self.hdr_sdr_whites,
+                sdr_clarity: self.hdr_sdr_clarity,
+            },
+        }
+    }
+}
+
 /// Bakes the grade (tone curves + HSL mix) into a 3D LUT atlas.
 pub fn bake_lut3d(size: u32, params: ColorParams, curves: CurveParams, hsl: Vec<f32>) -> LutData {
     let clamped_size = size.clamp(2, 256);
     let set = curves.to_set();
     let rgba =
         color::bake_lut3d_curves(clamped_size, params.to_core(), Some(&set), &to_hsl24(&hsl));
+    LutData {
+        size: clamped_size,
+        width: clamped_size * clamped_size,
+        height: clamped_size,
+        rgba,
+    }
+}
+
+/// Bakes the grade + point-wise [`AdvancedGradeSpec`] (B&W + HDR) into a 3D LUT atlas.
+pub fn bake_lut3d_advanced(
+    size: u32,
+    params: ColorParams,
+    curves: CurveParams,
+    hsl: Vec<f32>,
+    advanced: AdvancedGradeSpec,
+) -> LutData {
+    let clamped_size = size.clamp(2, 256);
+    let set = curves.to_set();
+    let rgba = color::bake_lut3d_curves_advanced(
+        clamped_size,
+        params.to_core(),
+        Some(&set),
+        &to_hsl24(&hsl),
+        &advanced.to_core(),
+    );
     LutData {
         size: clamped_size,
         width: clamped_size * clamped_size,
@@ -979,5 +1052,45 @@ mod tests {
     fn match_reference_look_rejects_mismatched_buffers() {
         let err = match_reference_look(vec![0; 12], 4, 4, vec![0; 64], 4, 4);
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn apply_point_colors_moves_only_the_sampled_range() {
+        let orange_and_blue = vec![240, 120, 30, 255, 30, 90, 240, 255];
+        let pt = ApiPointColor {
+            target_h: 0.07,
+            target_s: 0.85,
+            target_l: 0.53,
+            range_h: 0.15,
+            range_s: 0.4,
+            range_l: 0.4,
+            falloff: 0.5,
+            shift_h: 0.25,
+            shift_s: 0.0,
+            shift_l: 0.0,
+        };
+        let out = apply_point_colors(orange_and_blue.clone(), 2, 1, vec![pt]);
+        assert_ne!(&out[0..3], &orange_and_blue[0..3], "orange must shift");
+        assert_eq!(
+            &out[4..7],
+            &orange_and_blue[4..7],
+            "blue must stay unchanged"
+        );
+    }
+
+    #[test]
+    fn apply_camera_calibration_shifts_the_shadows() {
+        let dark = vec![20, 20, 20, 255];
+        let calib = ApiCalibrationParams {
+            shadow_tint: 80.0,
+            red_hue: 0.0,
+            red_sat: 0.0,
+            green_hue: 0.0,
+            green_sat: 0.0,
+            blue_hue: 0.0,
+            blue_sat: 0.0,
+        };
+        let out = apply_camera_calibration(dark.clone(), 1, 1, calib);
+        assert_ne!(out, dark);
     }
 }

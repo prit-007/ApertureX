@@ -726,6 +726,13 @@ For open-source distribution outside Google Play (e.g., GitHub Releases, direct 
 - **Precision 3-Way Color Grading Wheels & 8-Band HSL Mix:** Full 24-entry HSL array (`[r_h, r_s, r_l, o_h, o_s, o_l, ...]`) and master colorist wheel parameters (`gradeShadow*`, `gradeMid*`, `gradeHighlight*`, `gradeBlending`, `gradeBalance`) applied losslessly to `EditRecipe`.
 - **Searchable Looks Sheet:** Category chip filtering (`Wrap` of `FilterChip`), real-time query searching across titles, directors, scenarios, and tags, visual thumbnail preview, and one-tap QR sharing.
 
+## 36. Unified Engine Command Dispatch, Stage Cache & Extended Export Codecs
+
+- **Command Registry & Session (`api/engine.rs`, `session.rs`):** `engine_execute(command, params_json)` provides a JSON-dispatched command bus (`develop.*`, `photo.*`, `history.*`, `mask.*`, `xmp.*`) backed by `EngineError` (`Command`, `Render`, `Library`, `NoPhoto`) and an internal `EngineSession` / `LibraryCatalog` isolated outside `crate::api`.
+- **Stage Cache & Windowed Preview (`preview.rs`):** `StageCache` (LRU capacity 2, `Arc` byte deduplication) caches geometry/spatial stages so exposure/color drags skip upstream recomputation; `preview_render_window`, `preview_quick_view`, and `preview_prefetch` serve viewport tiles and fast proxies.
+- **Mask Algebra, Parallel Edge Refine & Coordinate Attach (`mask.rs`, `api/mask.rs`):** `apply_local_rows` supports Add/Subtract/Intersect Boolean groups, `MatteKind` semantic codes, and a Rayon-parallelized `refine_edges` pass (`par_chunks_exact_mut`); `mask_attach` remaps mask coordinates across crop/rotate/flip transforms.
+- **Pure-Rust Offline Export Codecs (`export_options.rs`, `api/export.rs`):** `export_encode_format` runs `finish_export_frame` (output sharpening + border) and encodes `Jpeg`, `Png`, `Tiff`, RLE PackBits `Psd` (`8BPS` compression mode `1`), 16-bit linear `RenderedDng` (TIFF-EP + `DNGVersion` 1.4.0.0), `Webp` (`RIFF/WEBP/VP8L`), `Avif`, and `Jxl` (`JXL ` ISO-BMFF container) with zero external unvendored crates.
+
 
 
 

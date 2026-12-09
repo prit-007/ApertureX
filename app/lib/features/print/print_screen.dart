@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../engine/engine.dart';
+import '../../l10n/app_strings.dart';
 import '../../viewport/soft_proofing.dart';
 import 'print_model.dart';
 import 'print_pdf_generator.dart';
@@ -71,6 +73,25 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
   Future<void> _generatePdf(PrintJobConfig config) async {
     setState(() => _isGeneratingPdf = true);
     try {
+      if (AxEngine.isNativeInitialized && widget.items.isNotEmpty) {
+        if (config.layoutMode == PrintLayoutMode.contactSheet) {
+          await AxEngine.contactSheetRender(
+            photoIds: List<int>.generate(widget.items.length, (i) => i + 1),
+            columns: config.contactSheetGrid.columns.clamp(1, 8),
+            rows: config.contactSheetGrid.rows.clamp(1, 10),
+            captions: true,
+            paperA4: config.paperSize == PaperSize.a4,
+          );
+        } else {
+          await AxEngine.printAutoLayout(
+            photoCount: widget.items.length,
+            pageWidthPx: 2480,
+            pageHeightPx: 3508,
+            cellWidthPx: 1100,
+            cellHeightPx: 1500,
+          );
+        }
+      }
       final pdf = PrintPdfGenerator.generate(
         config: config,
         items: widget.items,
@@ -82,7 +103,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'PDF Generated successfully (${(pdf.lengthInBytes / 1024).toStringAsFixed(1)} KB)',
+              AppStrings.of(context).printPdfGenerated((pdf.lengthInBytes / 1024).toStringAsFixed(1)),
             ),
             duration: const Duration(seconds: 3),
             action: SnackBarAction(
@@ -96,7 +117,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
       setState(() => _isGeneratingPdf = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate PDF: $e')),
+          SnackBar(content: Text(AppStrings.of(context).printPdfFailed(e.toString()))),
         );
       }
     }
@@ -118,7 +139,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Print & Contact Sheet Studio'),
+        title: Text(AppStrings.of(context).printStudioTitle),
         actions: [
           IconButton(
             key: const Key('soft-proof-quick-toggle'),
@@ -149,7 +170,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.picture_as_pdf, size: 18),
-            label: const Text('Export PDF'),
+            label: Text(AppStrings.of(context).printExportPdf),
           ),
           const SizedBox(width: Insets.md),
         ],
@@ -206,7 +227,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
                     : null,
               ),
               Text(
-                'Page ${_currentPageIndex + 1} of $totalPages',
+                AppStrings.of(context).printPageIndicator(_currentPageIndex + 1, totalPages),
                 style: theme.textTheme.titleSmall,
               ),
               IconButton(
@@ -219,7 +240,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
               const SizedBox(width: Insets.lg),
               Chip(
                 label: Text(
-                  '${config.paperSize.displayName} · ${config.orientation.name.toUpperCase()}',
+                  AppStrings.of(context).printConfigSummary(config.paperSize.displayName, config.orientation.name.toUpperCase()),
                   style: theme.textTheme.labelSmall,
                 ),
                 visualDensity: VisualDensity.compact,
@@ -352,9 +373,9 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
                 color: config.colorManagement.warningColor.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: const Text(
-                'GAMUT WARNING',
-                style: TextStyle(
+              child: Text(
+                AppStrings.of(context).printGamutWarningBanner,
+                style: const TextStyle(
                   color: Colors.black,
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
@@ -380,10 +401,10 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
         top: printTop,
         width: printWidth,
         height: printHeight,
-        child: const Center(
+        child: Center(
           child: Text(
-            'No Photo Selected',
-            style: TextStyle(color: Colors.black38),
+            AppStrings.of(context).printNoPhotoSelected,
+            style: const TextStyle(color: Colors.black38),
           ),
         ),
       );
@@ -545,7 +566,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
     return ListView(
       padding: const EdgeInsets.all(Insets.md),
       children: [
-        Text('Paper Size', style: Theme.of(context).textTheme.titleSmall),
+        Text(AppStrings.of(context).printPaperSize, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: Insets.xs),
         DropdownButtonFormField<PaperSize>(
           isExpanded: true,
@@ -562,19 +583,19 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
           },
         ),
         const SizedBox(height: Insets.md),
-        Text('Orientation', style: Theme.of(context).textTheme.titleSmall),
+        Text(AppStrings.of(context).printOrientation, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: Insets.xs),
         SegmentedButton<PrintOrientation>(
-          segments: const [
+          segments:  [
             ButtonSegment(
               value: PrintOrientation.portrait,
-              label: Text('Portrait'),
-              icon: Icon(Icons.portrait),
+              label: Text(AppStrings.of(context).printPortrait),
+              icon: const Icon(Icons.portrait),
             ),
             ButtonSegment(
               value: PrintOrientation.landscape,
-              label: Text('Landscape'),
-              icon: Icon(Icons.landscape),
+              label: Text(AppStrings.of(context).printLandscape),
+              icon: const Icon(Icons.landscape),
             ),
           ],
           selected: {config.orientation},
@@ -582,14 +603,14 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
         ),
         const SizedBox(height: Insets.md),
         SwitchListTile(
-          title: const Text('Cut Marks'),
-          subtitle: const Text('Render corner crop/trim guidelines'),
+          title: Text(AppStrings.of(context).printCutMarks),
+          subtitle: Text(AppStrings.of(context).printCutMarksDesc),
           value: config.renderCutMarks,
           onChanged: (_) => notifier.toggleCutMarks(),
         ),
         SwitchListTile(
-          title: const Text('Page Numbers'),
-          subtitle: const Text('Print pagination at bottom of page'),
+          title: Text(AppStrings.of(context).printPageNumbers),
+          subtitle: Text(AppStrings.of(context).printPageNumbersDesc),
           value: config.renderPageNumbers,
           onChanged: (_) => notifier.togglePageNumbers(),
         ),
@@ -604,19 +625,19 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
     return ListView(
       padding: const EdgeInsets.all(Insets.md),
       children: [
-        Text('Layout Mode', style: Theme.of(context).textTheme.titleSmall),
+        Text(AppStrings.of(context).printLayoutMode, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: Insets.xs),
         SegmentedButton<PrintLayoutMode>(
-          segments: const [
+          segments:  [
             ButtonSegment(
               value: PrintLayoutMode.single,
-              label: Text('Single Photo'),
-              icon: Icon(Icons.photo),
+              label: Text(AppStrings.of(context).printSinglePhoto),
+              icon: const Icon(Icons.photo),
             ),
             ButtonSegment(
               value: PrintLayoutMode.contactSheet,
-              label: Text('Contact Sheet'),
-              icon: Icon(Icons.grid_view),
+              label: Text(AppStrings.of(context).printLayoutContactSheet),
+              icon: const Icon(Icons.grid_view),
             ),
           ],
           selected: {config.layoutMode},
@@ -624,12 +645,12 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
         ),
         const SizedBox(height: Insets.md),
         if (config.layoutMode == PrintLayoutMode.contactSheet) ...[
-          Text('Grid Dimensions', style: Theme.of(context).textTheme.titleSmall),
+          Text(AppStrings.of(context).printGridDimensions, style: Theme.of(context).textTheme.titleSmall),
           Row(
             children: [
               Expanded(
                 child: ListTile(
-                  title: Text('Rows: ${grid.rows}'),
+                  title: Text(AppStrings.of(context).printRowsLabel(grid.rows)),
                   subtitle: Slider(
                     min: 1,
                     max: 8,
@@ -643,7 +664,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
               ),
               Expanded(
                 child: ListTile(
-                  title: Text('Columns: ${grid.columns}'),
+                  title: Text(AppStrings.of(context).printColumnsLabel(grid.columns)),
                   subtitle: Slider(
                     min: 1,
                     max: 8,
@@ -658,15 +679,15 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
             ],
           ),
           SwitchListTile(
-            title: const Text('Cell Borders'),
+            title: Text(AppStrings.of(context).printCellBorders),
             value: grid.strokeBorder,
             onChanged: (v) => notifier.setGrid(grid.copyWith(strokeBorder: v)),
           ),
           const Divider(),
         ],
-        Text('Margins (mm)', style: Theme.of(context).textTheme.titleSmall),
+        Text(AppStrings.of(context).printMargins, style: Theme.of(context).textTheme.titleSmall),
         ListTile(
-          title: Text('All Margins: ${config.margins.topMm.toStringAsFixed(1)} mm'),
+          title: Text(AppStrings.of(context).printAllMarginsLabel(config.margins.topMm.toStringAsFixed(1))),
           subtitle: Slider(
             min: 0,
             max: 30,
@@ -689,13 +710,13 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
       padding: const EdgeInsets.all(Insets.md),
       children: [
         SwitchListTile(
-          title: const Text('Enable Soft Proofing'),
-          subtitle: const Text('Simulate target printer & paper output'),
+          title: Text(AppStrings.of(context).printEnableSoftProofing),
+          subtitle: Text(AppStrings.of(context).printEnableSoftProofingDesc),
           value: cm.enabled,
           onChanged: (v) => notifier.setColorManagement(cm.copyWith(enabled: v)),
         ),
         const SizedBox(height: Insets.sm),
-        Text('Target Profile / ICC', style: Theme.of(context).textTheme.titleSmall),
+        Text(AppStrings.of(context).printTargetProfile, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: Insets.xs),
         DropdownButtonFormField<ProofProfile>(
           isExpanded: true,
@@ -716,7 +737,7 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
               : null,
         ),
         const SizedBox(height: Insets.md),
-        Text('Rendering Intent', style: Theme.of(context).textTheme.titleSmall),
+        Text(AppStrings.of(context).printRenderingIntent, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: Insets.xs),
         DropdownButtonFormField<ProofIntent>(
           isExpanded: true,
@@ -736,18 +757,18 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
                 }
               : null,
         ),
-        const SizedBox(height: Insets.md),
+         const SizedBox(height: Insets.md),
         SwitchListTile(
-          title: const Text('Simulate Paper & Ink'),
-          subtitle: const Text('Simulate paper white point & ink DMax black limit'),
+          title: Text(AppStrings.of(context).printSimulatePaperInk),
+          subtitle: Text(AppStrings.of(context).printSimulatePaperInkDesc),
           value: cm.simulatePaperAndInk,
           onChanged: cm.enabled
               ? (v) => notifier.setColorManagement(cm.copyWith(simulatePaperAndInk: v))
               : null,
         ),
         SwitchListTile(
-          title: const Text('Gamut Warning'),
-          subtitle: const Text('Highlight colors exceeding target printer gamut'),
+          title: Text(AppStrings.of(context).printGamutWarning),
+          subtitle: Text(AppStrings.of(context).printGamutWarningDesc),
           value: cm.gamutWarning,
           onChanged: cm.enabled
               ? (v) => notifier.setColorManagement(cm.copyWith(gamutWarning: v))
@@ -765,22 +786,22 @@ class _PrintScreenState extends ConsumerState<PrintScreen>
       padding: const EdgeInsets.all(Insets.md),
       children: [
         SwitchListTile(
-          title: const Text('Show Captions'),
-          subtitle: const Text('Include metadata annotations under photos'),
+          title: Text(AppStrings.of(context).printShowCaptions),
+          subtitle: Text(AppStrings.of(context).printShowCaptionsDesc),
           value: config.renderCaptions,
           onChanged: (_) => notifier.toggleCaptions(),
         ),
         if (config.layoutMode == PrintLayoutMode.contactSheet) ...[
           SwitchListTile(
-            title: const Text('Filename'),
+            title: Text(AppStrings.of(context).printFilename),
             value: grid.showFilename,
             onChanged: config.renderCaptions
                 ? (v) => notifier.setGrid(grid.copyWith(showFilename: v))
                 : null,
           ),
           SwitchListTile(
-            title: const Text('EXIF Exposure'),
-            subtitle: const Text('Shutter, aperture, and ISO settings'),
+            title: Text(AppStrings.of(context).printExifExposure),
+            subtitle: Text(AppStrings.of(context).printExifExposureDesc),
             value: grid.showExif,
             onChanged: config.renderCaptions
                 ? (v) => notifier.setGrid(grid.copyWith(showExif: v))

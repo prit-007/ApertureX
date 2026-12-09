@@ -119,7 +119,7 @@ class AppUpdater {
             uri: uri,
           );
         }
-        return response.transform(utf8.decoder).join();
+        return await response.transform(utf8.decoder).join();
       } finally {
         if (client == null) {
           httpClient.close();

@@ -416,6 +416,7 @@ HEIC, a11y, i18n.
 - Video Color Grading & Non-Destructive Trim Studio (ADR 0022). **✅ Landed**.
 - Studio Tethered Shooting & PTP Camera Link (ADR 0023). **✅ Landed**.
 - Soft-proof → print pipeline integration with live gamut warnings. **✅ Landed**.
+- LightCraft-aligned engine & UI parity (Phases 0–13): `EngineError` + `engine_execute` command registry, `StageCache` window/prefetch preview, pure-Rust RLE PackBits PSD / 16-bit Rendered DNG / WebP / JXL / AVIF export encoders + `finish_export_frame`, mask Boolean algebra + Rayon `refine_edges` + `mask_attach` + `MaskEffect` presets, PatchMatch `Remove`/`Fill` + dust/blemish detection, `DenoiseTwin` + `joint_colour_nr`, Guided Upright 1–4 line dialog + `composeUprightManual`, and `Treatment` B&W / `HdrEdit` / `RedEyeSpot` / XMP sidecar controls. **✅ Landed**.
 
 ---
 

@@ -355,5 +355,15 @@ void main() {
       final state2 = container2.read(libraryCatalogProvider);
       expect(state2[originalEntryId('photo_1')]?.rating, 4);
     });
+
+    test('syncFromEngine projects catalog entries from Rust query payload', () async {
+      final catalog = container.read(libraryCatalogProvider.notifier);
+      await catalog.syncFromEngine(
+        queryOverride: (_) async => '[{"id": 42}, {"id": 99}]',
+      );
+      final state = container.read(libraryCatalogProvider);
+      expect(state[originalEntryId('42')], isNotNull);
+      expect(state[originalEntryId('99')], isNotNull);
+    });
   });
 }

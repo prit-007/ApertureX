@@ -161,6 +161,33 @@ Future<ApiGuidedTransformResult> solveGuidedTransform({
   required List<ApiGuideLine> guides,
 }) => RustLib.instance.api.crateApiGeometrySolveGuidedTransform(guides: guides);
 
+/// Composes an automatic Upright mode solve with manual transform sliders into a 3x3 homography.
+Future<Float32List> geometryComposeUprightManual({
+  required int mode,
+  required List<ApiGuideLine> guides,
+  required int width,
+  required int height,
+  required double vertical,
+  required double horizontal,
+  required double rotateDeg,
+  required double aspect,
+  required double scale,
+  required double offsetX,
+  required double offsetY,
+}) => RustLib.instance.api.crateApiGeometryGeometryComposeUprightManual(
+  mode: mode,
+  guides: guides,
+  width: width,
+  height: height,
+  vertical: vertical,
+  horizontal: horizontal,
+  rotateDeg: rotateDeg,
+  aspect: aspect,
+  scale: scale,
+  offsetX: offsetX,
+  offsetY: offsetY,
+);
+
 /// Guide line for upright / guided perspective correction.
 class ApiGuideLine {
   final double x1;
