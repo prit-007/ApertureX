@@ -5,7 +5,7 @@ import 'package:aperturex/ui/common/node_overlay.dart';
 import 'package:aperturex/viewport/canvas_transform.dart';
 import 'package:aperturex/viewport/mask_peek.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

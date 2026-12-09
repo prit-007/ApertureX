@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../ui/common/pro_controls.dart';
 import 'gesture_animation_player.dart';

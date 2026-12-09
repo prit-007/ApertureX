@@ -5,7 +5,7 @@ import 'package:aperturex/color/imported_lut.dart';
 import 'package:aperturex/engine/engine.dart';
 import 'package:aperturex/src/rust/api/advanced.dart' as rust_advanced;
 import 'package:aperturex/ui/common/camera_profile_import_sheet.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

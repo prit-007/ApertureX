@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The coarse stages of a full-res export, in the order they run:
 /// original fetch → decode → Rust render (the long one) → gallery save.
