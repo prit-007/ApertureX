@@ -34,7 +34,7 @@ jobs:
         with:
           # Pinned: this version is the single source of truth — the F-Droid
           # metadata reads it from this file via tool/ci/fdroid_flutter_setup.sh.
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -200,7 +200,7 @@ jobs:
           yes | sdkmanager "ndk;28.2.13676358" "build-tools;36.0.0" \
             || [ "$?" -eq 141 ]
           # Pinned Flutter — same version as analyze-and-test.
-          git clone --depth 1 --branch 3.44.8 \
+          git clone --depth 1 --branch 3.50.2 \
             https://github.com/flutter/flutter.git "$FLUTTER_HOME"
           echo "$FLUTTER_HOME/bin" >> "$GITHUB_PATH"
           "$FLUTTER_HOME/bin/flutter" config --no-analytics
@@ -297,7 +297,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -362,7 +362,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -452,7 +452,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 
@@ -530,7 +530,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.8'
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
 

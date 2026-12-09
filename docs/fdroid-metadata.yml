@@ -61,7 +61,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-armeabi-v7a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -95,7 +95,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-arm64-v8a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -129,7 +129,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-x86_64-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -163,7 +163,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-armeabi-v7a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -197,7 +197,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-arm64-v8a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -231,7 +231,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-x86_64-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -265,7 +265,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-armeabi-v7a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -299,7 +299,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-arm64-v8a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -333,7 +333,7 @@ Builds:
     binary: 
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-x86_64-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -367,7 +367,7 @@ Builds:
     binary:
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-armeabi-v7a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -401,7 +401,7 @@ Builds:
     binary:
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-arm64-v8a-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
@@ -435,7 +435,7 @@ Builds:
     binary:
       https://github.com/prit-007/ApertureX/releases/download/v%v/app-x86_64-release.apk
     srclibs:
-      - flutter@3.44.8
+      - flutter@3.50.2
     rm:
       - app/ios
     prebuild:
