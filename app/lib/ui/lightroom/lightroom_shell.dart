@@ -21,10 +21,13 @@ import '../common/lab_controls.dart';
 import '../common/mask_controls.dart';
 import '../common/optics_controls.dart';
 import '../common/parameter_panel.dart';
+import '../common/pro_controls.dart';
 import '../common/retouch_controls.dart';
 import '../common/tone_curve_editor.dart';
+import '../common/double_exposure_sheet.dart';
+import '../../color/camera_calibration_editor.dart';
+import '../../color/point_color_editor.dart';
 import '../common/app_sheet.dart' show AppSheet, showAppSheet;
-import '../common/pro_controls.dart';
 import 'looks_presets_panel.dart';
 import 'lightroom_common.dart';
 import 'master_tabs_bar.dart';
@@ -48,13 +51,13 @@ typedef AutoToneFn = Future<Map<String, double>?> Function(Uint8List jpeg);
 /// Riverpod provider for Auto Tone analysis, overridable in tests.
 final autoToneProvider = Provider<AutoToneFn>((ref) => AxEngine.autoTone);
 
-enum _LightColorSubTab { light, color, curve, mix, grade }
+enum _LightColorSubTab { light, color, curve, mix, grade, pointColor }
 
-enum _EffectsDetailSubTab { effects, detail, blur, film }
+enum _EffectsDetailSubTab { effects, detail, blur, film, doubleExposure }
 
 enum _CropGeometrySubTab { straighten, transform, perspective }
 
-enum _ProToolsSubTab { retouch, optics, shaderLab }
+enum _ProToolsSubTab { retouch, optics, shaderLab, calibration }
 
 class ActiveSectionNotifier extends Notifier<RecipeSection> {
   @override
@@ -168,6 +171,7 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
           recipe.gradeHighlightLum != 0 ||
           recipe.gradeBlending != 0.5 ||
           recipe.gradeBalance != 0,
+    _LightColorSubTab.pointColor => recipe.pointColors.isNotEmpty,
   };
 
   bool _isEffectsDetailSubTabModified(
@@ -184,6 +188,8 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
     ),
     _EffectsDetailSubTab.blur => isSectionModified(recipe, RecipeSection.blur),
     _EffectsDetailSubTab.film => isSectionModified(recipe, RecipeSection.film),
+    _EffectsDetailSubTab.doubleExposure =>
+        recipe.blurEnabled || recipe.blurAmount != 0 || recipe.blurBackgroundBlur,
   };
 
   bool _isCropGeometrySubTabModified(
@@ -210,6 +216,14 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
     _ProToolsSubTab.retouch => isSectionModified(recipe, RecipeSection.retouch),
     _ProToolsSubTab.optics => isSectionModified(recipe, RecipeSection.optics),
     _ProToolsSubTab.shaderLab => isSectionModified(recipe, RecipeSection.lab),
+    _ProToolsSubTab.calibration =>
+        recipe.calibrationShadowTint != 0 ||
+            recipe.calibrationRedHue != 0 ||
+            recipe.calibrationRedSat != 0 ||
+            recipe.calibrationGreenHue != 0 ||
+            recipe.calibrationGreenSat != 0 ||
+            recipe.calibrationBlueHue != 0 ||
+            recipe.calibrationBlueSat != 0,
   };
 
   int _computeMasterMask(EditRecipe recipe) {
@@ -452,6 +466,14 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                           (1 << _LightColorSubTab.grade.index)) !=
                       0,
                 ),
+                (
+                  'Point Color',
+                  _LightColorSubTab.pointColor,
+                  'pointColor',
+                  (dirtyState.modifiedSubTabMask &
+                          (1 << _LightColorSubTab.pointColor.index)) !=
+                      0,
+                ),
               ],
               current: _lightColorTab,
               hasTabChanges: hasTabChanges,
@@ -480,6 +502,10 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                   ref
                       .read(activeSectionProvider.notifier)
                       .select(RecipeSection.color);
+                } else if (val == _LightColorSubTab.pointColor) {
+                  ref
+                      .read(activeSectionProvider.notifier)
+                      .select(RecipeSection.pointColor);
                 }
               },
             ),
@@ -503,6 +529,19 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
                   child: ColorGradingEditor(),
+                ),
+                _LightColorSubTab.pointColor => Consumer(
+                  builder: (context, ref, _) {
+                    final recipe = ref.watch(recipeControllerProvider).recipe;
+                    return PointColorEditor(
+                      pointColors: recipe.pointColors,
+                      onChanged: (points) {
+                        ref
+                            .read(recipeControllerProvider.notifier)
+                            .setPointColors(points);
+                      },
+                    );
+                  },
                 ),
               },
             ),
@@ -546,6 +585,14 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                           (1 << _EffectsDetailSubTab.film.index)) !=
                       0,
                 ),
+                (
+                  'Double Exposure',
+                  _EffectsDetailSubTab.doubleExposure,
+                  'doubleExposure',
+                  (dirtyState.modifiedSubTabMask &
+                          (1 << _EffectsDetailSubTab.doubleExposure.index)) !=
+                      0,
+                ),
               ],
               current: _effectsDetailTab,
               hasTabChanges: hasTabChanges,
@@ -574,6 +621,10 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                   ref
                       .read(activeSectionProvider.notifier)
                       .select(RecipeSection.detail);
+                } else if (val == _EffectsDetailSubTab.doubleExposure) {
+                  ref
+                      .read(activeSectionProvider.notifier)
+                      .select(RecipeSection.blur);
                 }
               },
             ),
@@ -600,6 +651,23 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                 ),
                 _EffectsDetailSubTab.blur => const BlurControls(),
                 _EffectsDetailSubTab.film => const FilmControls(),
+                _EffectsDetailSubTab.doubleExposure => Consumer(
+                  builder: (context, ref, _) {
+                    final recipe = ref.watch(recipeControllerProvider).recipe;
+                    return DoubleExposureSheet(
+                      layer: recipe.doubleExposure,
+                      onChanged: (layer) {
+                        ref.read(recipeControllerProvider.notifier).loadRecipe(
+                          recipe.copyWith(doubleExposure: layer),
+                          label: 'Double Exposure',
+                        );
+                      },
+                      onPickImage: () {
+                        // Image picking handled by the sheet's own UI
+                      },
+                    );
+                  },
+                ),
               },
             ),
           ],
@@ -701,6 +769,14 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                           (1 << _ProToolsSubTab.shaderLab.index)) !=
                       0,
                 ),
+                (
+                  'Camera Calibration',
+                  _ProToolsSubTab.calibration,
+                  'calibration',
+                  (dirtyState.modifiedSubTabMask &
+                          (1 << _ProToolsSubTab.calibration.index)) !=
+                      0,
+                ),
               ],
               current: _proToolsTab,
               hasTabChanges: hasTabChanges,
@@ -729,6 +805,10 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                   ref
                       .read(activeSectionProvider.notifier)
                       .select(RecipeSection.optics);
+                } else if (val == _ProToolsSubTab.calibration) {
+                  ref
+                      .read(activeSectionProvider.notifier)
+                      .select(RecipeSection.calibration);
                 } else {
                   ref
                       .read(activeSectionProvider.notifier)
@@ -741,6 +821,42 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                 _ProToolsSubTab.retouch => const RetouchControls(),
                 _ProToolsSubTab.optics => const OpticsControls(),
                 _ProToolsSubTab.shaderLab => const LabControls(),
+                _ProToolsSubTab.calibration => Consumer(
+                  builder: (context, ref, _) {
+                    final recipe = ref.watch(recipeControllerProvider).recipe;
+                    return CameraCalibrationEditor(
+                      shadowTint: recipe.calibrationShadowTint,
+                      redHue: recipe.calibrationRedHue,
+                      redSat: recipe.calibrationRedSat,
+                      greenHue: recipe.calibrationGreenHue,
+                      greenSat: recipe.calibrationGreenSat,
+                      blueHue: recipe.calibrationBlueHue,
+                      blueSat: recipe.calibrationBlueSat,
+                      onChanged: ({
+                        shadowTint,
+                        redHue,
+                        redSat,
+                        greenHue,
+                        greenSat,
+                        blueHue,
+                        blueSat,
+                      }) {
+                        ref.read(recipeControllerProvider.notifier).loadRecipe(
+                          recipe.copyWith(
+                            calibrationShadowTint: shadowTint,
+                            calibrationRedHue: redHue,
+                            calibrationRedSat: redSat,
+                            calibrationGreenHue: greenHue,
+                            calibrationGreenSat: greenSat,
+                            calibrationBlueHue: blueHue,
+                            calibrationBlueSat: blueSat,
+                          ),
+                          label: 'Camera Calibration',
+                        );
+                      },
+                    );
+                  },
+                ),
               },
             ),
           ],

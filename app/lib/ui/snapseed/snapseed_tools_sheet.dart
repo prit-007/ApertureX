@@ -22,6 +22,7 @@ import '../common/mask_controls.dart';
 import '../common/optics_controls.dart';
 import '../common/retouch_controls.dart';
 import '../common/tone_curve_editor.dart';
+import '../common/double_exposure_sheet.dart';
 
 enum SnapseedToolType {
   tuneImage,
@@ -44,6 +45,7 @@ enum SnapseedToolType {
   perspective,
   pointColor,
   cameraCalibration,
+  doubleExposure,
 }
 
 class SnapseedFavoriteToolsNotifier extends Notifier<List<SnapseedToolType>> {
@@ -189,6 +191,11 @@ const List<SnapseedToolDef> snapseedToolsList = [
     label: 'Calibration',
     icon: Icons.camera_enhance_outlined,
   ),
+  SnapseedToolDef(
+    id: SnapseedToolType.doubleExposure,
+    label: 'Double Exposure',
+    icon: Icons.layers_outlined,
+  ),
 ];
 
 /// Grouped categorized map of tools for the Snapseed Tools Sheet.
@@ -201,6 +208,7 @@ final Map<String, List<SnapseedToolDef>> snapseedCategorizedTools = {
     snapseedToolsList[16], // Color Grading
     snapseedToolsList[18], // Point Color
     snapseedToolsList[19], // Camera Calibration
+    snapseedToolsList[20], // Double Exposure
   ],
   'Details & Optics': [
     snapseedToolsList[1], // Details
@@ -332,6 +340,29 @@ class SnapseedToolsSheet extends ConsumerWidget {
                     ),
                     label: 'Calibration',
                   );
+                },
+              );
+            },
+          ),
+        );
+      case SnapseedToolType.doubleExposure:
+        _showToolPanel(
+          context,
+          'Double Exposure',
+          Consumer(
+            builder: (context, ref, _) {
+              final recipe = ref.watch(recipeControllerProvider.select((s) => s.recipe));
+              final notifier = ref.read(recipeControllerProvider.notifier);
+              return DoubleExposureSheet(
+                layer: recipe.doubleExposure,
+                onChanged: (layer) {
+                  notifier.loadRecipe(
+                    recipe.copyWith(doubleExposure: layer),
+                    label: 'Double Exposure',
+                  );
+                },
+                onPickImage: () {
+                  // Image picking is handled by the sheet's own UI
                 },
               );
             },
@@ -663,5 +694,6 @@ bool isSnapseedToolModified(EditRecipe recipe, SnapseedToolType id) => switch (i
         recipe.calibrationGreenSat != 0 ||
         recipe.calibrationBlueHue != 0 ||
         recipe.calibrationBlueSat != 0,
+  SnapseedToolType.doubleExposure => recipe.doubleExposure != null,
 };
 
