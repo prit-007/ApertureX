@@ -777,7 +777,7 @@ class ToolLibrary {
         'blurAmount': 0.75,
         'blurFocalPoint': 0.45,
         'blurFocalRange': 0.20,
-        'blurBokehShape': 4.0, // catsEye
+        'blurBokehShape': 5.0, // catsEye
         'blurBokehBoost': 0.40,
         'gradeShadowHue': 0.0,
         'gradeShadowSat': 0.0,

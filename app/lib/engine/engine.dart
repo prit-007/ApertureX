@@ -2852,10 +2852,20 @@ class AxEngine {
   // ── Phase 26: Denoise Model Manager ────────────────────────────────────────
   static Future<String> denoiseModelsList([String payloadJson = '{}']) =>
       rust_denoise.denoiseModelsList(payload: payloadJson);
+  static Future<String> denoiseModelRegister(String payloadJson) =>
+      rust_denoise.denoiseModelRegister(payload: payloadJson);
+  static Future<String> denoiseRegistryInit([String payloadJson = '{}']) =>
+      rust_denoise.denoiseRegistryInit(payload: payloadJson);
   static Future<String> denoiseModelSelect(String payloadJson) =>
       rust_denoise.denoiseModelSelect(payload: payloadJson);
+  static Future<String> denoiseRun(String payloadJson) =>
+      rust_denoise.denoiseRun(payload: payloadJson);
   static Future<String> denoiseProductStatus([String payloadJson = '{}']) =>
       rust_denoise.denoiseProductStatus(payload: payloadJson);
+  static Future<String> denoiseTileGrid(String payloadJson) =>
+      rust_denoise.denoiseTileGrid(payload: payloadJson);
+  static Future<String> denoiseTileWeight(String payloadJson) =>
+      rust_denoise.denoiseTileWeight(payload: payloadJson);
 
   // ── Phase 27: Rust Catalogue Depth ─────────────────────────────────────────
   static Future<String> catalogInit([String payloadJson = '{}']) =>

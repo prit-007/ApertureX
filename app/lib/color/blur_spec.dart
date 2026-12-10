@@ -6,9 +6,9 @@ enum BokehShape {
   pentagon('5 Blade'),
   hexagon('6 Blade'),
   septagon('7 Blade'),
+  swirl('Swirl'),
   catsEye("Cat's Eye"),
-  soapBubble('Soap Bubble'),
-  swirl('Swirl');
+  soapBubble('Soap Bubble');
 
   const BokehShape(this.label);
   final String label;

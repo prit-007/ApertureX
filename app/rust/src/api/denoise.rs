@@ -13,11 +13,11 @@ static REGISTRY: std::sync::Mutex<Option<DenoiserRegistry>> = std::sync::Mutex::
 static CACHE: std::sync::Mutex<Option<ProductCache>> = std::sync::Mutex::new(None);
 
 fn registry() -> std::sync::MutexGuard<'static, Option<DenoiserRegistry>> {
-    REGISTRY.lock().unwrap()
+    REGISTRY.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn cache() -> std::sync::MutexGuard<'static, Option<ProductCache>> {
-    CACHE.lock().unwrap()
+    CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// List all registered denoiser models with their metadata.

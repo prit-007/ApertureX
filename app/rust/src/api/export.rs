@@ -69,7 +69,11 @@ pub fn export_tiff16_linear(
         }
         return crate::raw::export_tiff16_linear(&rgb, width, height, &xmp);
     }
-    crate::raw::export_tiff16_linear(&linear, width, height, &xmp)
+    Err(format!(
+        "linear buffer length mismatch: expected {} bytes, got {}",
+        pixel_count * 4,
+        linear.len()
+    ))
 }
 
 /// Decodes `bytes` (RAW or JPEG) in scene-linear float, applies the full

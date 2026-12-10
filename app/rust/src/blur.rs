@@ -26,9 +26,9 @@ impl BokehShape {
             1 => BokehShape::Pentagon,
             2 => BokehShape::Hexagon,
             3 => BokehShape::Septagon,
-            4 => BokehShape::CatsEye,
-            5 => BokehShape::SoapBubble,
-            6 => BokehShape::Swirl,
+            4 => BokehShape::Swirl,
+            5 => BokehShape::CatsEye,
+            6 => BokehShape::SoapBubble,
             _ => BokehShape::Circle,
         }
     }
@@ -40,9 +40,9 @@ impl BokehShape {
             BokehShape::Pentagon => 1,
             BokehShape::Hexagon => 2,
             BokehShape::Septagon => 3,
-            BokehShape::CatsEye => 4,
-            BokehShape::SoapBubble => 5,
-            BokehShape::Swirl => 6,
+            BokehShape::Swirl => 4,
+            BokehShape::CatsEye => 5,
+            BokehShape::SoapBubble => 6,
         }
     }
 }
@@ -1465,9 +1465,9 @@ mod tests {
         assert_eq!(BokehShape::Pentagon.to_index(), 1);
         assert_eq!(BokehShape::Hexagon.to_index(), 2);
         assert_eq!(BokehShape::Septagon.to_index(), 3);
-        assert_eq!(BokehShape::CatsEye.to_index(), 4);
-        assert_eq!(BokehShape::SoapBubble.to_index(), 5);
-        assert_eq!(BokehShape::Swirl.to_index(), 6);
+        assert_eq!(BokehShape::Swirl.to_index(), 4);
+        assert_eq!(BokehShape::CatsEye.to_index(), 5);
+        assert_eq!(BokehShape::SoapBubble.to_index(), 6);
     }
 
     #[test]

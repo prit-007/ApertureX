@@ -260,7 +260,10 @@ class CubeLut {
 
       if (line.startsWith('#')) {
         final m = RegExp(r'^#\s*(\d{1,2})\s*$').firstMatch(line);
-        if (m != null) bits = int.parse(m.group(1)!);
+        if (m != null) {
+          final bitsStr = m.group(1);
+          if (bitsStr != null) bits = int.parse(bitsStr);
+        }
         continue;
       }
 
