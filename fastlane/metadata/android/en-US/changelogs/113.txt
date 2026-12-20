@@ -1,0 +1,5 @@
+v4.5.0:
+- Full engine parity: persistent EngineSession, disk decode cache, Point Color, Camera Calibration, Double Exposure, Guided Upright, HDR/Pano merge, and offline GeoNames/GPX Place Awareness.
+- Six-language UI (EN/HI/GU/JA/DE/ES), Print Contact Sheet, Video Reel export, and Catalog stacking.
+- Fixed Vivo Android 11 gallery permission race and Settings-return auto-reload.
+- Fixed stretched editor photos by applying EXIF orientation in Rust decode & viewport texture sync.
