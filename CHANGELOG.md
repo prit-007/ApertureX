@@ -2,6 +2,21 @@
 
 All notable changes to **ApertureX** are documented in this file.
 
+## [4.5.0] - 2026-12-20
+
+### Added
+- **Typed Engine Session & Subsystems (#186):** Persistent `EngineSession` command router, disk decode cache with memory-budget eviction, full photo/geometry/mask/spot/facet queries, `DenoiseTwin` FFI blend, OkLCh HSL mixer with 8-point Point Color cap, lensfun/DNG opcode optics, Highlight/Color/PaintOverlay vignettes, Crystal grain, process migration, XMP auto-write, `.dcp` camera profile import, luminance/depth range masks, and stylus pressure/device filtering.
+- **Phases 25–30 Studio Features (#188):** Point Color, Camera Calibration, Double Exposure, Guided Upright Transform, HDR/Panorama merge (`merge::{hdr, pano}`), offline GeoNames reverse-geocoding & GPX tagging, Denoise Manager, Print Auto-Layout & Contact Sheet, Video Reel export, and Catalog stacking/undo/redo sync.
+- **Six-Language Localization (#186):** Complete UI translations for English, Hindi, Gujarati, Japanese, German, and Spanish.
+
+### Fixed
+- **Vivo Android 11 Gallery Permission (#189):** Eliminated startup permission race in `MainActivity.onCreate()`, added `getPermissionState()` and album-list fallbacks in `PhotoGallerySource`, and added `AppLifecycleState.resumed` auto-reload in `GalleryScreen`.
+- **Stretched Editor Images (#189):** Applied EXIF orientation (`1..=8`) in Rust `decode::dimensions` and `decode::decode_rgba`, added `PreviewTextureChannel.resize` / mismatch fallback in `ImageCanvas`, and switched `RawImage` fallback to `BoxFit.contain`.
+- **Code Audit & Wiring (#187):** Fixed Place geocode/GPX parsing and completed Phase 14–24 UI wiring.
+
+### Changed
+- Bumped application version to `4.5.0+11` and Rust crate `rust_lib_aperturex` to `4.5.0`.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

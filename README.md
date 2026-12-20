@@ -1,8 +1,8 @@
 # ApertureX
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Status](https://img.shields.io/badge/status-v0.4.0-blue.svg)](docs/ROADMAP.md)
-[![Latest Release](https://img.shields.io/badge/release-v0.4.0-brightgreen.svg)](https://github.com/prit-007/ApertureX/releases/latest)
+[![Status](https://img.shields.io/badge/status-v4.5.0-blue.svg)](docs/ROADMAP.md)
+[![Latest Release](https://img.shields.io/badge/release-v4.5.0-brightgreen.svg)](https://github.com/prit-007/ApertureX/releases/latest)
 [![F-Droid](https://img.shields.io/badge/F--Droid-Ready%20for%20Publish-blue?logo=fdroid)](https://github.com/prit-007/ApertureX/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Desktop-lightgrey.svg)](#)
 [![Website](https://img.shields.io/badge/website-prit--007.github.io%2FApertureX-6BEAF7)](https://prit-007.github.io/ApertureX/)
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/prit-007/ApertureX/releases/latest"><b>📥 Download Latest APK (v0.4.0)</b></a> •
+  <a href="https://github.com/prit-007/ApertureX/releases/latest"><b>📥 Download Latest APK (v4.5.0)</b></a> •
   <a href="https://prit-007.github.io/ApertureX/"><b>🌐 Interactive Website &amp; Studio Tour</b></a> •
   <a href="docs/ROADMAP.md"><b>🗺️ Roadmap &amp; Features</b></a> •
   <a href="THIRD_PARTY.md"><b>📜 Open-Source Licenses</b></a>
@@ -85,16 +85,14 @@ ApertureX is production-ready for Android devices and available for sideloading,
 
 ---
 
-### 6. What's New in v0.4.0
-- **"Steal the Look" Reference Color & LUT Matcher:** Transfer tonal balance, 3-zone shadow/mid/highlight palette, and saturation from any reference photo in Rust with one-tap `.cube` 3D LUT export.
-- **Broadcast Scopes Drawer:** Swipeable **Histogram → Luma Waveform → RGB Parade → Skin-Tone Vectorscope** computed alongside the graded histogram in Rust.
-- **Optical & Cinema FX Lab:** `Black Pro-Mist`, `CineStill 800T Halation`, `Anamorphic Streak`, and `Orton Glow` alongside VHS, Prism, CRT, and Pixelate.
-- **Neural Object Eraser (`AiTask.inpainting`):** Plug-and-play LaMa Fourier Inpainting ONNX support in the AI Plugin Hub.
-- **Pro Darkroom UX, Parallax Hero History DAG & Cross-Device Input:** 200+ edit DAG lane visualization with per-node A/B compare & `RecipeDiffSheet`, Crop safe-zone overlays (`IG 4:5`, `9:16 Reels`, `Print 3:2`, `Fibonacci`, `Golden Triangle`), AI burst culling (`pickBestInBurst`), desktop mouse scroll-wheel zoom + right-click menu + `J`/`P`/`Z` shortcuts, and foldable hinge-aware / customizable sidebar shells.
+### 6. What's New in v4.5.0
+- **Typed Engine Session, Subsystems & 6-Language UI:** Persistent `EngineSession`, disk decode cache + memory budget eviction, OkLCh HSL mixer, lensfun/DNG opcodes, Highlight/Color/PaintOverlay vignettes, Crystal grain, `.dcp` camera profiles, luminance/depth range masks, stylus pressure/device filtering, and full localization in English, Hindi, Gujarati, Japanese, German, and Spanish.
+- **Studio Color, Merge & Place Awareness (Phases 25–30):** Point Color, Camera Calibration, Double Exposure, Guided Upright, HDR/Panorama `merge::{hdr, pano}`, offline GeoNames reverse-geocoding + GPX tagging, Denoise Manager, Print Contact Sheet, Video Reel export, and Catalog stacking/undo/redo sync.
+- **Android 11 Gallery Permission & EXIF-Accurate Viewport:** Fixed the Vivo Android 11 startup permission race + Settings-return auto-reload, and applied EXIF orientation (`1..=8`) in Rust decode + texture resize guards so portrait/rotated photos never appear stretched in the editor.
 
 ---
 
-> **Status: v0.4.0 (Release).** Verified across 1,563 Dart tests, 475 Rust tests (467 unit + 1 controls smoke + 7 golden fixture corpus tests), and 0 analyzer issues. See [`CHANGELOG.md`](CHANGELOG.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and [`docs/PARITY.md`](docs/PARITY.md).
+> **Status: v4.5.0 (Release).** See [`CHANGELOG.md`](CHANGELOG.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and [`docs/PARITY.md`](docs/PARITY.md).
 
 > **Naming:** the product is **ApertureX** and every identifier is canonical:
 > Dart package `aperturex`, applicationId/bundle id `com.devparadise.aperturex`,
