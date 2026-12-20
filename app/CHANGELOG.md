@@ -4,6 +4,24 @@ All notable changes to ApertureX are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [4.5.0] - 2026-12-20
+
+Full Lightcraft→ApertureX engine parity, six-language localization, Android 11 gallery permission fix, and EXIF-accurate editor viewport.
+
+### Added
+- **Typed Engine Session & Subsystems (#186):** Persistent `EngineSession` command router, disk-backed decode cache with memory-budget eviction, full `api/query.rs` photo/geometry/mask/spot/facet queries, `DenoiseTwin` FFI blend, OkLCh partition-of-unity HSL mixer with 8-point Color cap, lensfun/DNG opcode optics, Highlight/Color/PaintOverlay vignette styles, Crystal grain, process-version migration, XMP auto-write, `.dcp` camera profile import, luminance/depth range masks, and stylus `PointerDeviceKind` + pressure support.
+- **Phases 25–30 Studio Features (#188):** Point Color, Camera Calibration (Shadows Tint + RGB Primary Hue/Sat), Double Exposure (`blend_frames` in Rust + export pipeline), Guided Upright Transform, HDR/Panorama merge via `merge::{hdr, pano}`, Place Awareness offline reverse-geocoding (GeoNames) + GPX track matching, Denoise Manager, Print Auto-Layout & Contact Sheet, Video Reel frame-sequence export, and Catalog stacking/undo/redo sync.
+- **Six-Language Localization (#186):** Full UI localization across English, Hindi, Gujarati, Japanese, German, and Spanish (`i18n_guard_test.dart` enforced).
+- **CI & Bridge Verification:** Per-function `bridge_coverage_test.rs`, export format validity checks (`WebP`, `JPEG XL`, `AVIF`, `HEIC`), and `material_ui` migration.
+
+### Fixed
+- **Vivo Android 11 Gallery Permission (#189):** Removed concurrent `requestStoragePermissionIfNeeded()` race in `MainActivity.onCreate()`, added explicit `RequestType.image` + `getPermissionState()` & album-list fallback in `PhotoGallerySource`, updated `GalleryController` permission state on retry, and added `WidgetsBindingObserver` auto-reload on `AppLifecycleState.resumed`.
+- **Stretched Editor Images (#189):** Applied EXIF orientation (`1..=8`) in Rust `decode::dimensions` and `decode::decode_rgba`, added `PreviewTextureChannel.resize` + dimension-mismatch fallback in `ImageCanvas`, and switched `RawImage` fallback to `BoxFit.contain`.
+- **Code Audit Fixes (#187):** Resolved Place geocode tab/comma delimiter detection, GPX closing-tag parsing, and remaining Phase 14–24 UI wiring gaps.
+
+### Changed
+- Bumped application version to `4.5.0+11` and Rust crate `rust_lib_aperturex` to `4.5.0`.
+
 ## [0.4.0] - 2026-11-29
 
 Pro Darkroom UI/UX overhaul, telephoto/Russian lens bokeh, and Rust ROI optimization.
