@@ -51,6 +51,28 @@ class PreviewTextureChannel {
     }
   }
 
+  /// Resizes an already-created platform texture so its surface buffer
+  /// matches the latest rendered frame dimensions. Returns `false` when
+  /// unsupported or if resizing fails (caller should drop to fallback).
+  static Future<bool> resize({
+    required int textureId,
+    required int width,
+    required int height,
+  }) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('resize', <String, Object?>{
+        'textureId': textureId,
+        'width': width,
+        'height': height,
+      });
+      return ok ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Tells the engine a new frame is waiting in the bound texture.
   ///
   /// Required on iOS: a raw `CVPixelBuffer` write is invisible to the engine,

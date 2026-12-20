@@ -73,11 +73,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // Android 10 (API 29) and below require READ_EXTERNAL_STORAGE at runtime.
-    // Android 13+ (API 33) uses READ_MEDIA_IMAGES via the photo_manager plugin.
+    // Runtime media permissions are requested by photo_manager via
+    // requestPermissionExtend() so there is no concurrent requestPermissions()
+    // race on Android 10–12L (API 29–32).
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        requestStoragePermissionIfNeeded()
         enableHighRefreshRate()
     }
 
@@ -163,6 +163,7 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         "create" -> createTexture(flutterEngine, call.argument("width"), call.argument("height"), result)
                         "bind" -> bindTexture(call.argument("textureId"), call.argument("handle"), result)
+                        "resize" -> resizeTexture(call.argument("textureId"), call.argument("width"), call.argument("height"), result)
                         "dispose" -> disposeTexture(call.argument("textureId"), result)
                         else -> result.notImplemented()
                     }
@@ -304,6 +305,28 @@ class MainActivity : FlutterActivity() {
             0L
         }
         result.success(ptr != 0L)
+    }
+
+    private fun resizeTexture(
+        textureIdArg: Number?,
+        widthArg: Int?,
+        heightArg: Int?,
+        result: MethodChannel.Result,
+    ) {
+        val producer = producers[textureIdArg?.toLong()]
+        val width = widthArg ?: 0
+        val height = heightArg ?: 0
+        if (producer == null || width <= 0 || height <= 0) {
+            result.success(false)
+            return
+        }
+        try {
+            producer.setSize(width, height)
+            result.success(true)
+        } catch (t: Throwable) {
+            NativeLog.record("texture resize failed", t, level = "warning")
+            result.success(false)
+        }
     }
 
     private fun disposeTexture(textureIdArg: Number?, result: MethodChannel.Result) {

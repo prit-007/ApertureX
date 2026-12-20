@@ -159,17 +159,58 @@ pub struct DecodedLinear {
     pub data: Vec<f32>,
 }
 
-/// Reads the JPEG dimensions without producing a pixel buffer.
+/// Reads the JPEG display dimensions (with EXIF orientation applied) without
+/// producing a pixel buffer.
 pub fn dimensions(data: &[u8]) -> Result<(usize, usize), String> {
     let mut decoder = JpegDecoder::new(Cursor::new(data));
     decoder
         .decode_headers()
         .map_err(|e| format!("jpeg header: {e:?}"))?;
     let info = decoder.info().ok_or("jpeg: no image info")?;
-    Ok((info.width as usize, info.height as usize))
+    let (w, h) = (info.width as usize, info.height as usize);
+    if matches!(crate::exif::parse_orientation(data), Some(5..=8)) {
+        Ok((h, w))
+    } else {
+        Ok((w, h))
+    }
 }
 
-/// Decodes a JPEG into a full RGBA8 buffer.
+/// Applies EXIF orientation (values 1..=8) to an RGBA8 image buffer so pixels
+/// are always in upright display orientation.
+fn apply_exif_orientation(img: DecodedImage, orientation: u16) -> DecodedImage {
+    let w = img.width;
+    let h = img.height;
+    if w == 0 || h == 0 || orientation <= 1 || orientation > 8 {
+        return img;
+    }
+    let (out_w, out_h) = if orientation >= 5 { (h, w) } else { (w, h) };
+    let mut out = vec![0u8; out_w * out_h * 4];
+    let src = &img.rgba;
+    for y in 0..h {
+        for x in 0..w {
+            let (dx, dy) = match orientation {
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (h - 1 - y, x),
+                7 => (h - 1 - y, w - 1 - x),
+                8 => (y, w - 1 - x),
+                _ => (x, y),
+            };
+            let s = (y * w + x) * 4;
+            let d = (dy * out_w + dx) * 4;
+            out[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    DecodedImage {
+        width: out_w,
+        height: out_h,
+        rgba: out,
+    }
+}
+
+/// Decodes a JPEG into an upright RGBA8 buffer (with EXIF orientation applied).
 pub fn decode_rgba(data: &[u8]) -> Result<DecodedImage, String> {
     let options = DecoderOptions::new_safe().jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = JpegDecoder::new_with_options(Cursor::new(data), options);
@@ -190,11 +231,13 @@ pub fn decode_rgba(data: &[u8]) -> Result<DecodedImage, String> {
             rgba.len()
         ));
     }
-    Ok(DecodedImage {
+    let decoded = DecodedImage {
         width,
         height,
         rgba,
-    })
+    };
+    let orientation = crate::exif::parse_orientation(data).unwrap_or(1);
+    Ok(apply_exif_orientation(decoded, orientation))
 }
 
 #[cfg(test)]
@@ -436,5 +479,94 @@ mod tests {
         assert_eq!(cropped.width, 8);
         assert_eq!(cropped.height, 8);
         assert_eq!(cropped.data.len(), 8 * 8 * 4);
+    }
+
+    fn jpeg_with_orientation(w: u16, h: u16, rgb: &[u8], orientation: u16) -> Vec<u8> {
+        let jpeg = encode_test_jpeg(w, h, rgb);
+        let tiff = vec![
+            b'I',
+            b'I',
+            0x2A,
+            0x00,
+            0x08,
+            0x00,
+            0x00,
+            0x00,
+            0x01,
+            0x00,
+            0x12,
+            0x01,
+            0x03,
+            0x00,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            (orientation & 0xFF) as u8,
+            (orientation >> 8) as u8,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+        ];
+        let payload_len = (2 + 6 + tiff.len()) as u16;
+        let mut app1 = Vec::with_capacity(4 + 6 + tiff.len());
+        app1.extend_from_slice(&[0xFF, 0xE1]);
+        app1.extend_from_slice(&payload_len.to_be_bytes());
+        app1.extend_from_slice(b"Exif\0\0");
+        app1.extend_from_slice(&tiff);
+        crate::exif::inject_app1(jpeg, &app1)
+    }
+
+    #[test]
+    fn exif_orientation_swaps_dimensions_and_rotates_pixels() {
+        // 32x16 landscape image with a bright red top-left quadrant (16x8)
+        // and dark blue everywhere else so orientation is unambiguous after JPEG compression.
+        let (w, h) = (32u16, 16u16);
+        let mut rgb = Vec::with_capacity(w as usize * h as usize * 3);
+        for y in 0..h {
+            for x in 0..w {
+                if x < 16 && y < 8 {
+                    rgb.extend_from_slice(&[240, 20, 20]);
+                } else {
+                    rgb.extend_from_slice(&[20, 20, 200]);
+                }
+            }
+        }
+
+        // Orientation 6 (90 deg CW): 32x16 -> 16x32, top-left becomes top-right.
+        let j6 = jpeg_with_orientation(w, h, &rgb, 6);
+        assert_eq!(dimensions(&j6).unwrap(), (16, 32));
+        let d6 = decode_rgba(&j6).unwrap();
+        assert_eq!((d6.width, d6.height), (16, 32));
+        let tr = (4 * 16 + 12) * 4;
+        assert!(
+            d6.rgba[tr] > 180 && d6.rgba[tr + 2] < 80,
+            "expected red at top-right"
+        );
+
+        // Orientation 8 (270 deg CW): 32x16 -> 16x32, top-left becomes bottom-left.
+        let j8 = jpeg_with_orientation(w, h, &rgb, 8);
+        assert_eq!(dimensions(&j8).unwrap(), (16, 32));
+        let d8 = decode_rgba(&j8).unwrap();
+        assert_eq!((d8.width, d8.height), (16, 32));
+        let bl = (28 * 16 + 4) * 4;
+        assert!(
+            d8.rgba[bl] > 180 && d8.rgba[bl + 2] < 80,
+            "expected red at bottom-left"
+        );
+
+        // Orientation 3 (180 deg): 32x16 -> 32x16, top-left becomes bottom-right.
+        let j3 = jpeg_with_orientation(w, h, &rgb, 3);
+        assert_eq!(dimensions(&j3).unwrap(), (32, 16));
+        let d3 = decode_rgba(&j3).unwrap();
+        assert_eq!((d3.width, d3.height), (32, 16));
+        let br = (12 * 32 + 28) * 4;
+        assert!(
+            d3.rgba[br] > 180 && d3.rgba[br + 2] < 80,
+            "expected red at bottom-right"
+        );
     }
 }

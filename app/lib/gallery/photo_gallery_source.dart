@@ -23,12 +23,30 @@ class PhotoGallerySource implements GallerySource {
     _entityCache[id] = entity;
   }
 
+  static const PermissionRequestOption _permissionOption =
+      PermissionRequestOption(
+        androidPermission: AndroidPermission(
+          type: RequestType.image,
+          mediaLocation: false,
+        ),
+      );
+
   /// Requests photo access. Re-calling after a denial re-prompts on Android
   /// (where the OS allows it); when it is permanently denied the app should
   /// send the user to settings instead ([openAppSettings]).
   @override
   Future<GalleryPermission> requestPermission() async {
-    final result = await PhotoManager.requestPermissionExtend();
+    var result = await PhotoManager.requestPermissionExtend(
+      requestOption: _permissionOption,
+    );
+    if (!result.isAuth && !result.hasAccess) {
+      // On some OEM Android 11 ROMs (e.g. Vivo Funtouch OS), a concurrent or
+      // just-completed Settings grant can lag behind requestPermissionExtend;
+      // re-check the live permission state before reporting denied.
+      result = await PhotoManager.getPermissionState(
+        requestOption: _permissionOption,
+      );
+    }
     if (result.isAuth || result.hasAccess) {
       return result.isLimited
           ? GalleryPermission.limited
@@ -103,7 +121,24 @@ class PhotoGallerySource implements GallerySource {
         onlyAll: true,
         filterOption: filterOption,
       );
-      return recent.isEmpty ? null : recent.first;
+      if (recent.isNotEmpty && await recent.first.assetCountAsync > 0) {
+        return recent.first;
+      }
+      // Fallback for OEM MediaStore quirks where `onlyAll: true` omits or
+      // returns an empty virtual bucket even though image albums exist.
+      final allPaths = await PhotoManager.getAssetPathList(
+        type: RequestType.image,
+        filterOption: filterOption,
+      );
+      for (final p in allPaths) {
+        if (p.isAll && await p.assetCountAsync > 0) return p;
+      }
+      for (final p in allPaths) {
+        if (await p.assetCountAsync > 0) return p;
+      }
+      return recent.isNotEmpty
+          ? recent.first
+          : (allPaths.isNotEmpty ? allPaths.first : null);
     }
     final paths = await PhotoManager.getAssetPathList(
       type: RequestType.image,

@@ -176,6 +176,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   /// is active (the Rust render path doesn't carry an external atlas), so the
   /// shader path keeps imported-LUT support.
   int? _textureId;
+  int _textureW = 0;
+  int _textureH = 0;
   bool _useTexture = false;
 
   ui.Image? _lut;
@@ -800,6 +802,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       return;
     }
     _textureId = tex;
+    _textureW = width;
+    _textureH = height;
   }
 
   /// Texture delivery is used only when a texture is bound, zeroCopy is enabled,
@@ -1673,6 +1677,25 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       // SurfaceProducer watches its own queue; the call is a no-op there).
       final textureId = _textureId;
       if (textureId != null) {
+        if (size.width != _textureW || size.height != _textureH) {
+          final resized = await PreviewTextureChannel.resize(
+            textureId: textureId,
+            width: size.width,
+            height: size.height,
+          );
+          if (!mounted || token != _bakeToken) return;
+          if (resized) {
+            _textureW = size.width;
+            _textureH = size.height;
+          } else {
+            // Surface dimensions differ from rendered frame; fall back to
+            // shader path so the image is never stretched.
+            _dropTexture();
+            if (baseChanged) await _rebuildBase(recipe, token);
+            if (gradeChanged) await _rebuildLut(recipe, token);
+            return;
+          }
+        }
         unawaited(PreviewTextureChannel.frameAvailable(textureId));
       }
       setState(() {
@@ -1697,6 +1720,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   void _dropTexture() {
     final id = _textureId;
     _textureId = null;
+    _textureW = 0;
+    _textureH = 0;
     _useTexture = false;
     _baseRgba = null;
     if (!_disposed && mounted) {
@@ -1914,7 +1939,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                       if (lut == null) {
                         return SizedBox.fromSize(
                           size: fitted,
-                          child: RawImage(image: proxySource, fit: BoxFit.fill),
+                          child: RawImage(
+                            image: proxySource,
+                            fit: BoxFit.contain,
+                          ),
                         );
                       }
                       return CustomPaint(
