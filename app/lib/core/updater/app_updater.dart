@@ -12,7 +12,7 @@ typedef ReleaseJsonFetcher = Future<String> Function();
 
 /// Client for checking GitHub Releases and downloading OTA updates for ApertureX.
 class AppUpdater {
-  static const String currentVersion = '0.4.0+10';
+  static const String currentVersion = '4.5.0+11';
   static const String githubRepo = 'prit-007/ApertureX';
 
   /// Dynamically extracts the app version from [PackageInfo] with fallback.
