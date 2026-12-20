@@ -73,7 +73,7 @@ class GalleryScreen extends ConsumerStatefulWidget {
 }
 
 class _GalleryScreenState extends ConsumerState<GalleryScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   GalleryScope _scope = GalleryScope.photos;
 
   /// Non-null while a batch export runs — owns the cooperative cancel and
@@ -104,6 +104,7 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _navFade = AnimationController(
       vsync: this,
       value: 1.0,
@@ -119,9 +120,21 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _folderWatcher?.dispose();
     _navFade.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final galleryState = ref.read(galleryControllerProvider);
+      if (galleryState.permissionDenied ||
+          (galleryState.assets.isEmpty && !galleryState.loading)) {
+        ref.read(galleryControllerProvider.notifier).load();
+      }
+    }
   }
 
   GallerySource get _source => ref.read(gallerySourceProvider);

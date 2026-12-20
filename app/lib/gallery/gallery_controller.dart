@@ -122,6 +122,7 @@ class GalleryController extends Notifier<GalleryState> {
       state = state.copyWith(
         assets: assets,
         loading: false,
+        permission: permission,
       );
 
       // Background: load album metadata without blocking the first frame.
