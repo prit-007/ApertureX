@@ -48,11 +48,16 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     container.dispose();
-    if (await tempDir.exists()) {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (!await tempDir.exists()) break;
       try {
         await tempDir.delete(recursive: true);
+        break;
       } on PathNotFoundException {
-        // A file the worker cleaned up concurrently vanished first.
+        break;
+      } on FileSystemException {
+        // An unawaited manifest write may still be flushing inside queueDir.
+        await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     }
   });
