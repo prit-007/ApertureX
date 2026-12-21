@@ -98,7 +98,7 @@ class MasterTabsBar extends ConsumerWidget {
     }
 
     return SizedBox(
-      height: 40,
+      height: 36,
       child: ListView(
         key: const Key('lightroom-master-tabs-bar'),
         controller: scrollController,

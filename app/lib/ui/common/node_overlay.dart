@@ -614,19 +614,46 @@ class NodeOverlayState extends ConsumerState<NodeOverlay> {
     final layers = ref.read(recipeControllerProvider).recipe.layers;
     if (selectedIdx != null &&
         selectedIdx >= 0 &&
-        selectedIdx < layers.length &&
-        layers[selectedIdx].maskKind == MaskKind.luminance) {
+        selectedIdx < layers.length) {
       final layer = layers[selectedIdx];
-      final sampler = ref.read(pixelSamplerProvider);
-      final luma = sampler?.call(n.dx, n.dy) ?? ((n.dx + n.dy) / 2.0).clamp(0.0, 1.0);
-      final lo = (luma - 0.08).clamp(0.0, 1.0);
-      final hi = (luma + 0.08).clamp(0.0, 1.0);
-      ref.read(recipeControllerProvider.notifier).updateLayerAt(
-        selectedIdx,
-        layer.withLumaBand(min: lo, max: hi, featherLo: 0.12, featherHi: 0.12),
-      );
-      HapticFeedback.selectionClick();
-      return;
+      if (layer.maskKind == MaskKind.luminance) {
+        final sampler = ref.read(pixelSamplerProvider);
+        final luma = sampler?.call(n.dx, n.dy) ?? ((n.dx + n.dy) / 2.0).clamp(0.0, 1.0);
+        final lo = (luma - 0.08).clamp(0.0, 1.0);
+        final hi = (luma + 0.08).clamp(0.0, 1.0);
+        ref.read(recipeControllerProvider.notifier).updateLayerAt(
+          selectedIdx,
+          layer.withLumaBand(min: lo, max: hi, featherLo: 0.12, featherHi: 0.12),
+        );
+        HapticFeedback.selectionClick();
+        return;
+      }
+      if (layer.maskKind == MaskKind.colorRange) {
+        final rgbSampler = ref.read(pixelRgbSamplerProvider);
+        final rgb = rgbSampler?.call(n.dx, n.dy);
+        if (rgb != null && rgb.length >= 3) {
+          final hsv = HSVColor.fromColor(
+            Color.fromARGB(
+              255,
+              (rgb[0] * 255).round().clamp(0, 255),
+              (rgb[1] * 255).round().clamp(0, 255),
+              (rgb[2] * 255).round().clamp(0, 255),
+            ),
+          );
+          ref.read(recipeControllerProvider.notifier).updateLayerAt(
+            selectedIdx,
+            layer.withColorRange(
+              targetHue: hsv.hue,
+              satMin: (hsv.saturation - 0.2).clamp(0.0, 1.0),
+              satMax: (hsv.saturation + 0.2).clamp(0.0, 1.0),
+              lumMin: (hsv.value - 0.25).clamp(0.0, 1.0),
+              lumMax: (hsv.value + 0.25).clamp(0.0, 1.0),
+            ),
+          );
+          HapticFeedback.selectionClick();
+          return;
+        }
+      }
     }
 
     final controller = ref.read(recipeControllerProvider.notifier);

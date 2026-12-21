@@ -10,6 +10,7 @@ import '../../edit/parameter.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
+import '../../color/tat.dart' show tatModeProvider;
 import '../../viewport/mask_peek.dart' show rubyPeeksEnabledProvider;
 import '../../viewport/soft_proofing.dart';
 import '../common/blur_controls.dart';
@@ -539,6 +540,9 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
                         ref
                             .read(recipeControllerProvider.notifier)
                             .setPointColors(points);
+                      },
+                      onPickFromImage: () {
+                        ref.read(tatModeProvider.notifier).toggle();
                       },
                     );
                   },

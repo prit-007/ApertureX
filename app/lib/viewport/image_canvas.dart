@@ -133,8 +133,9 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   /// Settled preview LUT matches export LUT resolution (65³) for parity.
   static const int _previewLutSize = 65;
 
-  /// High-fidelity 33³ LUT during active gesture drags (<0.4ms bake, zero banding).
-  static const int _scrubLutSize = 33;
+  /// High-fidelity 25³ LUT during active gesture drags (~2.3x faster bake &
+  /// GPU upload than 33³); settles to 65³ 80ms after release.
+  static const int _scrubLutSize = 25;
 
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
@@ -1329,7 +1330,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
 
     if ((baseChanged || _activeLutSize != _previewLutSize) && !forceFullRes) {
       _settleDebounce?.cancel();
-      _settleDebounce = Timer(const Duration(milliseconds: 120), () {
+      _settleDebounce = Timer(const Duration(milliseconds: 80), () {
         if (!_disposed && mounted) {
           _settleFullRes();
         }
@@ -1357,17 +1358,15 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       return;
     }
 
-    // Base changes (spatial warp, crop, retouch): throttle to 16ms (1 vsync frame)
-    // rather than dragging behind an aggressive trailing-debounce.
+    // Execute immediately on the leading edge; any ticks arriving while
+    // `_baking` is true are coalesced into `_pendingRecipe` and flushed in
+    // `finally` with zero extra timer delay.
     _debounce?.cancel();
-    _debounce = Timer(
-      const Duration(milliseconds: 16),
-      () => _rebake(
-        recipe,
-        baseChanged: baseChanged,
-        gradeChanged: gradeChanged,
-        forceFullRes: forceFullRes,
-      ),
+    _rebake(
+      recipe,
+      baseChanged: baseChanged,
+      gradeChanged: gradeChanged,
+      forceFullRes: forceFullRes,
     );
   }
 
@@ -1455,10 +1454,14 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           forceFullRes: forceFullRes,
         );
       } else {
-        if (baseChanged) {
+        if (baseChanged && gradeChanged) {
+          await Future.wait([
+            _rebuildBase(recipe, token, forceFullRes: forceFullRes),
+            _rebuildLut(recipe, token, forceFullRes: forceFullRes),
+          ]);
+        } else if (baseChanged) {
           await _rebuildBase(recipe, token, forceFullRes: forceFullRes);
-        }
-        if (gradeChanged) {
+        } else if (gradeChanged) {
           await _rebuildLut(recipe, token, forceFullRes: forceFullRes);
         }
       }
@@ -1531,11 +1534,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       image.dispose();
       return;
     }
-    final keepRgba = ref.read(tatModeProvider);
     setState(() {
       _baseImage?.dispose();
       _baseImage = image;
-      _baseRgba = keepRgba ? frame.rgba : null;
+      _baseRgba = frame.rgba;
       _baseW = frame.width;
       _baseH = frame.height;
       _isBaseProxy = useFastProxy;

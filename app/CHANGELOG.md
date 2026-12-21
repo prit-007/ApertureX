@@ -4,6 +4,17 @@ All notable changes to ApertureX are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [4.5.1] - 2026-12-21
+
+### Fixed
+- **Editor Preview Aspect Ratio & Ruby Peeks / TAT:** Defaulted `ZeroCopyTextureSettings` (`zeroCopyTextureProvider`) to `false` so normal display uses the same GPU 3D-LUT `CanvasPainter` (`lut.frag`) path as the Before compare view, eliminating Android `SurfaceProducer` vertical stretching and keeping `_lut` and `_baseRgba` available for Ruby Peeks and Color Picker sampling.
+- **Lightroom Bottom Sheet Usability:** Removed the rigid `75%` canvas `minHeight` floor in `app_shell.dart` and updated `_sheetFractions` (`peek: 0.28`, `half: 0.42`, `full: 0.72`, `_minPeekHeight: 220.0`) with sleeker header bars (`36/34/30px`) so sliders are immediately visible, draggable, and scrollable.
+- **Color Range & Point Color Eyedroppers:** Added `MaskKind.colorRange` sampling to `NodeOverlay._place()` and wired `onPickFromImage` in `PointColorEditor`.
+
+### Changed
+- **Lower Scrub-to-Display Latency:** Removed the 16ms `Timer` on `baseChanged` in `ImageCanvas._scheduleRebake`, lowered `_scrubLutSize` to `25` with an `80ms` settle debounce, and parallelized `_rebuildBase` + `_rebuildLut` via `Future.wait`.
+- Bumped application version to `4.5.1+12` and Rust crate `rust_lib_aperturex` to `4.5.1`.
+
 ## [4.5.0] - 2026-12-20
 
 Full Lightcraft→ApertureX engine parity, six-language localization, Android 11 gallery permission fix, and EXIF-accurate editor viewport.

@@ -81,7 +81,7 @@ class SubTabs<T> extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: SizedBox(
-        height: 34,
+        height: 30,
         child: Row(
           children: [
             Expanded(

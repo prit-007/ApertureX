@@ -8,10 +8,12 @@ class PointColorEditor extends StatefulWidget {
     super.key,
     required this.pointColors,
     required this.onChanged,
+    this.onPickFromImage,
   });
 
   final List<PointColorDef> pointColors;
   final ValueChanged<List<PointColorDef>> onChanged;
+  final VoidCallback? onPickFromImage;
 
   @override
   State<PointColorEditor> createState() => _PointColorEditorState();
@@ -88,6 +90,13 @@ class _PointColorEditorState extends State<PointColorEditor> {
             children: [
               Text('Color Targets', style: theme.textTheme.titleSmall),
               const Spacer(),
+              if (widget.onPickFromImage != null)
+                IconButton(
+                  key: const Key('pick-point-color-btn'),
+                  icon: const Icon(Icons.colorize, size: 20),
+                  tooltip: 'Pick Color from Image',
+                  onPressed: widget.onPickFromImage,
+                ),
               IconButton(
                 key: const Key('add-another-point-color-btn'),
                 icon: const Icon(Icons.add_circle_outline),

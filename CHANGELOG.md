@@ -2,6 +2,17 @@
 
 All notable changes to **ApertureX** are documented in this file.
 
+## [4.5.1] - 2026-12-21
+
+### Fixed
+- **Editor Aspect Ratio, Ruby Peeks & Color Picker:** Defaulted `zeroCopyTextureProvider` to `false` so normal display matches Before compare via `CanvasPainter` (`lut.frag`) with `_baseRgba` always populated.
+- **Lightroom Bottom Sheet UX:** Removed the 75% canvas `minHeight` floor, adjusted `_sheetFractions` (`0.28 / 0.42 / 0.72`), and compacted header bars so controls are visible and scrollable.
+- **Color Range & Point Color Eyedroppers:** Wired `MaskKind.colorRange` tap sampling in `NodeOverlay` and `onPickFromImage` in `PointColorEditor`.
+
+### Changed
+- **Faster Scrubbing:** Leading-edge spatial rebake (0ms timer), `25³` scrub LUT (`80ms` settle), and parallel base + LUT rebuilds.
+- Bumped application version to `4.5.1+12` and Rust crate `rust_lib_aperturex` to `4.5.1`.
+
 ## [4.5.0] - 2026-12-20
 
 ### Added
