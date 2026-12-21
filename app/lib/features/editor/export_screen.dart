@@ -512,25 +512,30 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SegmentedButton<String>(
-                    segments: [
-                      const ButtonSegment(value: 'jpeg', label: Text('JPEG')),
-                      ButtonSegment(value: 'heic', label: Text(AppStrings.of(context).exportFormatHeif)),
-                      const ButtonSegment(value: 'webp', label: Text('WebP')),
-                      const ButtonSegment(value: 'jxl', label: Text('JXL')),
-                      const ButtonSegment(value: 'png', label: Text('PNG')),
-                      ButtonSegment(value: 'tiff16', label: Text(AppStrings.of(context).exportFormatTiff16)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final entry in <(String, String)>[
+                      ('jpeg', 'JPEG'),
+                      ('heic', AppStrings.of(context).exportFormatHeif),
+                      ('png', 'PNG'),
+                      ('tiff16', AppStrings.of(context).exportFormatTiff16),
+                      ('webp', AppStrings.of(context).exportFormatWebp),
+                      ('jxl', AppStrings.of(context).exportFormatJxl),
                       if (widget.isRaw)
-                        ButtonSegment(value: 'dng', label: Text(AppStrings.of(context).exportFormatRawDng)),
-                    ],
-                    selected: {_selectedFormat},
-                    onSelectionChanged: (set) {
-                      setState(() => _selectedFormat = set.first);
-                      brandingNotifier.setFormat(set.first);
-                    },
-                  ),
+                        ('dng', AppStrings.of(context).exportFormatRawDng),
+                    ])
+                      ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: _selectedFormat == entry.$1,
+                        onSelected: (selected) {
+                          if (!selected) return;
+                          setState(() => _selectedFormat = entry.$1);
+                          brandingNotifier.setFormat(entry.$1);
+                        },
+                      ),
+                  ],
                 ),
                 if (_selectedFormat == 'heic') ...[
                   Padding(

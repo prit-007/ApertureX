@@ -10,6 +10,7 @@ import '../../edit/parameter.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
+import '../../src/rust/api/color.dart' as rust_color;
 import '../../color/tat.dart' show tatModeProvider;
 import '../../viewport/mask_peek.dart' show rubyPeeksEnabledProvider;
 import '../../viewport/soft_proofing.dart';
@@ -49,8 +50,38 @@ const _masterTabLabel = masterTabLabel;
 /// Function signature for the Auto Tone analyzer, overridable in tests.
 typedef AutoToneFn = Future<Map<String, double>?> Function(Uint8List jpeg);
 
-/// Riverpod provider for Auto Tone analysis, overridable in tests.
-final autoToneProvider = Provider<AutoToneFn>((ref) => AxEngine.autoTone);
+/// Riverpod provider for Auto Tone analysis (uses face-aware YuNet weighting
+/// when available, falling back to global auto-tone), overridable in tests.
+final autoToneProvider = Provider<AutoToneFn>((ref) => (bytes) async {
+      try {
+        final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+        final detected = await AxEngine.detectFaces(
+          decoded.rgba,
+          width: decoded.width,
+          height: decoded.height,
+        );
+        if (detected.isNotEmpty) {
+          final faces = [
+            for (final f in detected)
+              rust_color.FaceBox(cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry),
+          ];
+          final faceAware = await AxEngine.autoToneWithFaces(
+            jpeg: bytes,
+            faces: faces,
+          );
+          if (faceAware != null) return faceAware;
+        }
+      } catch (e, st) {
+        axLog(
+          LogDomain.engine,
+          'autoToneWithFaces fallback to global autoTone: $e',
+          level: LogLevel.debug,
+          error: e.toString(),
+          stack: st.toString(),
+        );
+      }
+      return AxEngine.autoTone(bytes);
+    });
 
 enum _LightColorSubTab { light, color, curve, mix, grade, pointColor }
 
