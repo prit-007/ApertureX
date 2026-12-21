@@ -174,12 +174,42 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     ),
                   ],
                 ),
-                TextButton(
-                  onPressed: _finish,
-                  child: Text(
-                    isLastPage ? 'Close' : 'Skip',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: const Key('onboarding-theme-toggle'),
+                      tooltip: switch (currentTheme) {
+                        ThemeMode.system => 'Theme: System',
+                        ThemeMode.light => 'Theme: Light',
+                        ThemeMode.dark => 'Theme: Dark',
+                      },
+                      icon: Icon(
+                        switch (currentTheme) {
+                          ThemeMode.system => Icons.brightness_auto_outlined,
+                          ThemeMode.light => Icons.light_mode_outlined,
+                          ThemeMode.dark => Icons.dark_mode_outlined,
+                        },
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      onPressed: () {
+                        final next = switch (currentTheme) {
+                          ThemeMode.system => ThemeMode.light,
+                          ThemeMode.light => ThemeMode.dark,
+                          ThemeMode.dark => ThemeMode.system,
+                        };
+                        ref.read(themeModeProvider.notifier).setThemeMode(next);
+                      },
+                    ),
+                    TextButton(
+                      onPressed: _finish,
+                      child: Text(
+                        isLastPage ? 'Close' : 'Skip',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

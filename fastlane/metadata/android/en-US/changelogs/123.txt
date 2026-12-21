@@ -1,0 +1,5 @@
+v4.5.1:
+- Fixed stretched editor preview by defaulting to the GPU 3D-LUT CanvasPainter path matching Before compare.
+- Redesigned Lightroom bottom sheet snaps (0.28 / 0.42 / 0.72) and compact header bars so controls are visible, draggable, and scrollable.
+- Reduced scrub-to-display latency (leading-edge spatial rebake, 25^3 scrub LUT, parallel base+LUT).
+- Wired Color Range mask and Point Color eyedropper sampling + Ruby Peeks.

@@ -228,7 +228,10 @@ class ZeroCopyTextureSettings extends Notifier<bool> {
   @override
   bool build() {
     _restore();
-    return true; // Default enabled
+    // Default to the GPU 3D-LUT CanvasPainter path so preview aspect ratio,
+    // Ruby Peeks, Compare, and Color Picker always match Before pixel-for-pixel
+    // across Android OEM SurfaceProducer implementations.
+    return false;
   }
 
   void setEnabled(bool enabled) {
@@ -242,7 +245,7 @@ class ZeroCopyTextureSettings extends Notifier<bool> {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_userSet) return;
-      state = prefs.getBool(_key) ?? true;
+      state = prefs.getBool(_key) ?? false;
     } catch (e, st) {
       axLog(LogDomain.app, 'ZeroCopy restore fallback: $e', level: LogLevel.debug, error: e.toString(), stack: st.toString());
     }

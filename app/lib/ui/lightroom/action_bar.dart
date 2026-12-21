@@ -68,7 +68,7 @@ class LightroomActionBar extends ConsumerWidget {
     final redoTooltip = redoLabel != null ? 'Redo: $redoLabel' : 'Redo';
 
     return SizedBox(
-      height: 38,
+      height: 34,
       child: Row(
         children: [
           IconButton(

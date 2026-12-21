@@ -830,27 +830,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                 );
               }
 
-              // Docked Instrument Tray layout (Lightroom Mobile parity):
-              // Viewport sanctity: the photo occupies 75–80% of portrait height, completely
-              // unobstructed; tool controls live in a docked, compact bottom tray in the
-              // thumb reach zone.
+              // Lightroom Mobile layout: the canvas takes all space above the
+              // adjustable bottom sheet without a rigid 75% floor that crushes
+              // controls or blocks dragging/scrolling.
               return Material(
                 color: scheme.surface,
                 child: Column(
                   children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: _sheetSnap == _SheetSnap.full
-                              ? 0.0
-                              : constraints.maxHeight * 0.75,
-                          maxHeight: _sheetSnap == _SheetSnap.hidden
-                              ? constraints.maxHeight
-                              : constraints.maxHeight * 0.80,
-                        ),
-                        child: canvas,
-                      ),
-                    ),
+                    Expanded(child: canvas),
                     RepaintBoundary(
                       child: SafeArea(
                         top: false,
@@ -989,15 +976,14 @@ class _PanelHandle extends ConsumerWidget {
 /// the available height: fully hidden, a small peek, half, and near-full.
 enum _SheetSnap { hidden, peek, half, full }
 
-// Snap fractions for the docked / floating Lightroom sheet.
-// Docked snap (`half`) is 0.24, allowing the image canvas to occupy 76% (in the 75–80%
-// range specified in AGENTS.md) while the docked instrument tray resides in the 24%
-// thumb reach zone below.
+// Snap fractions for the draggable Lightroom sheet.
+// `half` (0.42) gives ~58% photo above and ~42% scrollable controls below so
+// sliders, wheels, and curves are immediately visible and usable.
 const Map<_SheetSnap, double> _sheetFractions = {
   _SheetSnap.hidden: 0.0,
-  _SheetSnap.peek: 0.18,
-  _SheetSnap.half: 0.22,
-  _SheetSnap.full: 0.62,
+  _SheetSnap.peek: 0.28,
+  _SheetSnap.half: 0.42,
+  _SheetSnap.full: 0.72,
 };
 
 /// Landscape sheet fractions cap the bottom sheet to 40% maximum height so the
@@ -1009,10 +995,8 @@ const Map<_SheetSnap, double> _landscapeSheetFractions = {
   _SheetSnap.full: 0.40,
 };
 
-/// Minimum peek body height: grab bar handle (~30) + panel chrome (~114) +
-/// ~1 content row. Keeps controls usable on short devices while preserving
-/// 75–80% portrait canvas height.
-const double _minPeekHeight = 200.0;
+/// Minimum peek body height: grab bar + tabs + at least one full slider row.
+const double _minPeekHeight = 220.0;
 
 /// A draggable, floating bottom sheet holding the Lightroom tools over the
 /// edge-to-edge photo. Drag the grab bar to move between snap points, or tap it
@@ -1046,10 +1030,12 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
   double get _height {
     final isLandscape = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
     final fractions = isLandscape ? _landscapeSheetFractions : _sheetFractions;
-    final maxAvailable = isLandscape ? widget.availableHeight * 0.40 : widget.availableHeight;
+    final maxAvailable = isLandscape
+        ? widget.availableHeight * 0.40
+        : (widget.availableHeight * 0.78).clamp(0.0, widget.availableHeight);
     var base = fractions[widget.snap]! * widget.availableHeight;
     if (widget.snap == _SheetSnap.peek && base < (isLandscape ? 120.0 : _minPeekHeight)) {
-      base = isLandscape ? 120.0 : _minPeekHeight;
+      base = (isLandscape ? 120.0 : _minPeekHeight).clamp(0.0, maxAvailable);
     }
     final raw = base + _dragDy;
     return raw.clamp(0.0, maxAvailable).toDouble();

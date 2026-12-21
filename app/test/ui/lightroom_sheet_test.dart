@@ -33,31 +33,31 @@ void main() {
   ) async {
     await pumpPortrait(tester);
 
-    // Docked tray at half snap: canvas occupies 75–80% of portrait height
-    // (Lightroom Mobile parity / AGENTS.md requirement); collapsing the tray restores full photo.
-    expect(tester.getSize(find.byType(ImageCanvas)).height, closeTo(844 * 0.76, 20));
+    // Docked tray at half snap (0.42): canvas occupies ~58% of portrait height,
+    // leaving 42% for scrollable Lightroom controls; collapsing restores full photo.
+    expect(tester.getSize(find.byType(ImageCanvas)).height, closeTo(844 * 0.58, 35));
   });
 
   testWidgets('the sheet starts docked and drags between snap points', (
     tester,
   ) async {
     await pumpPortrait(tester);
-    expect(bodyHeight(tester), closeTo(844 * 0.22, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.42, 2));
 
     // Pull up toward the full snap point.
-    await tester.drag(find.text('Hide tools'), const Offset(0, -300));
+    await tester.drag(find.text('Hide tools'), const Offset(0, -250));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(844 * 0.62, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.72, 2));
 
     // Push down toward the docked snap point.
-    await tester.drag(find.text('Hide tools'), const Offset(0, 220));
+    await tester.drag(find.text('Hide tools'), const Offset(0, 250));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(844 * 0.22, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.42, 2));
 
     // Push down toward the peek snap point.
-    await tester.drag(find.text('Hide tools'), const Offset(0, 50));
+    await tester.drag(find.text('Hide tools'), const Offset(0, 120));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(200, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.28, 2));
   });
 
   testWidgets('at peek the first parameter track is fully inside the sheet body', (
@@ -66,9 +66,9 @@ void main() {
     await pumpPortrait(tester);
 
     // Navigate to the peek snap: half -> peek.
-    await tester.drag(find.text('Hide tools'), const Offset(0, 50));
+    await tester.drag(find.text('Hide tools'), const Offset(0, 120));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(200, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.28, 2));
 
     final track = find.byKey(const Key('param-track-exposure'));
     expect(track, findsOneWidget);
@@ -98,11 +98,11 @@ void main() {
     );
     await tester.pump();
 
-    // Docked at half; drag down toward peek. Floor ensures controls remain visible.
-    expect(bodyHeight(tester), closeTo(640 * 0.22, 2));
-    await tester.drag(find.text('Hide tools'), const Offset(0, 50));
+    // Docked at half (0.42); drag down toward peek. Floor (220px) ensures controls remain visible.
+    expect(bodyHeight(tester), closeTo(640 * 0.42, 2));
+    await tester.drag(find.text('Hide tools'), const Offset(0, 90));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(200, 2));
+    expect(bodyHeight(tester), closeTo(220, 2));
     expect(tester.takeException(), isNull);
 
     final track = find.byKey(const Key('param-track-exposure'));
@@ -142,34 +142,34 @@ void main() {
     await tester.tap(find.text('Show tools'));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(844 * 0.22, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.42, 2));
     expect(find.byType(LightroomShell), findsOneWidget);
   });
 
   testWidgets('double tapping the grab bar toggles maximize', (tester) async {
     await pumpPortrait(tester);
-    expect(bodyHeight(tester), closeTo(844 * 0.22, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.42, 2));
 
     // Double tap to maximize
     await tester.tap(find.text('Hide tools'));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('Hide tools'));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(844 * 0.62, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.72, 2));
 
     // Double tap again to restore docked
     await tester.tap(find.text('Hide tools'));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('Hide tools'));
     await tester.pumpAndSettle();
-    expect(bodyHeight(tester), closeTo(844 * 0.22, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.42, 2));
   });
 
   testWidgets('the tool panel within the sheet scrolls properly within bounds', (
     tester,
   ) async {
     await pumpPortrait(tester);
-    expect(bodyHeight(tester), closeTo(844 * 0.22, 2));
+    expect(bodyHeight(tester), closeTo(844 * 0.42, 2));
 
     // In LightroomShell at half-height, the parameter list should be bounded to the sheet
     // and allow smooth vertical scrolling.

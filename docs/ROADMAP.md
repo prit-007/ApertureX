@@ -5,7 +5,8 @@ ordered to retire the highest-risk assumptions earliest.
 
 Legend: **[scope]** → *exit criteria*.  Status: ✅ done · 🚧 in progress · ⬜ not started.
 
-**Current status (2026-12-20 — v4.5.0 Release):**
+**Current status (2026-12-21 — v4.5.1 Release):**
+- **v4.5.1 Highlights ✅** — Lower-latency GPU 3D-LUT preview & scrubbing (`25³` scrub LUT, leading-edge spatial rebake, parallel base+LUT), draggable/scrollable Lightroom bottom sheet (`0.28 / 0.42 / 0.72` snaps), and Color Range / Point Color eyedropper wiring.
 - **v4.5.0 Highlights ✅** — Typed `EngineSession` & disk decode cache, 6-language UI (EN/HI/GU/JA/DE/ES), Point Color, Camera Calibration, Double Exposure, Guided Upright, HDR/Panorama `merge::{hdr, pano}`, offline GeoNames/GPX Place Awareness, Print Contact Sheet, Video Reel export, Vivo Android 11 gallery permission fix, and EXIF-oriented Rust decode/viewport aspect fix.
 - **v0.4.0 Highlights ✅** — Pro Darkroom UI/UX overhaul, "Steal the Look" reference color matcher + `.cube` export, swipeable Broadcast Scopes (Waveform / RGB Parade / Vectorscope), Optical & Cinema FX Lab (`Black Pro-Mist`, `800T Halation`, `Anamorphic Streak`, `Orton Glow`), `AiTask.inpainting` (LaMa ONNX), Crop safe-zone overlays (`IG 4:5`, `9:16 Reels`, `Print 3:2`, `Fibonacci`, `Golden Triangle`), AI burst culling, `RecipeDiffSheet` inspector, Parallax Hero History DAG (200+ commits), desktop mouse/keyboard ergonomics (`J`/`P`/`Z`, scroll zoom, context menu), and foldable hinge-aware agile shells.
 

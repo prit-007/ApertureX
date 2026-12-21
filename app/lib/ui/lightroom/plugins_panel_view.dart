@@ -2,10 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../edit/active_image.dart' show activeImageBytesProvider;
+import '../../edit/adjustment_layer.dart';
+import '../../edit/parameter.dart';
+import '../../edit/recipe_controller.dart';
 import '../../features/ai_plugins/ai_plugin_model.dart';
 import '../../features/ai_plugins/ai_plugin_store.dart';
 import '../../features/ai_plugins/ai_plugins_screen.dart';
 import '../common/app_primitives.dart';
+import 'lightroom_shell.dart' show autoToneProvider;
 
 class PluginsPanelView extends ConsumerWidget {
   const PluginsPanelView({super.key});
@@ -58,6 +63,77 @@ class PluginsPanelView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: Insets.sm),
+        const SectionHeader('Quick AI Actions'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: Insets.sm),
+          child: Wrap(
+            spacing: Insets.xs,
+            runSpacing: Insets.xs,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.auto_awesome, size: 16),
+                label: const Text('Face Auto-Tone'),
+                onPressed: () async {
+                  final bytes = ref.read(activeImageBytesProvider);
+                  if (bytes == null) return;
+                  final auto = await ref.read(autoToneProvider)(bytes);
+                  if (auto == null) return;
+                  final controller = ref.read(recipeControllerProvider.notifier);
+                  for (final entry in <(Parameter, String)>[
+                    (Parameter.exposure, 'exposure'),
+                    (Parameter.contrast, 'contrast'),
+                    (Parameter.highlights, 'highlights'),
+                    (Parameter.shadows, 'shadows'),
+                    (Parameter.whites, 'whites'),
+                    (Parameter.blacks, 'blacks'),
+                    (Parameter.temperature, 'temperature'),
+                    (Parameter.tint, 'tint'),
+                  ]) {
+                    final v = auto[entry.$2];
+                    if (v != null) controller.update(entry.$1, v);
+                  }
+                  final vib = auto['vibrance'];
+                  if (vib != null) controller.update(Parameter.vibrance, vib);
+                  controller.commit(label: 'Auto Tone (Face AI)');
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.blur_on_rounded, size: 16),
+                label: const Text('AI Portrait Bokeh'),
+                onPressed: () {
+                  final controller = ref.read(recipeControllerProvider.notifier);
+                  controller.setBlurEnabled(true);
+                  controller.update(Parameter.blurAmount, 0.45);
+                  controller.commit(label: 'AI Portrait Bokeh');
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.person_search_rounded, size: 16),
+                label: const Text('AI Subject Mask'),
+                onPressed: () {
+                  ref.read(recipeControllerProvider.notifier).addLayer(
+                        const AdjustmentLayer(
+                          maskKind: MaskKind.subject,
+                          exposure: 0.25,
+                        ),
+                      );
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.cloud_outlined, size: 16),
+                label: const Text('AI Sky Mask'),
+                onPressed: () {
+                  ref.read(recipeControllerProvider.notifier).addLayer(
+                        const AdjustmentLayer(
+                          maskKind: MaskKind.sky,
+                          exposure: -0.25,
+                        ),
+                      );
+                },
+              ),
+            ],
+          ),
+        ),
         const SectionHeader('Active AI Pipeline'),
         Padding(
           padding: const EdgeInsets.only(bottom: Insets.sm),
