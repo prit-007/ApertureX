@@ -174,6 +174,12 @@ Engine (Rust via flutter_rust_bridge)
 - Small, focused commits referencing issue numbers
 - CI must pass before merging
 - `flutter analyze`, `flutter test`, `cargo test/fmt/clippy` must all pass
+- **Per-ABI `versionCode` (Flutter 3.50+):** `app/android/app/build.gradle.kts`
+  must override split-ABI `versionCode` via `androidComponents.onVariants`
+  registered *after* `plugins { id("dev.flutter.flutter-gradle-plugin") }`
+  (not legacy `applicationVariants.configureEach`), so our `baseCode * 10 + {1,2,3}`
+  runs after `FlutterPlugin.kt`'s own `onVariants` callback (`abi * 1000 + base`)
+  and wins.
 
 ## Migration Notes
 - Application renamed from `tessera` to `aperturex` across the board: Dart
