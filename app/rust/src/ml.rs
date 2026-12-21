@@ -934,6 +934,7 @@ fn try_neural_depth_inference(
     }
 }
 
+#[cfg(feature = "ai")]
 fn resize_rgba_bilinear(
     rgba: &[u8],
     src_w: usize,
