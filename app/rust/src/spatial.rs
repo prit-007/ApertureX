@@ -6,6 +6,7 @@
 //! margin of neighbour pixels and crops it off afterwards — otherwise blur-based
 //! ops leave visible seams at tile boundaries (ADR 0011).
 
+use rayon::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Separable box blur of one channel (horizontal then vertical), edge-clamped.
@@ -82,32 +83,56 @@ fn box_blur_1d(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
 }
 
 fn box_blur_1d_f32(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
-    let mut tmp = vec![0f32; w * h];
-    let mut prefix = vec![0f32; w.max(h) + 1];
-    // Horizontal pass in f32 (2x faster on ARM64 NEON).
-    for y in 0..h {
-        let row = y * w;
-        prefix[0] = 0.0;
-        for x in 0..w {
-            prefix[x + 1] = prefix[x] + src[row + x];
-        }
-        for x in 0..w {
-            let lo = x.saturating_sub(radius);
-            let hi = (x + radius).min(w - 1);
-            tmp[row + x] = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
-        }
+    if w == 0 || h == 0 {
+        return Vec::new();
     }
-    // Vertical pass in f32.
+    let mut tmp = vec![0f32; w * h];
+    // Parallel horizontal pass across rows (cache-local sequential reads/writes).
+    tmp.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, dst_row)| {
+            let src_row = &src[y * w..(y + 1) * w];
+            let mut prefix = vec![0f32; w + 1];
+            for x in 0..w {
+                prefix[x + 1] = prefix[x] + src_row[x];
+            }
+            for (x, dst) in dst_row.iter_mut().enumerate().take(w) {
+                let lo = x.saturating_sub(radius);
+                let hi = (x + radius).min(w - 1);
+                *dst = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
+            }
+        });
+
+    // Parallel vertical pass in cache-friendly column strips.
     let mut out = vec![0f32; w * h];
-    for x in 0..w {
-        prefix[0] = 0.0;
+    let strip = 64usize;
+    let num_strips = w.div_ceil(strip);
+    let strip_results: Vec<(usize, usize, Vec<f32>)> = (0..num_strips)
+        .into_par_iter()
+        .map(|s| {
+            let x0 = s * strip;
+            let x1 = (x0 + strip).min(w);
+            let sw = x1 - x0;
+            let mut strip_out = vec![0f32; sw * h];
+            let mut prefix = vec![0f32; h + 1];
+            for lx in 0..sw {
+                let x = x0 + lx;
+                prefix[0] = 0.0;
+                for y in 0..h {
+                    prefix[y + 1] = prefix[y] + tmp[y * w + x];
+                }
+                for y in 0..h {
+                    let lo = y.saturating_sub(radius);
+                    let hi = (y + radius).min(h - 1);
+                    strip_out[y * sw + lx] = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
+                }
+            }
+            (x0, sw, strip_out)
+        })
+        .collect();
+    for (x0, sw, strip_out) in strip_results {
         for y in 0..h {
-            prefix[y + 1] = prefix[y] + tmp[y * w + x];
-        }
-        for y in 0..h {
-            let lo = y.saturating_sub(radius);
-            let hi = (y + radius).min(h - 1);
-            out[y * w + x] = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
+            out[y * w + x0..y * w + x0 + sw].copy_from_slice(&strip_out[y * sw..(y + 1) * sw]);
         }
     }
     out
@@ -146,16 +171,23 @@ fn box_blur_1d_f64(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
 }
 
 /// Box-blurs the RGB channels of an RGBA buffer, preserving alpha. Three
-/// iterations approximate a Gaussian.
+/// iterations approximate a Gaussian. Runs all 3 channels in parallel.
 pub fn blur_rgb(src: &[u8], w: usize, h: usize, radius: usize, iterations: usize) -> Vec<u8> {
     let n = w * h;
+    let channels: Vec<Vec<f32>> = (0..3)
+        .into_par_iter()
+        .map(|c| {
+            let mut buf: Vec<f32> = (0..n).map(|i| src[i * 4 + c] as f32).collect();
+            for _ in 0..iterations {
+                buf = box_blur_1d(&buf, w, h, radius);
+            }
+            buf
+        })
+        .collect();
+
     let mut out = src.to_vec();
-    for c in 0..3 {
-        let mut buf: Vec<f32> = (0..n).map(|i| src[i * 4 + c] as f32).collect();
-        for _ in 0..iterations {
-            buf = box_blur_1d(&buf, w, h, radius);
-        }
-        crate::simd::vector_clamp_store_channel_u8(&buf, &mut out, c);
+    for (c, buf) in channels.iter().enumerate() {
+        crate::simd::vector_clamp_store_channel_u8(buf, &mut out, c);
     }
     out
 }
@@ -412,7 +444,7 @@ pub fn apply_sharpen_advanced_masked(
     let mut out = rgba.to_vec();
     let detail_factor = 0.5 + detail;
 
-    for i in 0..w * h {
+    out.par_chunks_exact_mut(4).enumerate().for_each(|(i, px)| {
         let m = if masking > 0.0 { mask[i] } else { 1.0 };
         let fm = if let Some(focus) = focus_mask {
             focus[i].clamp(0.0, 1.0)
@@ -421,15 +453,15 @@ pub fn apply_sharpen_advanced_masked(
         };
         let effective_m = m * fm;
         if effective_m <= 1e-4 {
-            continue;
+            return;
         }
         let effective_amount = amount * effective_m * detail_factor;
         for c in 0..3 {
             let o = rgba[i * 4 + c] as f32;
             let b = base[i * 4 + c] as f32;
-            out[i * 4 + c] = (o + (o - b) * effective_amount).clamp(0.0, 255.0) as u8;
+            px[c] = (o + (o - b) * effective_amount).clamp(0.0, 255.0) as u8;
         }
-    }
+    });
     out
 }
 
