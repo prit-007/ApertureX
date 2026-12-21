@@ -1,4 +1,4 @@
-import com.android.build.gradle.api.ApkVariantOutput
+import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -70,20 +70,24 @@ kotlin {
 // F-Droid/Play ABI-split version codes, matching the `%c * 10 + {1,2,3}` scheme
 // (ADR 0004): base versionCode 1 → 11 (armeabi-v7a), 12 (arm64-v8a), 13 (x86_64).
 //
-// This MUST be `applicationVariants.configureEach` (registered after the Flutter
-// plugin's own configureEach in FlutterPlugin.kt, which sets `abi*1000+base`):
-// configureEach actions run in registration order, so this block runs last and
-// wins. `androidComponents.onVariants` runs at a different point in AGP 9 and
-// ends up overwritten by the plugin's `abi*1000+base`.
-@Suppress("DEPRECATION")
-android.applicationVariants.configureEach {
-    val variant = this
-    variant.outputs.forEach { output ->
-        val abiVersionCode =
-            abiCodes[output.filters.find { it.filterType == "ABI" }?.identifier]
-        if (abiVersionCode != null) {
-            (output as ApkVariantOutput).versionCodeOverride =
-                variant.versionCode * 10 + abiVersionCode
+// Registered via `androidComponents.onVariants` after
+// `plugins { id("dev.flutter.flutter-gradle-plugin") }`: Flutter 3.50+'s
+// FlutterPlugin.kt uses `androidComponents.onVariants` to set `abi*1000+base`,
+// and onVariants callbacks run in registration order so this block runs last
+// and wins.
+androidComponents {
+    onVariants { variant ->
+        val baseCode = flutter.versionCode
+        variant.outputs.forEach { output ->
+            val abiVersionCode =
+                abiCodes[
+                    output.filters
+                        .find { it.filterType == FilterConfiguration.FilterType.ABI }
+                        ?.identifier
+                ]
+            if (abiVersionCode != null) {
+                output.versionCode.set(baseCode * 10 + abiVersionCode)
+            }
         }
     }
 }
