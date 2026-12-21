@@ -395,11 +395,22 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
     final detector = ref.read(subjectDetectorProvider);
     final subject = await detector(bytes);
     await ref.read(lensBlurControllerProvider.notifier).analyzeDepth(bytes);
-    final focalPoint = subject != null
-        ? (0.25 + 0.40 * subject.cy).clamp(0.20, 0.80)
-        : 0.40;
+    final blurState = ref.read(lensBlurControllerProvider);
+    double focalPoint = 0.35;
+    if (subject != null) {
+      final depth = blurState.cachedDepth;
+      final dw = blurState.depthWidth;
+      final dh = blurState.depthHeight;
+      if (depth != null && dw > 0 && dh > 0 && depth.length == dw * dh) {
+        final px = (subject.cx.clamp(0.0, 1.0) * (dw - 1)).round();
+        final py = (subject.cy.clamp(0.0, 1.0) * (dh - 1)).round();
+        focalPoint = depth[py * dw + px].clamp(0.0, 1.0);
+      } else {
+        focalPoint = (0.25 + 0.40 * subject.cy).clamp(0.15, 0.80);
+      }
+    }
     final focalRange = subject != null
-        ? (subject.ry * 0.90).clamp(0.15, 0.40)
+        ? (subject.ry * 0.90).clamp(0.12, 0.35)
         : 0.25;
 
     final notifier = ref.read(recipeControllerProvider.notifier);
@@ -414,17 +425,37 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
     notifier.commit(label: 'Subject-focused lens blur');
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            strings.blurSubjectFocusPlaced(
-              (focalPoint * 100).round(),
-              (focalRange * 100).round(),
+      if (subject == null) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            icon: Icon(
+              Icons.info_outline,
+              color: Theme.of(dialogCtx).colorScheme.primary,
             ),
+            title: Text(strings.blurNoSubjectTitle),
+            content: Text(strings.blurNoSubjectBody),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: Text(strings.ok),
+              ),
+            ],
           ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              strings.blurSubjectFocusPlaced(
+                (focalPoint * 100).round(),
+                (focalRange * 100).round(),
+              ),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     }
   } catch (error, stackTrace) {
     debugPrint('Subject focus detection error: $error\n$stackTrace');

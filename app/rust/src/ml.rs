@@ -889,12 +889,12 @@ fn try_neural_depth_inference(
     };
 
     let span = (p98 - p2).max(1e-5);
-    // ApertureX depth convention: lower = closer (0.0 near foreground, 1.0 far background).
-    // The neural depth model predicts depth (lower values for closer objects, higher for distant background).
-    // Normalize to [0.0, 1.0] preserving 0.0 = nearest foreground and 1.0 = distant background.
+    // Depth Anything V2 outputs relative inverse depth (disparity): larger
+    // values correspond to closer foreground objects, smaller values to distant
+    // background. Invert to ApertureX's convention (0.0 = near, 1.0 = far).
     let active_depth: Vec<f32> = active_raw
         .iter()
-        .map(|&d| ((d.clamp(p2, p98) - p2) / span).clamp(0.0, 1.0))
+        .map(|&d| (1.0 - ((d.clamp(p2, p98) - p2) / span)).clamp(0.0, 1.0))
         .collect();
 
     // Use guided upsampling if full-res RGBA reference is available for edge refinement;
@@ -1097,10 +1097,71 @@ pub fn estimate_depth_map_with_plugin(
     crate::validate::validate_rgba(rgba, src_w as u32, src_h as u32)?;
 
     #[cfg(feature = "ai")]
-    {
+    if src_w >= 48 && src_h >= 48 {
         match try_neural_depth_inference(rgba, src_w, src_h, target_w, target_h, plugin_model_path)
         {
-            Ok(depth) => return Ok(depth),
+            Ok(mut depth) => {
+                // Fuse YuNet face detections + U²-NetP subject saliency so people
+                // and primary subjects form cohesive, halo-free focal planes.
+                if src_w >= 8 && src_h >= 8 {
+                    if let Ok(faces) = crate::yunet::detect(rgba, src_w, src_h) {
+                        if !faces.is_empty() {
+                            let api_faces: Vec<crate::api::mask::DetectedFace> = faces
+                                .iter()
+                                .map(|f| {
+                                    let x = (f.x / src_w as f32).clamp(0.0, 1.0);
+                                    let y = (f.y / src_h as f32).clamp(0.0, 1.0);
+                                    let w = (f.w / src_w as f32).clamp(0.0, 1.0);
+                                    let h = (f.h / src_h as f32).clamp(0.0, 1.0);
+                                    crate::api::mask::DetectedFace {
+                                        x,
+                                        y,
+                                        w,
+                                        h,
+                                        score: f.score,
+                                        landmarks: vec![],
+                                        cx: (x + w * 0.5).clamp(0.0, 1.0),
+                                        cy: (y + h * 0.5).clamp(0.0, 1.0),
+                                        rx: (w * 0.55).clamp(0.02, 0.5),
+                                        ry: (h * 0.65).clamp(0.02, 0.5),
+                                    }
+                                })
+                                .collect();
+                            crate::blur::fuse_face_depth_plateau(
+                                &mut depth, target_w, target_h, &api_faces,
+                            );
+                        }
+                    }
+                }
+                if target_w <= 2048 && target_h <= 2048 {
+                    if let Ok(subj) = crate::u2netp::U2NetpSegmenter
+                        .segment(rgba, src_w, src_h, target_w, target_h)
+                    {
+                        if subj.len() == depth.len() {
+                            let mut fg_depths: Vec<f32> = subj
+                                .iter()
+                                .zip(depth.iter())
+                                .filter(|(&a, _)| a > 0.65)
+                                .map(|(_, &d)| d)
+                                .collect();
+                            if fg_depths.len() >= 16 {
+                                let mid = fg_depths.len() / 2;
+                                fg_depths.select_nth_unstable_by(mid, |a, b| {
+                                    a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                                });
+                                let fg_median = fg_depths[mid];
+                                for (d, &a) in depth.iter_mut().zip(subj.iter()) {
+                                    if a > 0.55 {
+                                        let w = ((a - 0.55) / 0.45).clamp(0.0, 1.0) * 0.40;
+                                        *d = (*d * (1.0 - w) + fg_median * w).clamp(0.0, 1.0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                return Ok(depth);
+            }
             Err(err) => {
                 crate::api::logging::record_engine_error(
                     "Neural depth inference unavailable; falling back to optical depth gradient",
@@ -1451,5 +1512,52 @@ mod tests {
         // When no neural model is registered, returns Err (allowing caller to use spatial fallback)
         let res_no_model = try_neural_denoise(&dummy_rgba, 16, 16, 0.5);
         assert!(res_no_model.is_err());
+    }
+
+    #[cfg(feature = "ai")]
+    #[test]
+    fn test_depth_anything_v2_near_is_lower_than_far() {
+        // Outdoor scene with clear sky at top (far) and textured foreground at bottom-center (near).
+        let (w, h) = (128usize, 128usize);
+        let mut rgba = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                if y < 48 {
+                    // Clear sky gradient (far)
+                    rgba[idx] = 110;
+                    rgba[idx + 1] = 165;
+                    rgba[idx + 2] = 235;
+                } else if y > 72 && x > 36 && x < 92 {
+                    // High-contrast textured foreground subject (near)
+                    let checker = (((x / 4) + (y / 4)) % 2) as u8;
+                    rgba[idx] = if checker == 0 { 220 } else { 40 };
+                    rgba[idx + 1] = if checker == 0 { 160 } else { 30 };
+                    rgba[idx + 2] = if checker == 0 { 120 } else { 25 };
+                } else {
+                    // Midground ground plane
+                    rgba[idx] = 75;
+                    rgba[idx + 1] = 110;
+                    rgba[idx + 2] = 65;
+                }
+                rgba[idx + 3] = 255;
+            }
+        }
+        let depth = try_neural_depth_inference(&rgba, w, h, w, h, None)
+            .expect("bundled Depth Anything V2 inference");
+        let sky_avg: f32 = (10..30)
+            .flat_map(|y| (40..88).map(move |x| (x, y)))
+            .map(|(x, y)| depth[y * w + x])
+            .sum::<f32>()
+            / (20.0 * 48.0);
+        let fg_avg: f32 = (80..112)
+            .flat_map(|y| (44..84).map(move |x| (x, y)))
+            .map(|(x, y)| depth[y * w + x])
+            .sum::<f32>()
+            / (32.0 * 40.0);
+        assert!(
+            fg_avg < sky_avg,
+            "Expected near foreground ({fg_avg:.3}) < far sky ({sky_avg:.3}) per Depth Anything V2 disparity inversion"
+        );
     }
 }

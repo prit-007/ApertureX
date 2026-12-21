@@ -1954,9 +1954,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                   final (zLo, zHi) = zoneMask.isTargeting
                       ? zoneMask.lumaBounds
                       : (-1.0, -1.0);
+                  final rubyPeeks = ref.watch(rubyPeeksEnabledProvider);
                   final effectiveMaskBlend = zoneMask.isTargeting
                       ? 1.0
-                      : _maskPeek.value;
+                      : math.max(_maskPeek.value, rubyPeeks ? 0.85 : 0.0);
                   return PreviewSurface(
                     // Issue #54 / Flaw 22: actually display the texture Rust is
                     // writing into; assist modes (zebras, wiper, split compare, soft proof)
