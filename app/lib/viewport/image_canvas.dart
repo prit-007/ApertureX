@@ -884,7 +884,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   void _scheduleRoi() {
     if (_roiBytes == null || _source == null) return;
     _roiDebounce?.cancel();
-    _roiDebounce = Timer(const Duration(milliseconds: 60), _runRoi);
+    _roiDebounce = Timer(const Duration(milliseconds: 16), _runRoi);
   }
 
   /// Fetches (native region decode), bakes and caches the level-0 tiles whose
@@ -1557,6 +1557,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     final useFastProxy =
         !forceFullRes &&
         _fastProxyHandle != null &&
+        recipe.blurEnabled &&
+        _scale <= 1.05 &&
         (_isScrubbing || ref.read(editActivityProvider));
     final handle = useFastProxy ? _fastProxyHandle! : _previewHandle;
     if (handle == null) return;
@@ -1885,6 +1887,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         CanvasTransform(fitted: _lastFitted, offset: nextOffset, scale: targetScale),
         immediate: true,
       );
+      _scheduleRoi();
     });
 
     return LayoutBuilder(
