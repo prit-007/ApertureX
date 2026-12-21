@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../color/blur_spec.dart';
 import '../../edit/active_image.dart';
+import '../../edit/adjustment_layer.dart';
 import '../../edit/lens_blur_controller.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
@@ -15,6 +16,7 @@ import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings/ai_consent.dart';
 import '../../src/rust/api/mask.dart' as rust_mask;
+import '../../edit/node_editor.dart' show nodeEditorProvider;
 import 'mask_controls.dart';
 import 'parameter_control.dart';
 import 'pro_controls.dart';
@@ -92,7 +94,10 @@ class BlurControls extends ConsumerWidget {
               if (blurEnabled) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       ActionChip(
                         key: const Key('blur-subject-focus'),
@@ -103,7 +108,29 @@ class BlurControls extends ConsumerWidget {
                           await _applySubjectFocus(context, ref);
                         },
                       ),
-                      const SizedBox(width: 8),
+                      ActionChip(
+                        key: const Key('blur-draw-layer'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.brush_outlined, size: 14),
+                        label: Text(AppStrings.of(context).blurDrawLayer, style: const TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          final nextIndex = ref
+                              .read(recipeControllerProvider)
+                              .recipe
+                              .layers
+                              .length;
+                          notifier.addLayer(
+                            const AdjustmentLayer(
+                              maskKind: MaskKind.brush,
+                              contrast: -0.25,
+                              effectId: 'soften',
+                            ),
+                          );
+                          ref.read(nodeEditorProvider.notifier).enable();
+                          ref.read(nodeEditorProvider.notifier).select(nextIndex);
+                          HapticFeedback.selectionClick();
+                        },
+                      ),
                       Consumer(
                         builder: (context, ref, _) {
                           final confidence = ref.watch(
@@ -398,6 +425,9 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
     final blurState = ref.read(lensBlurControllerProvider);
     double focalPoint = 0.35;
     if (subject != null) {
+      ref
+          .read(lensBlurControllerProvider.notifier)
+          .setFocusCoordinateOnly(subject.cx, subject.cy);
       final depth = blurState.cachedDepth;
       final dw = blurState.depthWidth;
       final dh = blurState.depthHeight;

@@ -870,10 +870,26 @@ fn apply_lens_blur_inner(
                         // Occlusion-aware gather: asymmetric depth weighting prevents background-to-foreground
                         // bleed, eliminates sharp halos, and permits foreground out-of-focus bokeh bleed.
                         let depth_delta = sample_depth - pixel_depth;
-                        let depth_weight = if depth_delta > depth_edge_threshold {
+                        let edge_lo = depth_edge_threshold * 0.45;
+                        let edge_hi = depth_edge_threshold * 1.35;
+                        let depth_weight = if depth_delta >= edge_hi {
                             // Sample is in the distant background behind this pixel.
                             // Background cannot bleed forward over foreground or in-focus subjects.
                             0.0f32
+                        } else if depth_delta > edge_lo {
+                            // Smooth transition zone around fine hair/object edges to avoid halos.
+                            let t = ((depth_delta - edge_lo) / (edge_hi - edge_lo).max(1e-5))
+                                .clamp(0.0, 1.0);
+                            let smooth = 1.0 - t * t * (3.0 - 2.0 * t);
+                            if is_sharp {
+                                if sample.dx == 0.0 && sample.dy == 0.0 {
+                                    1.0f32
+                                } else {
+                                    0.0f32
+                                }
+                            } else {
+                                smooth
+                            }
                         } else if depth_delta < -depth_edge_threshold {
                             // Sample is in the foreground in front of this pixel.
                             // Bleeds naturally over this pixel (even if this pixel is sharp in-focus!)

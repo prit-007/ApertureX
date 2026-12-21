@@ -1420,6 +1420,14 @@ class AppStrings {
         'zh': '重新运行主体对焦',
       }, 'Re-run Subject Focus');
 
+  String get blurDrawLayer => _t({
+        'es': 'Dibujar capa de desenfoque',
+        'de': 'Unschärfe-Ebene zeichnen',
+        'fr': 'Dessiner un calque de flou',
+        'ja': 'ぼかしレイヤーを描画',
+        'zh': '绘制虚化图层',
+      }, 'Draw Blur Layer');
+
   String get blurSectionLensBlur => _t({
         'es': 'Desenfoque de lente',
         'de': 'Objektivunschärfe',

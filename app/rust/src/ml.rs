@@ -897,8 +897,9 @@ fn try_neural_depth_inference(
         .map(|&d| (1.0 - ((d.clamp(p2, p98) - p2) / span)).clamp(0.0, 1.0))
         .collect();
 
-    // Use guided upsampling if full-res RGBA reference is available for edge refinement;
-    // otherwise fallback to bilinear resize.
+    // Use fast guided upsampling against the target-resolution RGB guide so
+    // fine hair strands, cups, and gaps between people align with RGB edges
+    // on both preview (<=1024) and full-resolution export.
     if target_w == src_w && target_h == src_h && rgba.len() >= target_w * target_h * 4 {
         Ok(guided_upsample_depth(
             &active_depth,
@@ -907,7 +908,19 @@ fn try_neural_depth_inference(
             rgba,
             target_w,
             target_h,
-            3,
+            4,
+            1e-4,
+        ))
+    } else if rgba.len() >= src_w * src_h * 4 && target_w <= 2048 && target_h <= 2048 {
+        let guide = resize_rgba_bilinear(rgba, src_w, src_h, target_w, target_h);
+        Ok(guided_upsample_depth(
+            &active_depth,
+            scaled_w,
+            scaled_h,
+            &guide,
+            target_w,
+            target_h,
+            4,
             1e-4,
         ))
     } else {
@@ -919,6 +932,46 @@ fn try_neural_depth_inference(
             target_h,
         ))
     }
+}
+
+fn resize_rgba_bilinear(
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dst_w: usize,
+    dst_h: usize,
+) -> Vec<u8> {
+    let mut out = vec![0u8; dst_w * dst_h * 4];
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
+        return out;
+    }
+    let sx_scale = src_w as f32 / dst_w as f32;
+    let sy_scale = src_h as f32 / dst_h as f32;
+    for y in 0..dst_h {
+        let fy = ((y as f32 + 0.5) * sy_scale - 0.5).clamp(0.0, (src_h - 1) as f32);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(src_h - 1);
+        let ty = fy - y0 as f32;
+        for x in 0..dst_w {
+            let fx = ((x as f32 + 0.5) * sx_scale - 0.5).clamp(0.0, (src_w - 1) as f32);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(src_w - 1);
+            let tx = fx - x0 as f32;
+            let i00 = (y0 * src_w + x0) * 4;
+            let i10 = (y0 * src_w + x1) * 4;
+            let i01 = (y1 * src_w + x0) * 4;
+            let i11 = (y1 * src_w + x1) * 4;
+            let dst = (y * dst_w + x) * 4;
+            for c in 0..4 {
+                let v = (1.0 - tx) * (1.0 - ty) * rgba[i00 + c] as f32
+                    + tx * (1.0 - ty) * rgba[i10 + c] as f32
+                    + (1.0 - tx) * ty * rgba[i01 + c] as f32
+                    + tx * ty * rgba[i11 + c] as f32;
+                out[dst + c] = v.round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// Computes a high-order continuous optical depth gradient with C2 smoothness,
@@ -1151,8 +1204,10 @@ pub fn estimate_depth_map_with_plugin(
                                 });
                                 let fg_median = fg_depths[mid];
                                 for (d, &a) in depth.iter_mut().zip(subj.iter()) {
-                                    if a > 0.55 {
-                                        let w = ((a - 0.55) / 0.45).clamp(0.0, 1.0) * 0.40;
+                                    // Preserve distinct depth planes in multi-person group photos
+                                    // while keeping each subject's cohesive focal band smooth.
+                                    if a > 0.55 && (*d - fg_median).abs() < 0.18 {
+                                        let w = ((a - 0.55) / 0.45).clamp(0.0, 1.0) * 0.25;
                                         *d = (*d * (1.0 - w) + fg_median * w).clamp(0.0, 1.0);
                                     }
                                 }

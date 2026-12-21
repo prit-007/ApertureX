@@ -81,9 +81,30 @@ class LensBlurState {
 class LensBlurController extends Notifier<LensBlurState> {
   @override
   LensBlurState build() {
-    final blurEnabled = ref.watch(recipeControllerProvider.select((s) => s.recipe.blurEnabled));
+    ref.listen<bool>(
+      recipeControllerProvider.select((s) => s.recipe.blurEnabled),
+      (prev, next) {
+        if (prev == next) return;
+        state = state.copyWith(
+          status: next
+              ? (state.cachedDepth != null
+                  ? LensBlurStatus.ready
+                  : LensBlurStatus.ready)
+              : LensBlurStatus.off,
+        );
+      },
+    );
+    final blurEnabled = ref.read(recipeControllerProvider).recipe.blurEnabled;
     return LensBlurState(
       status: blurEnabled ? LensBlurStatus.ready : LensBlurStatus.off,
+    );
+  }
+
+  /// Updates the visual focus ring coordinates without overwriting the
+  /// recipe's focal depth (used when AI subject detection computes both).
+  void setFocusCoordinateOnly(double x, double y) {
+    state = state.copyWith(
+      focusPointNormalized: (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)),
     );
   }
 
