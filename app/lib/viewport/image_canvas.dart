@@ -720,18 +720,57 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         }
       } else {
         final previewBytes = usingEmbeddedFastPath ? embeddedPreview : jpeg;
-        handle = await AxEngine.previewOpenJpeg(
-          jpegBytes: previewBytes,
-          maxDim: _maxPreviewDim,
-        );
         try {
-          fastHandle = await AxEngine.previewOpenJpeg(
+          handle = await AxEngine.previewOpenJpeg(
             jpegBytes: previewBytes,
-            maxDim: _maxPreviewDim ~/ 2,
+            maxDim: _maxPreviewDim,
           );
+          try {
+            fastHandle = await AxEngine.previewOpenJpeg(
+              jpegBytes: previewBytes,
+              maxDim: _maxPreviewDim ~/ 2,
+            );
+          } catch (e) {
+            axLog(LogDomain.engine, 'Fast proxy previewOpenJpeg failed: $e');
+            fastHandle = null;
+          }
         } catch (e) {
-          axLog(LogDomain.engine, 'Fast proxy previewOpenJpeg failed: $e');
-          fastHandle = null;
+          // Universal media fallback: for PNG, WebP, HEIC/AVIF, GIF, BMP, or
+          // any container Flutter's native codec already decoded into `proxy.$1`,
+          // upload the RGBA pixels directly so any image opens in the editor.
+          axLog(
+            LogDomain.engine,
+            'previewOpenJpeg fallback to decoded RGBA (${proxy.$3}x${proxy.$4}): $e',
+          );
+          final byteData = await proxy.$1.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          if (byteData == null) rethrow;
+          final rgba = byteData.buffer.asUint8List();
+          handle = await AxEngine.previewOpen(
+            rgba: rgba,
+            width: proxy.$3,
+            height: proxy.$4,
+          );
+          try {
+            const halfMaxDim = _maxPreviewDim ~/ 2;
+            if (math.max(proxy.$3, proxy.$4) > halfMaxDim) {
+              final downscaled = await AxEngine.downscale(
+                rgba,
+                width: proxy.$3,
+                height: proxy.$4,
+                maxDim: halfMaxDim,
+              );
+              fastHandle = await AxEngine.previewOpen(
+                rgba: downscaled.rgba,
+                width: downscaled.width,
+                height: downscaled.height,
+              );
+            }
+          } catch (fe) {
+            axLog(LogDomain.engine, 'Fast proxy RGBA downscale failed: $fe');
+            fastHandle = null;
+          }
         }
       }
       if (!mounted) {

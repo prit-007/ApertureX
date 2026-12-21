@@ -194,8 +194,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       case 'heic':
         Navigator.of(context).pop(ExportAction.saveHeic);
         break;
+      case 'webp':
+        Navigator.of(context).pop(ExportAction.saveWebp);
+        break;
+      case 'jxl':
+        Navigator.of(context).pop(ExportAction.saveJxl);
+        break;
       case 'jpeg':
-      default: Navigator.of(context).pop(ExportAction.saveToPhotos);
+      default:
+        Navigator.of(context).pop(ExportAction.saveToPhotos);
         break;
     }
   }
@@ -505,20 +512,25 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SegmentedButton<String>(
-                  segments: [
-                    const ButtonSegment(value: 'jpeg', label: Text('JPEG')),
-                     ButtonSegment(value: 'heic', label: Text(AppStrings.of(context).exportFormatHeif)),
-                    const ButtonSegment(value: 'png', label: Text('PNG')),
-                     ButtonSegment(value: 'tiff16', label: Text(AppStrings.of(context).exportFormatTiff16)),
-                    if (widget.isRaw)
-                       ButtonSegment(value: 'dng', label: Text(AppStrings.of(context).exportFormatRawDng)),
-                  ],
-                  selected: {_selectedFormat},
-                  onSelectionChanged: (set) {
-                    setState(() => _selectedFormat = set.first);
-                    brandingNotifier.setFormat(set.first);
-                  },
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SegmentedButton<String>(
+                    segments: [
+                      const ButtonSegment(value: 'jpeg', label: Text('JPEG')),
+                      ButtonSegment(value: 'heic', label: Text(AppStrings.of(context).exportFormatHeif)),
+                      const ButtonSegment(value: 'webp', label: Text('WebP')),
+                      const ButtonSegment(value: 'jxl', label: Text('JXL')),
+                      const ButtonSegment(value: 'png', label: Text('PNG')),
+                      ButtonSegment(value: 'tiff16', label: Text(AppStrings.of(context).exportFormatTiff16)),
+                      if (widget.isRaw)
+                        ButtonSegment(value: 'dng', label: Text(AppStrings.of(context).exportFormatRawDng)),
+                    ],
+                    selected: {_selectedFormat},
+                    onSelectionChanged: (set) {
+                      setState(() => _selectedFormat = set.first);
+                      brandingNotifier.setFormat(set.first);
+                    },
+                  ),
                 ),
                 if (_selectedFormat == 'heic') ...[
                   Padding(

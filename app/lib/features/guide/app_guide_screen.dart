@@ -517,8 +517,8 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                                 end: Alignment.bottomRight,
                                 colors: [
                                   Color.lerp(
-                                    const Color(0xFF101824),
-                                    const Color(0xFF4CA1AF),
+                                    scheme.surfaceContainerHigh,
+                                    scheme.primaryContainer,
                                     ((_demoValue - guide.demoMin!) /
                                             ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
                                                 ? 1.0
@@ -526,8 +526,8 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                                         .clamp(0.0, 1.0),
                                   )!,
                                   Color.lerp(
-                                    const Color(0xFF1E293B),
-                                    const Color(0xFFFFB86C),
+                                    scheme.surfaceContainerHighest,
+                                    scheme.tertiaryContainer,
                                     ((_demoValue - guide.demoMin!) /
                                             ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
                                                 ? 1.0
