@@ -1084,14 +1084,29 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
       _dragging = false;
       _dragDy = 0;
     });
+    if (target != widget.snap) {
+      HapticFeedback.selectionClick();
+    }
     widget.onSnap(target);
   }
 
-  void _toggle() => widget.onSnap(
-    widget.snap == _SheetSnap.hidden ? _SheetSnap.half : _SheetSnap.hidden,
-  );
+  void _onDragCancel() {
+    if (!_dragging && _dragDy == 0) return;
+    setState(() {
+      _dragging = false;
+      _dragDy = 0;
+    });
+  }
+
+  void _toggle() {
+    HapticFeedback.selectionClick();
+    widget.onSnap(
+      widget.snap == _SheetSnap.hidden ? _SheetSnap.half : _SheetSnap.hidden,
+    );
+  }
 
   void _onDoubleTap() {
+    HapticFeedback.selectionClick();
     if (widget.snap == _SheetSnap.full) {
       widget.onSnap(_SheetSnap.half);
     } else {
@@ -1114,6 +1129,7 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
             onVerticalDragStart: _onDragStart,
             onVerticalDragUpdate: _onDragUpdate,
             onVerticalDragEnd: _onDragEnd,
+            onVerticalDragCancel: _onDragCancel,
             child: _PanelHandle(
               collapsed: widget.snap == _SheetSnap.hidden,
               onToggle: _toggle,

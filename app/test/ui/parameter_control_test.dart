@@ -288,6 +288,41 @@ void main() {
     expect(bypassed, isNot(scheme.primary));
   });
 
+  testWidgets('long-pressing the value field resets a modified parameter', (
+    tester,
+  ) async {
+    container
+        .read(recipeControllerProvider.notifier)
+        .update(Parameter.contrast, 0.5);
+    await tester.pumpWidget(_harness(container, Parameter.contrast));
+
+    await tester.longPress(find.byKey(const Key('param-value-contrast')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(recipeControllerProvider).recipe.contrast, 0);
+  });
+
+  testWidgets('tap-to-type sheet shows parameter label, range, and reset action', (
+    tester,
+  ) async {
+    container
+        .read(recipeControllerProvider.notifier)
+        .update(Parameter.contrast, 0.4);
+    await tester.pumpWidget(_harness(container, Parameter.contrast));
+
+    await tester.tap(find.byKey(const Key('param-value-contrast')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Contrast'), findsWidgets);
+    expect(find.text('-1.00 to +1.00'), findsOneWidget);
+
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(recipeControllerProvider).recipe.contrast, 0);
+  });
+
   group('AI Denoise model gating', () {
     testWidgets('slider is disabled and install badge shows when no denoise model available', (
       tester,

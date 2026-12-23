@@ -363,10 +363,14 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
                 .clamp(widget.min, widget.max);
             _dragValue = nextRaw;
             final snapThreshold = _span * 0.006;
-            final effective =
-                (nextRaw - widget.defaultValue).abs() < snapThreshold
-                    ? widget.defaultValue
-                    : nextRaw;
+            final wasNeutral =
+                (_lastEffectiveValue - widget.defaultValue).abs() < 1e-6;
+            final isSnapped =
+                (nextRaw - widget.defaultValue).abs() < snapThreshold;
+            final effective = isSnapped ? widget.defaultValue : nextRaw;
+            if (isSnapped && !wasNeutral) {
+              HapticFeedback.selectionClick();
+            }
             _lastEffectiveValue = effective;
             widget.onChanged(effective);
           },
