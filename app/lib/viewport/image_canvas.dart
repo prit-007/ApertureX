@@ -133,9 +133,9 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   /// Settled preview LUT matches export LUT resolution (65³) for parity.
   static const int _previewLutSize = 65;
 
-  /// High-fidelity 25³ LUT during active gesture drags (~2.3x faster bake &
-  /// GPU upload than 33³); settles to 65³ 80ms after release.
-  static const int _scrubLutSize = 25;
+  /// Fast 17³ LUT during active gesture drags (~3.2x faster bake &
+  /// GPU upload than 25³); settles to 65³ 80ms after release.
+  static const int _scrubLutSize = 17;
 
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;

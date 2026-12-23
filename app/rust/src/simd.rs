@@ -9,10 +9,27 @@ use std::arch::x86_64::*;
 #[cfg(target_arch = "aarch64")]
 use std::arch::aarch64::*;
 
+use rayon::prelude::*;
+
+/// Minimum element count before fanning out SIMD chunks across Rayon threads.
+const PAR_THRESHOLD: usize = 32_768;
+const PAR_CHUNK: usize = 32_768;
+
 /// Computes `out[i] = a[i] * b[i]` across all elements.
 pub fn vector_mul(a: &[f32], b: &[f32], out: &mut [f32]) {
     assert_eq!(a.len(), b.len());
     assert_eq!(a.len(), out.len());
+    if a.len() >= PAR_THRESHOLD {
+        out.par_chunks_mut(PAR_CHUNK)
+            .zip(a.par_chunks(PAR_CHUNK))
+            .zip(b.par_chunks(PAR_CHUNK))
+            .for_each(|((o, ac), bc)| vector_mul_chunk(ac, bc, o));
+    } else {
+        vector_mul_chunk(a, b, out);
+    }
+}
+
+fn vector_mul_chunk(a: &[f32], b: &[f32], out: &mut [f32]) {
     let len = a.len();
     let chunks = len / 4;
     let remainder = chunks * 4;
@@ -69,6 +86,18 @@ pub fn vector_linear_combination(a: &[f32], b: &[f32], c: &[f32], out: &mut [f32
     assert_eq!(a.len(), b.len());
     assert_eq!(a.len(), c.len());
     assert_eq!(a.len(), out.len());
+    if a.len() >= PAR_THRESHOLD {
+        out.par_chunks_mut(PAR_CHUNK)
+            .zip(a.par_chunks(PAR_CHUNK))
+            .zip(b.par_chunks(PAR_CHUNK))
+            .zip(c.par_chunks(PAR_CHUNK))
+            .for_each(|(((o, ac), bc), cc)| vector_linear_combination_chunk(ac, bc, cc, o));
+    } else {
+        vector_linear_combination_chunk(a, b, c, out);
+    }
+}
+
+fn vector_linear_combination_chunk(a: &[f32], b: &[f32], c: &[f32], out: &mut [f32]) {
     let len = a.len();
     let chunks = len / 4;
     let remainder = chunks * 4;
@@ -138,6 +167,33 @@ pub fn vector_guided_coeffs(
     assert_eq!(len, mean_ip.len());
     assert_eq!(len, a_out.len());
     assert_eq!(len, b_out.len());
+
+    if len >= PAR_THRESHOLD {
+        a_out
+            .par_chunks_mut(PAR_CHUNK)
+            .zip(b_out.par_chunks_mut(PAR_CHUNK))
+            .zip(mean_i.par_chunks(PAR_CHUNK))
+            .zip(mean_p.par_chunks(PAR_CHUNK))
+            .zip(mean_ii.par_chunks(PAR_CHUNK))
+            .zip(mean_ip.par_chunks(PAR_CHUNK))
+            .for_each(|(((((ao, bo), mi), mp), mii), mip)| {
+                vector_guided_coeffs_chunk(mi, mp, mii, mip, eps, ao, bo);
+            });
+    } else {
+        vector_guided_coeffs_chunk(mean_i, mean_p, mean_ii, mean_ip, eps, a_out, b_out);
+    }
+}
+
+fn vector_guided_coeffs_chunk(
+    mean_i: &[f32],
+    mean_p: &[f32],
+    mean_ii: &[f32],
+    mean_ip: &[f32],
+    eps: f32,
+    a_out: &mut [f32],
+    b_out: &mut [f32],
+) {
+    let len = mean_i.len();
 
     let chunks = len / 4;
     let remainder = chunks * 4;
@@ -240,6 +296,19 @@ pub fn vector_variance(mean_ii: &[f32], mean_i: &[f32], var_out: &mut [f32]) {
     let len = mean_ii.len();
     assert_eq!(len, mean_i.len());
     assert_eq!(len, var_out.len());
+    if len >= PAR_THRESHOLD {
+        var_out
+            .par_chunks_mut(PAR_CHUNK)
+            .zip(mean_ii.par_chunks(PAR_CHUNK))
+            .zip(mean_i.par_chunks(PAR_CHUNK))
+            .for_each(|((vo, mii), mi)| vector_variance_chunk(mii, mi, vo));
+    } else {
+        vector_variance_chunk(mean_ii, mean_i, var_out);
+    }
+}
+
+fn vector_variance_chunk(mean_ii: &[f32], mean_i: &[f32], var_out: &mut [f32]) {
+    let len = mean_ii.len();
     let chunks = len / 4;
     let remainder = chunks * 4;
 
@@ -310,6 +379,33 @@ pub fn vector_guided_coeffs_with_var(
     assert_eq!(len, mean_ip.len());
     assert_eq!(len, a_out.len());
     assert_eq!(len, b_out.len());
+
+    if len >= PAR_THRESHOLD {
+        a_out
+            .par_chunks_mut(PAR_CHUNK)
+            .zip(b_out.par_chunks_mut(PAR_CHUNK))
+            .zip(mean_i.par_chunks(PAR_CHUNK))
+            .zip(mean_p.par_chunks(PAR_CHUNK))
+            .zip(var_i.par_chunks(PAR_CHUNK))
+            .zip(mean_ip.par_chunks(PAR_CHUNK))
+            .for_each(|(((((ao, bo), mi), mp), vi), mip)| {
+                vector_guided_coeffs_with_var_chunk(mi, mp, vi, mip, eps, ao, bo);
+            });
+    } else {
+        vector_guided_coeffs_with_var_chunk(mean_i, mean_p, var_i, mean_ip, eps, a_out, b_out);
+    }
+}
+
+fn vector_guided_coeffs_with_var_chunk(
+    mean_i: &[f32],
+    mean_p: &[f32],
+    var_i: &[f32],
+    mean_ip: &[f32],
+    eps: f32,
+    a_out: &mut [f32],
+    b_out: &mut [f32],
+) {
+    let len = mean_i.len();
 
     let chunks = len / 4;
     let remainder = chunks * 4;
@@ -395,6 +491,19 @@ pub fn vector_unsharp(src: &[u8], base: &[u8], amount: f32, out: &mut [u8]) {
     assert_eq!(src.len(), base.len());
     assert_eq!(src.len(), out.len());
 
+    let num_pixels = src.len() / 4;
+    if num_pixels >= PAR_THRESHOLD {
+        const CHUNK_BYTES: usize = PAR_CHUNK * 4;
+        out.par_chunks_mut(CHUNK_BYTES)
+            .zip(src.par_chunks(CHUNK_BYTES))
+            .zip(base.par_chunks(CHUNK_BYTES))
+            .for_each(|((o, s), b)| vector_unsharp_chunk(s, b, amount, o));
+    } else {
+        vector_unsharp_chunk(src, base, amount, out);
+    }
+}
+
+fn vector_unsharp_chunk(src: &[u8], base: &[u8], amount: f32, out: &mut [u8]) {
     let num_pixels = src.len() / 4;
 
     #[cfg(target_arch = "x86_64")]
@@ -486,6 +595,18 @@ pub fn vector_clamp_store_channel_u8(src: &[f32], out: &mut [u8], channel: usize
     let len = src.len();
     assert_eq!(out.len(), len * 4);
     assert!(channel < 4);
+
+    if len >= PAR_THRESHOLD {
+        out.par_chunks_mut(PAR_CHUNK * 4)
+            .zip(src.par_chunks(PAR_CHUNK))
+            .for_each(|(o, s)| vector_clamp_store_channel_u8_chunk(s, o, channel));
+    } else {
+        vector_clamp_store_channel_u8_chunk(src, out, channel);
+    }
+}
+
+fn vector_clamp_store_channel_u8_chunk(src: &[f32], out: &mut [u8], channel: usize) {
+    let len = src.len();
 
     let chunks = len / 4;
     let remainder = chunks * 4;
