@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart' show HapticFeedback;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
@@ -309,30 +308,11 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
   bool _dragging = false;
   double _dragValue = 0.0;
   double _lastEffectiveValue = 0.0;
-  EditActivity? _activityNotifier;
-
-  void _beginActivity() {
-    if (_activityNotifier != null) return;
-    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
-        null) {
-      final notifier =
-          ProviderScope.containerOf(context, listen: false).read(
-        editActivityProvider.notifier,
-      );
-      _activityNotifier = notifier;
-      notifier.begin();
-    }
-  }
-
-  void _endActivity() {
-    final notifier = _activityNotifier;
-    _activityNotifier = null;
-    notifier?.end();
-  }
+  final EditActivityHandle _activity = EditActivityHandle();
 
   @override
   void dispose() {
-    _endActivity();
+    _activity.end();
     super.dispose();
   }
 
@@ -375,7 +355,7 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
             setState(() => _dragging = true);
             _dragValue = clamped;
             _lastEffectiveValue = clamped;
-            _beginActivity();
+            _activity.begin(context);
             widget.onChangeStart?.call(clamped);
           },
           onHorizontalDragUpdate: (d) {
@@ -392,12 +372,12 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
           },
           onHorizontalDragEnd: (_) {
             setState(() => _dragging = false);
-            _endActivity();
+            _activity.end();
             widget.onChangeEnd?.call(_lastEffectiveValue);
           },
           onHorizontalDragCancel: () {
             setState(() => _dragging = false);
-            _endActivity();
+            _activity.end();
             widget.onChangeEnd?.call(_lastEffectiveValue);
           },
           child: SizedBox(

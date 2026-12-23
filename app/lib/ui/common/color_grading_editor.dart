@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../edit/recipe_controller.dart';
+import '../edit_activity.dart';
 import 'pro_controls.dart';
 
 /// 3-Way Color Grading editor with premium interactive color wheels for
@@ -606,7 +607,7 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
 
 /// Interactive circular color wheel canvas with radial gradient,
 /// hue sweep, and draggable puck.
-class ColorGradingWheel extends StatelessWidget {
+class ColorGradingWheel extends StatefulWidget {
   const ColorGradingWheel({
     super.key,
     required this.hue,
@@ -624,6 +625,19 @@ class ColorGradingWheel extends StatelessWidget {
   final VoidCallback onChangeEnd;
   final VoidCallback onReset;
 
+  @override
+  State<ColorGradingWheel> createState() => _ColorGradingWheelState();
+}
+
+class _ColorGradingWheelState extends State<ColorGradingWheel> {
+  final EditActivityHandle _activity = EditActivityHandle();
+
+  @override
+  void dispose() {
+    _activity.end();
+    super.dispose();
+  }
+
   void _handlePan(Offset localPosition, double radius) {
     final dx = localPosition.dx - radius;
     final dy = localPosition.dy - radius;
@@ -631,23 +645,33 @@ class ColorGradingWheel extends StatelessWidget {
     final sat = (distance / radius).clamp(0.0, 1.0);
     final angle = math.atan2(dy, dx);
     final deg = (angle * 180 / math.pi + 360) % 360;
-    onChanged(deg, sat);
+    widget.onChanged(deg, sat);
   }
 
   @override
   Widget build(BuildContext context) {
-    final radius = size / 2;
+    final radius = widget.size / 2;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onDoubleTap: onReset,
-      onPanStart: (details) => _handlePan(details.localPosition, radius),
+      onDoubleTap: widget.onReset,
+      onPanStart: (details) {
+        _activity.begin(context);
+        _handlePan(details.localPosition, radius);
+      },
       onPanUpdate: (details) => _handlePan(details.localPosition, radius),
-      onPanEnd: (_) => onChangeEnd(),
+      onPanEnd: (_) {
+        _activity.end();
+        widget.onChangeEnd();
+      },
+      onPanCancel: () {
+        _activity.end();
+        widget.onChangeEnd();
+      },
       child: CustomPaint(
-        size: Size(size, size),
+        size: Size(widget.size, widget.size),
         painter: _WheelPainter(
-          hue: hue,
-          saturation: saturation,
+          hue: widget.hue,
+          saturation: widget.saturation,
           surfaceColor: Theme.of(context).colorScheme.surface,
           outlineColor: Theme.of(context).colorScheme.outline,
         ),

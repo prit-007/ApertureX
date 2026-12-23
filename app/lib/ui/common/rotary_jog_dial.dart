@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
+import '../edit_activity.dart';
 
 /// Screen-edge docking options for [RotaryJogDial].
 enum JogDialDockEdge {
@@ -173,8 +174,15 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
                 GestureDetector(
                   key: const Key('jog-dial-rotary-wheel'),
                   behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) =>
+                      ref.read(editActivityProvider.notifier).begin(),
                   onPanUpdate: _onWheelPanUpdate,
-                  onPanEnd: _onWheelPanEnd,
+                  onPanEnd: (d) {
+                    ref.read(editActivityProvider.notifier).end();
+                    _onWheelPanEnd(d);
+                  },
+                  onPanCancel: () =>
+                      ref.read(editActivityProvider.notifier).end(),
                   child: SizedBox(
                     width: 90,
                     height: double.infinity,
