@@ -486,6 +486,28 @@ class _TrackState extends ConsumerState<_Track> {
   /// into a 5% tap nudge.
   bool _pressSawPrecision = false;
 
+  EditActivity? _activeEditNotifier;
+  MaskPeek? _activeMaskPeekNotifier;
+  ActiveTrack? _activeTrackNotifier;
+
+  void _clearDragNotifiers() {
+    _activeEditNotifier?.end();
+    _activeMaskPeekNotifier?.set(false);
+    _activeTrackNotifier?.release(widget.parameter);
+    _activeEditNotifier = null;
+    _activeMaskPeekNotifier = null;
+    _activeTrackNotifier = null;
+  }
+
+  @override
+  void dispose() {
+    if (_dragging) {
+      _dragging = false;
+      _clearDragNotifiers();
+    }
+    super.dispose();
+  }
+
   void _nudge(double direction) {
     final step = widget.math.span * 0.05;
     widget.onChanged(widget.value + direction * step);
@@ -540,9 +562,8 @@ class _TrackState extends ConsumerState<_Track> {
             onHorizontalDragStart: (_) {
               // Single-scrub lease: only one track may be dragging at a
               // time, or a second finger doubles two values at once (#71).
-              if (!ref
-                  .read(activeTrackProvider.notifier)
-                  .claim(widget.parameter)) {
+              final activeTrack = ref.read(activeTrackProvider.notifier);
+              if (!activeTrack.claim(widget.parameter)) {
                 _rejected = true;
                 return;
               }
@@ -553,12 +574,17 @@ class _TrackState extends ConsumerState<_Track> {
               _sw
                 ..reset()
                 ..start();
-              ref.read(editActivityProvider.notifier).begin();
+              _activeTrackNotifier = activeTrack;
+              final editNotifier = ref.read(editActivityProvider.notifier);
+              editNotifier.begin();
+              _activeEditNotifier = editNotifier;
               // Detail sliders auto-peek their mask view while held (#27),
               // but only when Ruby Peeks is enabled.
               if (maskPeekParameters.contains(widget.parameter) &&
                   ref.read(rubyPeeksEnabledProvider)) {
-                ref.read(maskPeekProvider.notifier).set(true);
+                final peekNotifier = ref.read(maskPeekProvider.notifier);
+                peekNotifier.set(true);
+                _activeMaskPeekNotifier = peekNotifier;
               }
             },
             onHorizontalDragUpdate: (d) {
@@ -592,11 +618,7 @@ class _TrackState extends ConsumerState<_Track> {
               }
               setState(() => _dragging = false);
               widget.onCommit();
-              ref.read(editActivityProvider.notifier).end();
-              ref.read(maskPeekProvider.notifier).set(false);
-              ref.read(activeTrackProvider.notifier).release(
-                widget.parameter,
-              );
+              _clearDragNotifiers();
             },
             onHorizontalDragCancel: () {
               if (_rejected) {
@@ -604,11 +626,7 @@ class _TrackState extends ConsumerState<_Track> {
                 return;
               }
               setState(() => _dragging = false);
-              ref.read(editActivityProvider.notifier).end();
-              ref.read(maskPeekProvider.notifier).set(false);
-              ref.read(activeTrackProvider.notifier).release(
-                widget.parameter,
-              );
+              _clearDragNotifiers();
             },
             child: Semantics(
               slider: true,

@@ -380,22 +380,26 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
             _activity.end();
             widget.onChangeEnd?.call(_lastEffectiveValue);
           },
-          child: SizedBox(
-            height: widget.height,
-            child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size(width, widget.height),
-                painter: _ProScrubPainter(
-                  fraction: _fraction(clamped),
-                  neutralFraction: _fraction(widget.defaultValue),
-                  hasNeutralDetent:
-                      widget.defaultValue > widget.min &&
-                      widget.defaultValue < widget.max,
-                  isModified: (clamped - widget.defaultValue).abs() > 1e-4,
-                  isDragging: _dragging,
-                  scheme: scheme,
-                  accent: widget.accentColor ?? scheme.primary,
-                  gradient: widget.trackGradient,
+          child: Semantics(
+            slider: true,
+            value: clamped.toStringAsFixed(2),
+            child: SizedBox(
+              height: widget.height,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size(width, widget.height),
+                  painter: _ProScrubPainter(
+                    fraction: _fraction(clamped),
+                    neutralFraction: _fraction(widget.defaultValue),
+                    hasNeutralDetent:
+                        widget.defaultValue > widget.min &&
+                        widget.defaultValue < widget.max,
+                    isModified: (clamped - widget.defaultValue).abs() > 1e-4,
+                    isDragging: _dragging,
+                    scheme: scheme,
+                    accent: widget.accentColor ?? scheme.primary,
+                    gradient: widget.trackGradient,
+                  ),
                 ),
               ),
             ),
