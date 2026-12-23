@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../edit_activity.dart';
 
 /// A sleek, darkroom-native pill toggle (36x20dp) with crisp hairline border
 /// and zero Material switch bloat.
@@ -306,6 +308,33 @@ class ProScrubTrack extends StatefulWidget {
 class _ProScrubTrackState extends State<ProScrubTrack> {
   bool _dragging = false;
   double _dragValue = 0.0;
+  double _lastEffectiveValue = 0.0;
+  EditActivity? _activityNotifier;
+
+  void _beginActivity() {
+    if (_activityNotifier != null) return;
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+        null) {
+      final notifier =
+          ProviderScope.containerOf(context, listen: false).read(
+        editActivityProvider.notifier,
+      );
+      _activityNotifier = notifier;
+      notifier.begin();
+    }
+  }
+
+  void _endActivity() {
+    final notifier = _activityNotifier;
+    _activityNotifier = null;
+    notifier?.end();
+  }
+
+  @override
+  void dispose() {
+    _endActivity();
+    super.dispose();
+  }
 
   double get _span => (widget.max - widget.min).abs() < 1e-9
       ? 1.0
@@ -345,6 +374,8 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
           onHorizontalDragStart: (_) {
             setState(() => _dragging = true);
             _dragValue = clamped;
+            _lastEffectiveValue = clamped;
+            _beginActivity();
             widget.onChangeStart?.call(clamped);
           },
           onHorizontalDragUpdate: (d) {
@@ -356,15 +387,18 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
                 (nextRaw - widget.defaultValue).abs() < snapThreshold
                     ? widget.defaultValue
                     : nextRaw;
+            _lastEffectiveValue = effective;
             widget.onChanged(effective);
           },
           onHorizontalDragEnd: (_) {
             setState(() => _dragging = false);
-            widget.onChangeEnd?.call(_dragValue);
+            _endActivity();
+            widget.onChangeEnd?.call(_lastEffectiveValue);
           },
           onHorizontalDragCancel: () {
             setState(() => _dragging = false);
-            widget.onChangeEnd?.call(_dragValue);
+            _endActivity();
+            widget.onChangeEnd?.call(_lastEffectiveValue);
           },
           child: SizedBox(
             height: widget.height,

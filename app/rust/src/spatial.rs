@@ -604,50 +604,62 @@ fn blur_plane(src: &[f32], w: usize, h: usize, radius: usize, iterations: usize)
 /// crisp (the Lightroom-style split).
 pub fn denoise(rgba: &[u8], w: usize, h: usize, luma: f32, chroma: f32) -> Vec<u8> {
     let n = w * h;
-    if luma <= 0.0 && chroma <= 0.0 {
+    if n == 0 || (luma <= 0.0 && chroma <= 0.0) {
         return rgba.to_vec();
     }
 
+    use rayon::prelude::*;
     let mut y = vec![0f32; n];
     let mut cb = vec![0f32; n];
     let mut cr = vec![0f32; n];
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        y[i] = l;
-        cb[i] = b - l;
-        cr[i] = r - l;
-    }
+    rgba.par_chunks_exact(4)
+        .zip(y.par_iter_mut())
+        .zip(cb.par_iter_mut())
+        .zip(cr.par_iter_mut())
+        .for_each(|(((px, y_out), cb_out), cr_out)| {
+            let r = px[0] as f32;
+            let g = px[1] as f32;
+            let b = px[2] as f32;
+            let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            *y_out = l;
+            *cb_out = b - l;
+            *cr_out = r - l;
+        });
 
     if chroma > 0.0 {
-        let by = blur_plane(&cb, w, h, 4, 2);
-        let br = blur_plane(&cr, w, h, 4, 2);
-        for i in 0..n {
-            cb[i] += (by[i] - cb[i]) * chroma;
-            cr[i] += (br[i] - cr[i]) * chroma;
-        }
+        let (by, br) = rayon::join(
+            || blur_plane(&cb, w, h, 4, 2),
+            || blur_plane(&cr, w, h, 4, 2),
+        );
+        cb.par_iter_mut()
+            .zip(by.par_iter())
+            .for_each(|(c, &b)| *c += (b - *c) * chroma);
+        cr.par_iter_mut()
+            .zip(br.par_iter())
+            .for_each(|(c, &b)| *c += (b - *c) * chroma);
     }
     if luma > 0.0 {
         let by = blur_plane(&y, w, h, 2, 1);
-        for i in 0..n {
-            let detail = (y[i] - by[i]).abs();
+        y.par_iter_mut().zip(by.par_iter()).for_each(|(yv, &b)| {
+            let detail = (*yv - b).abs();
             let weight = (1.0 - detail / 40.0).clamp(0.0, 1.0); // protect edges
-            y[i] += (by[i] - y[i]) * luma * weight;
-        }
+            *yv += (b - *yv) * luma * weight;
+        });
     }
 
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let l = y[i];
-        let r = l + cr[i];
-        let b = l + cb[i];
-        let g = (l - 0.2126 * r - 0.0722 * b) / 0.7152;
-        out[i * 4] = r.clamp(0.0, 255.0) as u8;
-        out[i * 4 + 1] = g.clamp(0.0, 255.0) as u8;
-        out[i * 4 + 2] = b.clamp(0.0, 255.0) as u8;
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(y.par_iter())
+        .zip(cb.par_iter())
+        .zip(cr.par_iter())
+        .for_each(|(((px, &l), &cb_v), &cr_v)| {
+            let r = l + cr_v;
+            let b = l + cb_v;
+            let g = (l - 0.2126 * r - 0.0722 * b) / 0.7152;
+            px[0] = r.clamp(0.0, 255.0) as u8;
+            px[1] = g.clamp(0.0, 255.0) as u8;
+            px[2] = b.clamp(0.0, 255.0) as u8;
+        });
     out
 }
 
@@ -949,37 +961,41 @@ pub fn min_filter_2d(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32>
     if radius == 0 || w == 0 || h == 0 {
         return src.to_vec();
     }
+    use rayon::prelude::*;
     let mut tmp = vec![0.0f32; w * h];
-    for y in 0..h {
-        let row = y * w;
-        for x in 0..w {
-            let lo = x.saturating_sub(radius);
-            let hi = (x + radius).min(w - 1);
-            let mut m = src[row + lo];
-            for k in (lo + 1)..=hi {
-                let v = src[row + k];
-                if v < m {
-                    m = v;
+    tmp.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, out_row)| {
+            let in_row = &src[y * w..(y + 1) * w];
+            for (x, dst) in out_row.iter_mut().enumerate() {
+                let lo = x.saturating_sub(radius);
+                let hi = (x + radius).min(w - 1);
+                let mut m = in_row[lo];
+                for &v in &in_row[(lo + 1)..=hi] {
+                    if v < m {
+                        m = v;
+                    }
                 }
+                *dst = m;
             }
-            tmp[row + x] = m;
-        }
-    }
+        });
     let mut out = vec![0.0f32; w * h];
-    for x in 0..w {
-        for y in 0..h {
+    out.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, out_row)| {
             let lo = y.saturating_sub(radius);
             let hi = (y + radius).min(h - 1);
-            let mut m = tmp[lo * w + x];
-            for k in (lo + 1)..=hi {
-                let v = tmp[k * w + x];
-                if v < m {
-                    m = v;
+            for (x, dst) in out_row.iter_mut().enumerate() {
+                let mut m = tmp[lo * w + x];
+                for k in (lo + 1)..=hi {
+                    let v = tmp[k * w + x];
+                    if v < m {
+                        m = v;
+                    }
                 }
+                *dst = m;
             }
-            out[y * w + x] = m;
-        }
-    }
+        });
     out
 }
 
@@ -1100,6 +1116,7 @@ pub fn dehaze(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
     if amount == 0.0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
+    use rayon::prelude::*;
     let n = w * h;
 
     if amount < 0.0 {
@@ -1115,26 +1132,30 @@ pub fn dehaze(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
         let a_rgb = estimate_atmospheric_light(rgba, &dc_patch, w, h);
         let fog_factor = (-amount * 0.5).clamp(0.0, 0.9);
         let mut out = rgba.to_vec();
-        for i in 0..n {
-            for c in 0..3 {
-                let orig = rgba[i * 4 + c] as f32;
-                let fogged = orig * (1.0 - fog_factor) + a_rgb[c] * fog_factor;
-                out[i * 4 + c] = fogged.clamp(0.0, 255.0) as u8;
-            }
-        }
+        out.par_chunks_exact_mut(4)
+            .zip(rgba.par_chunks_exact(4))
+            .for_each(|(dst, src)| {
+                for c in 0..3 {
+                    let orig = src[c] as f32;
+                    let fogged = orig * (1.0 - fog_factor) + a_rgb[c] * fog_factor;
+                    dst[c] = fogged.clamp(0.0, 255.0) as u8;
+                }
+            });
         return out;
     }
 
     let (t_map, a_rgb) = estimate_transmission(rgba, w, h, amount);
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let t = t_map[i];
-        for c in 0..3 {
-            let orig = rgba[i * 4 + c] as f32;
-            let j = (orig - a_rgb[c]) / t + a_rgb[c];
-            out[i * 4 + c] = j.clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(rgba.par_chunks_exact(4))
+        .zip(t_map.par_iter())
+        .for_each(|((dst, src), &t)| {
+            for c in 0..3 {
+                let orig = src[c] as f32;
+                let j = (orig - a_rgb[c]) / t + a_rgb[c];
+                dst[c] = j.clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 
