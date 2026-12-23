@@ -588,24 +588,29 @@ pub fn apply_shadow_highlight_r(
     if (shadows == 0.0 && highlights == 0.0) || w == 0 || h == 0 {
         return rgba.to_vec();
     }
+    use rayon::prelude::*;
     let base = guided_filter_luma_rgb(rgba, w, h, radius, 250.0);
     let mut out = rgba.to_vec();
-    for i in 0..w * h {
-        let br = base[i * 4] as f32 / 255.0;
-        let bg = base[i * 4 + 1] as f32 / 255.0;
-        let bb = base[i * 4 + 2] as f32 / 255.0;
-        let l = 0.2126 * br + 0.7152 * bg + 0.0722 * bb;
-        let lift = shadows * (1.0 - 2.0 * l).clamp(0.0, 1.0) * 0.5;
-        let pull = highlights * (2.0 * l - 1.0).clamp(0.0, 1.0) * 0.5;
-        // Sign must match the pointwise twin (`color.rs::grade_pixel_c`):
-        // positive highlights ADD to brights, negative recovers them.
-        let target = (l + lift + pull).clamp(0.0, 1.0);
-        let scale = if l > 1e-3 { target / l } else { 1.0 };
-        for c in 0..3 {
-            let detail = rgba[i * 4 + c] as f32 - base[i * 4 + c] as f32;
-            out[i * 4 + c] = (base[i * 4 + c] as f32 * scale + detail).clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(rgba.par_chunks_exact(4))
+        .zip(base.par_chunks_exact(4))
+        .for_each(|((dst, src), base_px)| {
+            let br = base_px[0] as f32 / 255.0;
+            let bg = base_px[1] as f32 / 255.0;
+            let bb = base_px[2] as f32 / 255.0;
+            let l = 0.2126 * br + 0.7152 * bg + 0.0722 * bb;
+            let lift = shadows * (1.0 - 2.0 * l).clamp(0.0, 1.0) * 0.5;
+            let pull = highlights * (2.0 * l - 1.0).clamp(0.0, 1.0) * 0.5;
+            // Sign must match the pointwise twin (`color.rs::grade_pixel_c`):
+            // positive highlights ADD to brights, negative recovers them.
+            let target = (l + lift + pull).clamp(0.0, 1.0);
+            let scale = if l > 1e-3 { target / l } else { 1.0 };
+            for c in 0..3 {
+                let b_val = base_px[c] as f32;
+                let detail = src[c] as f32 - b_val;
+                dst[c] = (b_val * scale + detail).clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 
@@ -1190,36 +1195,35 @@ pub fn film_halation(
     if amount <= 0.0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
-    let n = w * h;
+    use rayon::prelude::*;
     let thresh = (threshold * 255.0).clamp(0.0, 254.0);
-    let mut highlight = vec![0.0f32; n];
-
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if luma > thresh {
-            highlight[i] = ((luma - thresh) / (255.0 - thresh)).clamp(0.0, 1.0);
-        }
-    }
+    let inv_span = 1.0 / (255.0 - thresh);
+    let highlight: Vec<f32> = rgba
+        .par_chunks_exact(4)
+        .map(|px| {
+            let luma = 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32;
+            if luma > thresh {
+                ((luma - thresh) * inv_span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
 
     let r_px = ((w.min(h) as f32 * 0.04 * radius_norm).round() as usize).max(1);
     let blurred = box_blur_1d(&highlight, w, h, r_px);
 
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let b_val = blurred[i];
-        if b_val > 0.001 {
-            let r = out[i * 4] as f32;
-            let g = out[i * 4 + 1] as f32;
-            let b = out[i * 4 + 2] as f32;
-            // Warm red glow: R receives 1.2 * 255 * amount, G receives 0.25, B receives 0.05
-            out[i * 4] = (r + b_val * 255.0 * amount * 1.2).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 1] = (g + b_val * 255.0 * amount * 0.25).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 2] = (b + b_val * 255.0 * amount * 0.05).clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(blurred.par_iter())
+        .for_each(|(px, &b_val)| {
+            if b_val > 0.001 {
+                let scale = b_val * 255.0 * amount;
+                px[0] = (px[0] as f32 + scale * 1.2).clamp(0.0, 255.0) as u8;
+                px[1] = (px[1] as f32 + scale * 0.25).clamp(0.0, 255.0) as u8;
+                px[2] = (px[2] as f32 + scale * 0.05).clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 
@@ -1235,34 +1239,36 @@ pub fn film_bloom(
     if amount <= 0.0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
-    let n = w * h;
+    use rayon::prelude::*;
     let thresh = (threshold * 255.0).clamp(0.0, 254.0);
-    let mut highlight = vec![0.0f32; n];
-
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if luma > thresh {
-            highlight[i] = ((luma - thresh) / (255.0 - thresh)).clamp(0.0, 1.0);
-        }
-    }
+    let inv_span = 1.0 / (255.0 - thresh);
+    let highlight: Vec<f32> = rgba
+        .par_chunks_exact(4)
+        .map(|px| {
+            let luma = 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32;
+            if luma > thresh {
+                ((luma - thresh) * inv_span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
 
     let r_px = ((w.min(h) as f32 * 0.10 * radius_norm).round() as usize).max(2);
     let mut blurred = box_blur_1d(&highlight, w, h, r_px);
     blurred = box_blur_1d(&blurred, w, h, r_px);
 
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let b_val = blurred[i];
-        if b_val > 0.001 {
-            let add = b_val * 255.0 * amount * 0.8;
-            out[i * 4] = (out[i * 4] as f32 + add).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 1] = (out[i * 4 + 1] as f32 + add).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 2] = (out[i * 4 + 2] as f32 + add).clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(blurred.par_iter())
+        .for_each(|(px, &b_val)| {
+            if b_val > 0.001 {
+                let add = b_val * 255.0 * amount * 0.8;
+                px[0] = (px[0] as f32 + add).clamp(0.0, 255.0) as u8;
+                px[1] = (px[1] as f32 + add).clamp(0.0, 255.0) as u8;
+                px[2] = (px[2] as f32 + add).clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 

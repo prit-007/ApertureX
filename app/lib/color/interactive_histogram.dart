@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/haptics.dart';
 import '../edit/parameter.dart';
 import '../edit/recipe_controller.dart';
+import '../ui/edit_activity.dart';
 import 'histogram_view.dart';
 import 'scopes_view.dart';
 
@@ -42,6 +43,9 @@ class InteractiveHistogram extends ConsumerWidget {
                   ref.read(scopeModeProvider.notifier).cycle();
                 }
               },
+              onHorizontalDragStart: (_) {
+                ref.read(editActivityProvider.notifier).begin();
+              },
               onHorizontalDragUpdate: (details) {
                 final fraction = (details.localPosition.dx / width).clamp(0.0, 1.0);
                 final parameter = _parameterFor(fraction);
@@ -60,6 +64,13 @@ class InteractiveHistogram extends ConsumerWidget {
                   previous + delta * spec.scale,
                 );
                 fireHaptic(hapticFor(previous, next, spec.min, spec.max));
+              },
+              onHorizontalDragEnd: (_) {
+                ref.read(editActivityProvider.notifier).end();
+                ref.read(recipeControllerProvider.notifier).commit();
+              },
+              onHorizontalDragCancel: () {
+                ref.read(editActivityProvider.notifier).end();
               },
               child: (mode != ScopeMode.histogram && scopes != null)
                   ? ScopesView(scopes: scopes, mode: mode, height: height)
