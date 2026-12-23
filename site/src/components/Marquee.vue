@@ -70,8 +70,8 @@ function tick() {
   vel += (dy - vel) * 0.14
   skew += (Math.max(-6, Math.min(6, vel * 0.18)) - skew) * 0.16
 
-  priRef.value.style.transform = `translate3d(0, 0, 0) rotate(-1.6deg) skewX(${skew.toFixed(2)}deg)`
-  secRef.value.style.transform = `translate3d(0, 0, 0) rotate(1.3deg) skewX(${(-skew * 0.7).toFixed(2)}deg)`
+  priRef.value.style.transform = `translate3d(0, 0, 0) rotate(-1.2deg) skewX(${skew.toFixed(2)}deg)`
+  secRef.value.style.transform = `translate3d(0, 0, 0) rotate(-1.2deg) skewX(${(-skew * 0.65).toFixed(2)}deg)`
 
   if (Math.abs(vel) > 0.05 || Math.abs(skew) > 0.05) {
     raf = requestAnimationFrame(tick)
@@ -106,8 +106,11 @@ onUnmounted(() => {
 <style scoped>
 .mq-stage {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   overflow: hidden;
-  padding-block: 58px 62px;
+  padding-block: 48px 54px;
   background: var(--bg);
 }
 
@@ -123,8 +126,8 @@ onUnmounted(() => {
   color: rgba(236, 234, 228, 0.78);
   border-top: 1px solid rgba(226, 164, 79, 0.28);
   border-bottom: 1px solid rgba(226, 164, 79, 0.28);
-  padding: 11px 0;
-  transform: translate3d(0, 0, 0) rotate(1.1deg);
+  padding: 10px 0;
+  transform: translate3d(0, 0, 0) rotate(-1.2deg);
   position: relative;
   z-index: 4;
 }
@@ -133,8 +136,7 @@ onUnmounted(() => {
   background: var(--brass);
   color: var(--brass-ink);
   padding: 14px 0;
-  margin-top: 14px;
-  transform: translate3d(0, 0, 0) rotate(-1.3deg);
+  transform: translate3d(0, 0, 0) rotate(-1.2deg);
   position: relative;
   z-index: 6;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
@@ -205,12 +207,12 @@ onUnmounted(() => {
 
 @media (max-width: 720px) {
   .mq-stage {
-    padding-block: 28px 30px;
+    gap: 8px;
+    padding-block: 32px 36px;
   }
 
   .mq-primary {
     padding: 12px 0;
-    margin-top: -12px;
   }
 }
 
@@ -218,9 +220,6 @@ onUnmounted(() => {
   .mq-band {
     transform: none !important;
     margin: 0;
-  }
-  .mq-primary {
-    margin-top: 8px;
   }
   .mq-track {
     animation: none !important;

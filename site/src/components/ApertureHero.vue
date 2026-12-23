@@ -62,18 +62,6 @@
                 {{ stop.label }}
               </text>
             </g>
-            <!-- Subtle bottom rangefinder distance engraving -->
-            <text
-              x="0"
-              y="243"
-              text-anchor="middle"
-              fill="rgba(236, 234, 228, 0.34)"
-              font-size="9.5"
-              letter-spacing="0.18em"
-              class="dial-text"
-            >
-              APERTUREX · 50MM · RUST ENGINE
-            </text>
           </g>
 
           <!-- Fixed 12 o'clock brass optical index diamond -->
