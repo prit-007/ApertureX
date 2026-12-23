@@ -31,6 +31,12 @@ void main() {
         return const EditRecipe().copyWith(gradeMidLum: value);
       case 'gradeHighlightLum':
         return const EditRecipe().copyWith(gradeHighlightLum: value);
+      case 'gradeGlobalHue':
+        return const EditRecipe().copyWith(gradeGlobalHue: value);
+      case 'gradeGlobalSat':
+        return const EditRecipe().copyWith(gradeGlobalSat: value);
+      case 'gradeGlobalLum':
+        return const EditRecipe().copyWith(gradeGlobalLum: value);
       case 'gradeBlending':
         return const EditRecipe().copyWith(gradeBlending: value);
       case 'gradeBalance':
@@ -89,6 +95,9 @@ void main() {
       'gradeShadowLum',
       'gradeMidLum',
       'gradeHighlightLum',
+      'gradeGlobalHue',
+      'gradeGlobalSat',
+      'gradeGlobalLum',
       'gradeBlending',
       'gradeBalance',
     ]) {

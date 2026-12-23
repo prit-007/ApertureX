@@ -24,6 +24,12 @@ void main() {
       'clarity': base.copyWith(clarity: 30),
       'rotation': base.copyWith(rotation: 3),
       'flipH': base.copyWith(flipH: true),
+      'vignetteMidpoint': base.copyWith(vignetteMidpoint: 0.7),
+      'grainSize': base.copyWith(grainSize: 0.6),
+      'gradeGlobalSat': base.copyWith(gradeGlobalSat: 0.4),
+      'shaderLabPreset': base.copyWith(shaderLabPreset: 2),
+      'blurAmount': base.copyWith(blurAmount: 0.5),
+      'denoiseLuma': base.copyWith(denoiseLuma: 0.3),
     };
     for (final entry in variants.entries) {
       expect(

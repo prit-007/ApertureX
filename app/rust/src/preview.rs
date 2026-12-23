@@ -91,6 +91,7 @@ pub struct BlurStageKey {
     pub optics: OpticsParams,
     pub blur: LensBlurParams,
     pub patches: Vec<RetouchPatch>,
+    pub depth_ptr: usize,
     pub depth_len: usize,
 }
 
@@ -1412,13 +1413,17 @@ fn bake_base(
         ));
     }
     if !blur_params.is_neutral() {
-        let depth_len = {
+        let (depth_ptr, depth_len) = {
             let store = lock_store();
             store
                 .images
                 .get(&handle)
-                .and_then(|r| r.depth_map.as_ref().map(|d| d.data.len()))
-                .unwrap_or(0)
+                .and_then(|r| {
+                    r.depth_map
+                        .as_ref()
+                        .map(|d| (Arc::as_ptr(d) as usize, d.data.len()))
+                })
+                .unwrap_or((0, 0))
         };
         let blur_key = BlurStageKey {
             turns: spec.turns,
@@ -1437,6 +1442,7 @@ fn bake_base(
             optics: optics_params,
             blur: blur_params,
             patches: patches.to_vec(),
+            depth_ptr,
             depth_len,
         };
 

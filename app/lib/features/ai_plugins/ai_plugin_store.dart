@@ -236,14 +236,20 @@ class AiPluginNotifier extends Notifier<AiPluginState> {
           activePluginPerTask: activeMap,
         );
 
-        // Synchronize all active models to Rust engine on launch
+        // Synchronize all active models to Rust engine on launch; drop stale
+        // mappings whose plugin id is no longer installed instead of assigning
+        // an unrelated plugin.
+        final validActive = <AiTask, String>{};
         for (final entry in activeMap.entries) {
-          final plugin = list.firstWhere(
-            (p) => p.id == entry.value,
-            orElse: () => list.first,
-          );
-          await _syncActivePluginToEngine(entry.key, plugin);
+          final match = list.where((p) => p.id == entry.value && p.task == entry.key);
+          if (match.isNotEmpty) {
+            validActive[entry.key] = entry.value;
+            await _syncActivePluginToEngine(entry.key, match.first);
+          } else {
+            await _syncActivePluginToEngine(entry.key, null);
+          }
         }
+        state = state.copyWith(activePluginPerTask: validActive);
       }
     } catch (e, st) {
       axLog(

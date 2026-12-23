@@ -133,5 +133,6 @@ class SpatialSpec {
       filmHalation == 0 &&
       filmBloom == 0 &&
       filmDust == 0 &&
-      filmScratches == 0;
+      filmScratches == 0 &&
+      shaderLabPreset == 0;
 }

@@ -30,22 +30,24 @@ fn try_plugin_segmentation(
     target_h: usize,
     model_path: &str,
 ) -> Result<Vec<f32>, String> {
-    if !std::path::Path::new(model_path).is_file() {
-        return Err(format!(
-            "Segmentation plugin model not found at '{model_path}'"
-        ));
-    }
-    let bytes =
-        std::fs::read(model_path).map_err(|e| format!("Failed to read '{model_path}': {e}"))?;
+    let lock = get_or_load_plugin_session(model_path)?;
     const SEG_IN_W: usize = 320;
     const SEG_IN_H: usize = 320;
     const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
     const STD: [f32; 3] = [0.229, 0.224, 0.225];
     let input = preprocess_image_chw(rgba, src_w, src_h, SEG_IN_W, SEG_IN_H, &MEAN, &STD);
-    let mut session = crate::ort_runtime::create_session(&bytes)?;
-    let raw = crate::ort_runtime::run_session(&mut session, &input, &[1, 3, SEG_IN_W, SEG_IN_H])?;
-    if raw.len() != SEG_IN_W * SEG_IN_H {
-        return Err("Unexpected segmentation model output shape".into());
+    let raw = {
+        let mut session = lock
+            .lock()
+            .map_err(|_| "Segmentation plugin session lock poisoned".to_string())?;
+        crate::ort_runtime::run_session(&mut session, &input, &[1, 3, SEG_IN_W, SEG_IN_H])?
+    };
+    let out_side = (raw.len() as f64).sqrt().round() as usize;
+    if raw.is_empty() || out_side * out_side != raw.len() {
+        return Err(format!(
+            "Unexpected segmentation model output shape: {} values",
+            raw.len()
+        ));
     }
     let min = raw.iter().copied().fold(f32::INFINITY, f32::min);
     let max = raw.iter().copied().fold(f32::NEG_INFINITY, f32::max);
@@ -59,8 +61,8 @@ fn try_plugin_segmentation(
     };
     Ok(resize_mask(
         &normalized,
-        SEG_IN_W,
-        SEG_IN_H,
+        out_side,
+        out_side,
         target_w,
         target_h,
     ))
@@ -530,26 +532,99 @@ use std::sync::{LazyLock, Mutex};
 static ACTIVE_MODELS: LazyLock<Mutex<HashMap<String, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[cfg(feature = "ai")]
+struct CachedPluginSession {
+    file_len: u64,
+    modified_secs: u64,
+    session: std::sync::Arc<std::sync::Mutex<ort::session::Session>>,
+}
+
+#[cfg(feature = "ai")]
+static PLUGIN_SESSIONS: LazyLock<Mutex<HashMap<String, CachedPluginSession>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(feature = "ai")]
+fn file_fingerprint(path: &str) -> Result<(u64, u64), String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("Failed to stat '{path}': {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("Model path '{path}' is not a regular file"));
+    }
+    let modified_secs = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Ok((meta.len(), modified_secs))
+}
+
+/// Returns a cached ONNX session for a plugin model path, reloading if the file changed.
+#[cfg(feature = "ai")]
+pub(crate) fn get_or_load_plugin_session(
+    path: &str,
+) -> Result<std::sync::Arc<std::sync::Mutex<ort::session::Session>>, String> {
+    let (file_len, modified_secs) = file_fingerprint(path)?;
+    if let Ok(guard) = PLUGIN_SESSIONS.lock() {
+        if let Some(entry) = guard.get(path) {
+            if entry.file_len == file_len && entry.modified_secs == modified_secs {
+                return Ok(std::sync::Arc::clone(&entry.session));
+            }
+        }
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("Failed to read model '{path}': {e}"))?;
+    let session = std::sync::Arc::new(std::sync::Mutex::new(crate::ort_runtime::create_session(
+        &bytes,
+    )?));
+    if let Ok(mut guard) = PLUGIN_SESSIONS.lock() {
+        guard.insert(
+            path.to_string(),
+            CachedPluginSession {
+                file_len,
+                modified_secs,
+                session: std::sync::Arc::clone(&session),
+            },
+        );
+    }
+    Ok(session)
+}
+
 /// Sets the active model path for a task kind (e.g. "depth", "segmentation", "face").
 pub fn set_active_model(task: &str, path: &str) -> bool {
     let task_key = task.to_lowercase();
     if path.is_empty() || path == "default" || path == "builtin" {
-        if let Ok(mut map) = ACTIVE_MODELS.lock() {
-            map.remove(&task_key);
-            return true;
+        let removed = if let Ok(mut map) = ACTIVE_MODELS.lock() {
+            map.remove(&task_key)
+        } else {
+            return false;
+        };
+        #[cfg(feature = "ai")]
+        if let Some(old_path) = removed {
+            if let Ok(mut cache) = PLUGIN_SESSIONS.lock() {
+                cache.remove(&old_path);
+            }
         }
-        return false;
+        let _ = removed;
+        return true;
     }
     let p = std::path::Path::new(path);
     if !p.is_file() {
         return false;
     }
-    if let Ok(mut map) = ACTIVE_MODELS.lock() {
-        map.insert(task_key, path.to_string());
-        true
+    let previous = if let Ok(mut map) = ACTIVE_MODELS.lock() {
+        map.insert(task_key, path.to_string())
     } else {
-        false
+        return false;
+    };
+    #[cfg(feature = "ai")]
+    if let Some(old_path) = previous {
+        if old_path != path {
+            if let Ok(mut cache) = PLUGIN_SESSIONS.lock() {
+                cache.remove(&old_path);
+            }
+        }
     }
+    let _ = previous;
+    true
 }
 
 /// Retrieves the active model path for a task kind if configured.
@@ -761,29 +836,32 @@ fn try_neural_depth_inference(
         return Err("Depth model tensor preprocessing failed".into());
     }
 
-    let (mut raw_output, maybe_session) = if let Some(p) = plugin_model_path {
-        if !std::path::Path::new(p).is_file() {
-            return Err(format!("Plugin depth model file not found at '{p}'"));
-        }
-        let bytes = std::fs::read(p)
-            .map_err(|e| format!("Failed to read plugin depth model '{p}': {e}"))?;
-        let mut session = crate::ort_runtime::create_session(&bytes)?;
-        let out = crate::ort_runtime::run_session(
-            &mut session,
-            &input_tensor,
-            &[1, 3, DEPTH_IN_W, DEPTH_IN_H],
-        )?;
-        (out, Some(session))
+    let (mut raw_output, cached_plugin_lock) = if let Some(p) = plugin_model_path {
+        let lock = get_or_load_plugin_session(p)?;
+        let out = {
+            let mut session = lock
+                .lock()
+                .map_err(|_| "Plugin depth session lock poisoned".to_string())?;
+            crate::ort_runtime::run_session(
+                &mut session,
+                &input_tensor,
+                &[1, 3, DEPTH_IN_W, DEPTH_IN_H],
+            )?
+        };
+        (out, Some(lock))
     } else if let Some(active) = get_active_model("depth") {
-        let bytes = std::fs::read(&active)
-            .map_err(|e| format!("Failed to read active depth model '{active}': {e}"))?;
-        let mut session = crate::ort_runtime::create_session(&bytes)?;
-        let out = crate::ort_runtime::run_session(
-            &mut session,
-            &input_tensor,
-            &[1, 3, DEPTH_IN_W, DEPTH_IN_H],
-        )?;
-        (out, Some(session))
+        let lock = get_or_load_plugin_session(&active)?;
+        let out = {
+            let mut session = lock
+                .lock()
+                .map_err(|_| "Active depth session lock poisoned".to_string())?;
+            crate::ort_runtime::run_session(
+                &mut session,
+                &input_tensor,
+                &[1, 3, DEPTH_IN_W, DEPTH_IN_H],
+            )?
+        };
+        (out, Some(lock))
     } else {
         // Use cached bundled Depth Anything V2 session
         let lock = BUNDLED_DEPTH_SESSION
@@ -803,11 +881,15 @@ fn try_neural_depth_inference(
         (out, None)
     };
 
-    if raw_output.len() != DEPTH_IN_W * DEPTH_IN_H {
+    // Accept the standard DEPTH_IN_W x DEPTH_IN_H plane or any square depth map
+    // returned by community plugins (e.g. 256x256, 384x384, 518x518).
+    let out_side = (raw_output.len() as f64).sqrt().round() as usize;
+    if raw_output.is_empty() || out_side * out_side != raw_output.len() {
         return Err(format!(
-            "Depth model output shape mismatch: got {} values, expected {}",
+            "Depth model output shape mismatch: got {} values, expected square plane (e.g. {}x{})",
             raw_output.len(),
-            DEPTH_IN_W * DEPTH_IN_H
+            DEPTH_IN_W,
+            DEPTH_IN_H
         ));
     }
 
@@ -816,13 +898,17 @@ fn try_neural_depth_inference(
     // Suppresses asymmetrical model biases and stabilizes subject boundary transitions.
     if target_w >= 1024 {
         let flipped_tensor = flip_horizontal_chw(&input_tensor, 3, DEPTH_IN_W, DEPTH_IN_H);
-        let flipped_raw = if let Some(mut session) = maybe_session {
-            crate::ort_runtime::run_session(
-                &mut session,
-                &flipped_tensor,
-                &[1, 3, DEPTH_IN_W, DEPTH_IN_H],
-            )
-            .ok()
+        let flipped_raw = if let Some(lock) = cached_plugin_lock {
+            if let Ok(mut session) = lock.lock() {
+                crate::ort_runtime::run_session(
+                    &mut session,
+                    &flipped_tensor,
+                    &[1, 3, DEPTH_IN_W, DEPTH_IN_H],
+                )
+                .ok()
+            } else {
+                None
+            }
         } else if let Some(lock) = BUNDLED_DEPTH_SESSION.get() {
             if let Ok(Ok(mut session)) = lock.as_ref().map(|l| l.lock()) {
                 crate::ort_runtime::run_session(
@@ -840,7 +926,7 @@ fn try_neural_depth_inference(
 
         if let Some(flipped) = flipped_raw {
             if flipped.len() == raw_output.len() {
-                let unflipped = unflip_horizontal_hw(&flipped, DEPTH_IN_W, DEPTH_IN_H);
+                let unflipped = unflip_horizontal_hw(&flipped, out_side, out_side);
                 for i in 0..raw_output.len() {
                     raw_output[i] = 0.5 * (raw_output[i] + unflipped[i]);
                 }
@@ -848,11 +934,22 @@ fn try_neural_depth_inference(
         }
     }
 
-    // Extract active unpadded letterbox region
-    let mut active_raw = Vec::with_capacity(scaled_w * scaled_h);
-    for y in 0..scaled_h {
-        let row_start = (pad_y + y) * DEPTH_IN_W + pad_x;
-        active_raw.extend_from_slice(&raw_output[row_start..row_start + scaled_w]);
+    // Extract active unpadded letterbox region (scaled when plugin outputs a different square size).
+    let (crop_x, crop_y, crop_w, crop_h) = if out_side == DEPTH_IN_W {
+        (pad_x, pad_y, scaled_w, scaled_h)
+    } else {
+        let sx = out_side as f32 / DEPTH_IN_W as f32;
+        let sy = out_side as f32 / DEPTH_IN_H as f32;
+        let cx = (pad_x as f32 * sx).round().min((out_side - 1) as f32) as usize;
+        let cy = (pad_y as f32 * sy).round().min((out_side - 1) as f32) as usize;
+        let cw = (scaled_w as f32 * sx).round().max(1.0) as usize;
+        let ch = (scaled_h as f32 * sy).round().max(1.0) as usize;
+        (cx, cy, cw.min(out_side - cx), ch.min(out_side - cy))
+    };
+    let mut active_raw = Vec::with_capacity(crop_w * crop_h);
+    for y in 0..crop_h {
+        let row_start = (crop_y + y) * out_side + crop_x;
+        active_raw.extend_from_slice(&raw_output[row_start..row_start + crop_w]);
     }
 
     // Robust percentile normalization (2nd and 98th percentiles) to discard neural disparity outliers
@@ -903,8 +1000,8 @@ fn try_neural_depth_inference(
     if target_w == src_w && target_h == src_h && rgba.len() >= target_w * target_h * 4 {
         Ok(guided_upsample_depth(
             &active_depth,
-            scaled_w,
-            scaled_h,
+            crop_w,
+            crop_h,
             rgba,
             target_w,
             target_h,
@@ -915,8 +1012,8 @@ fn try_neural_depth_inference(
         let guide = resize_rgba_bilinear(rgba, src_w, src_h, target_w, target_h);
         Ok(guided_upsample_depth(
             &active_depth,
-            scaled_w,
-            scaled_h,
+            crop_w,
+            crop_h,
             &guide,
             target_w,
             target_h,
@@ -926,8 +1023,8 @@ fn try_neural_depth_inference(
     } else {
         Ok(resize_mask(
             &active_depth,
-            scaled_w,
-            scaled_h,
+            crop_w,
+            crop_h,
             target_w,
             target_h,
         ))
