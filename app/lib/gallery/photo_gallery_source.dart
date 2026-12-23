@@ -36,16 +36,21 @@ class PhotoGallerySource implements GallerySource {
   /// send the user to settings instead ([openAppSettings]).
   @override
   Future<GalleryPermission> requestPermission() async {
-    var result = await PhotoManager.requestPermissionExtend(
+    // Check live permission state first so Android 11 OEM ROMs (Vivo/MIUI/Realme)
+    // do not re-prompt or lag when the user already granted access in Settings.
+    var result = await PhotoManager.getPermissionState(
       requestOption: _permissionOption,
     );
     if (!result.isAuth && !result.hasAccess) {
-      // On some OEM Android 11 ROMs (e.g. Vivo Funtouch OS), a concurrent or
-      // just-completed Settings grant can lag behind requestPermissionExtend;
-      // re-check the live permission state before reporting denied.
-      result = await PhotoManager.getPermissionState(
+      result = await PhotoManager.requestPermissionExtend(
         requestOption: _permissionOption,
       );
+      if (!result.isAuth && !result.hasAccess) {
+        // Re-check once after prompt returns in case the ROM reports stale state.
+        result = await PhotoManager.getPermissionState(
+          requestOption: _permissionOption,
+        );
+      }
     }
     if (result.isAuth || result.hasAccess) {
       return result.isLimited
@@ -87,7 +92,18 @@ class PhotoGallerySource implements GallerySource {
   }) async {
     final path = await _pathFor(albumId);
     if (path == null) return const [];
-    final entities = await path.getAssetListPaged(page: 0, size: limit);
+    const pageSize = 500;
+    final entities = <AssetEntity>[];
+    var page = 0;
+    while (entities.length < limit) {
+      final remaining = limit - entities.length;
+      final size = remaining < pageSize ? remaining : pageSize;
+      final chunk = await path.getAssetListPaged(page: page, size: size);
+      if (chunk.isEmpty) break;
+      entities.addAll(chunk);
+      if (chunk.length < size) break;
+      page++;
+    }
     for (final e in entities) {
       _cacheEntity(e.id, e);
     }

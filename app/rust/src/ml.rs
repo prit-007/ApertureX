@@ -100,6 +100,48 @@ pub fn segment_subject_mask(
     SaliencySegmenter {}.segment(rgba, src_w, src_h, target_w, target_h)
 }
 
+/// Runs an active segmentation-class AI plugin (`"segmentation"`, `"hair"`, or
+/// `"sky"`) using the cached ONNX session. For `"segmentation"`, falls back to
+/// [segment_subject_mask] when no custom plugin is active.
+pub fn segment_task_mask(
+    task: &str,
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    target_w: usize,
+    target_h: usize,
+) -> Result<Vec<f32>, String> {
+    let key = task.trim().to_lowercase();
+    if key == "segmentation" || key == "subject" {
+        return segment_subject_mask(rgba, src_w, src_h, target_w, target_h);
+    }
+    if key != "hair" && key != "sky" {
+        return Err(format!("Unsupported segmentation plugin task: '{task}'"));
+    }
+    #[cfg(feature = "ai")]
+    {
+        if let Some(active) = get_active_model(&key) {
+            return try_plugin_segmentation(rgba, src_w, src_h, target_w, target_h, &active);
+        }
+        Err(format!(
+            "No active ONNX plugin model registered for '{key}'"
+        ))
+    }
+    #[cfg(not(feature = "ai"))]
+    {
+        let _ = (rgba, src_w, src_h, target_w, target_h);
+        if get_active_model(&key).is_none() {
+            Err(format!(
+                "No active ONNX plugin model registered for '{key}'"
+            ))
+        } else {
+            Err(format!(
+                "ONNX inference requires building with the 'ai' feature for '{key}'"
+            ))
+        }
+    }
+}
+
 /// Bilinearly samples RGBA pixel at continuous normalized coordinates `(u, v)`.
 #[inline]
 fn sample_bilinear_rgba(rgba: &[u8], w: usize, h: usize, u: f32, v: f32) -> [f32; 3] {
@@ -1712,5 +1754,13 @@ mod tests {
             fg_avg < sky_avg,
             "Expected near foreground ({fg_avg:.3}) < far sky ({sky_avg:.3}) per Depth Anything V2 disparity inversion"
         );
+    }
+
+    #[test]
+    fn test_segment_task_mask_rejects_unknown_and_missing_plugin_tasks() {
+        let rgba = vec![128u8; 8 * 8 * 4];
+        assert!(segment_task_mask("unknown_task", &rgba, 8, 8, 8, 8).is_err());
+        assert!(segment_task_mask("hair", &rgba, 8, 8, 8, 8).is_err());
+        assert!(segment_task_mask("sky", &rgba, 8, 8, 8, 8).is_err());
     }
 }

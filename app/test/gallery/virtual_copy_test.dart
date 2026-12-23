@@ -81,7 +81,7 @@ void main() {
         .put(originalEntryId('a'), EditRecipe.neutral.copyWith(exposure: 1.2));
 
     await pumpGallery(tester);
-    await tester.longPress(find.byType(Image).at(0));
+    await tester.longPress(find.byType(Image).at(0), warnIfMissed: false);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('virtual-copy-action')));
     await tester.pumpAndSettle();
@@ -177,7 +177,7 @@ void main() {
         .copy(EditRecipe.neutral.copyWith(exposure: 1.5));
 
     await pumpGallery(tester);
-    await tester.longPress(find.byType(Image).at(0));
+    await tester.longPress(find.byType(Image).at(0), warnIfMissed: false);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste'));
     await tester.pumpAndSettle();
