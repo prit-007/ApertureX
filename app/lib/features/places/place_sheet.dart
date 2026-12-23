@@ -4,6 +4,8 @@ import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../engine/engine.dart';
 
@@ -37,8 +39,15 @@ class _PlaceSheetState extends State<PlaceSheet> {
           _statusText = 'Indexed places: $count';
         });
       }
-    } catch (_) {
+    } catch (e, st) {
       // Non-fatal in offline/mock environments.
+      axLog(
+        LogDomain.app,
+        'placeStatus unavailable',
+        level: LogLevel.warning,
+        error: e.toString(),
+        stack: st.toString(),
+      );
     }
   }
 
