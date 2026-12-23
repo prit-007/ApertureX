@@ -1,7 +1,10 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../color/histogram_view.dart';
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/curve_math.dart';
 import '../../edit/recipe.dart';
@@ -33,13 +36,21 @@ class ToneCurveEditor extends ConsumerStatefulWidget {
 class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
   ToneCurveChannel _channel = ToneCurveChannel.master;
   int? _active;
+  final EditActivityHandle _activity = EditActivityHandle();
 
-  static Color _channelColor(ToneCurveChannel ch) => switch (ch) {
-    ToneCurveChannel.master => const Color(0xFFEEEEEE),
-    ToneCurveChannel.red => const Color(0xFFEF5350),
-    ToneCurveChannel.green => const Color(0xFF66BB6A),
-    ToneCurveChannel.blue => const Color(0xFF42A5F5),
-  };
+  @override
+  void dispose() {
+    _activity.end();
+    super.dispose();
+  }
+
+  static Color _channelColor(ToneCurveChannel ch, ColorScheme scheme) =>
+      switch (ch) {
+        ToneCurveChannel.master => scheme.onSurface,
+        ToneCurveChannel.red => const Color(0xFFEF5350),
+        ToneCurveChannel.green => const Color(0xFF66BB6A),
+        ToneCurveChannel.blue => const Color(0xFF42A5F5),
+      };
 
   ToneCurve _curveOf(EditRecipe recipe) => switch (_channel) {
     ToneCurveChannel.master => recipe.masterCurve,
@@ -96,8 +107,8 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
     pts[i] = Offset(value.dx.clamp(lo, hi), value.dy);
   }
 
-  void _removeNearest(Offset value, List<Offset> pts, double tolerance) {
-    if (pts.length <= 2) return;
+  bool _removeNearest(Offset value, List<Offset> pts, double tolerance) {
+    if (pts.length <= 2) return false;
     var best = -1;
     var bestD = tolerance;
     for (var i = 1; i < pts.length - 1; i++) {
@@ -107,7 +118,11 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
         best = i;
       }
     }
-    if (best > 0) pts.removeAt(best);
+    if (best > 0) {
+      pts.removeAt(best);
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -119,7 +134,7 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
     final pts = _toPoints(curve);
     final histogram = ref.watch(histogramProvider);
     final notifier = ref.read(recipeControllerProvider.notifier);
-    final currentColor = _channelColor(_channel);
+    final currentColor = _channelColor(_channel, scheme);
 
     void apply(void Function(List<Offset>) change) {
       final pts = _toPoints(_curveOf(ref.read(recipeControllerProvider).recipe));
@@ -151,22 +166,25 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() {
-                      _channel = channel;
-                      _active = null;
-                    }),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _channel = channel;
+                        _active = null;
+                      });
+                    },
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 140),
                       margin: const EdgeInsets.symmetric(horizontal: 2),
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       decoration: BoxDecoration(
                         color: channel == _channel
-                            ? _channelColor(channel).withValues(alpha: 0.14)
+                            ? _channelColor(channel, scheme).withValues(alpha: 0.14)
                             : Colors.transparent,
                         borderRadius: Radii.smAll,
                         border: Border.all(
                           color: channel == _channel
-                              ? _channelColor(channel).withValues(alpha: 0.6)
+                              ? _channelColor(channel, scheme).withValues(alpha: 0.6)
                               : scheme.outlineVariant.withValues(alpha: 0.25),
                           width: 0.75,
                         ),
@@ -180,7 +198,7 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                               width: 6,
                               height: 6,
                               decoration: BoxDecoration(
-                                color: _channelColor(channel),
+                                color: _channelColor(channel, scheme),
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -189,7 +207,7 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                               channel.name.toUpperCase(),
                               style: TextStyle(
                                 color: channel == _channel
-                                    ? _channelColor(channel)
+                                    ? _channelColor(channel, scheme)
                                     : scheme.onSurfaceVariant,
                                 fontSize: 10.5,
                                 letterSpacing: 0.7,
@@ -210,7 +228,7 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                                 width: 4,
                                 height: 4,
                                 decoration: BoxDecoration(
-                                  color: _channelColor(channel),
+                                  color: _channelColor(channel, scheme),
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -227,15 +245,20 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 tooltip: 'Reset Curve',
-                onPressed: () {
-                  notifier.setCurve(_channel, ToneCurve.identity);
-                  notifier.commit(label: 'Reset ${_channel.name} Curve');
-                  setState(() => _active = null);
-                },
+                onPressed: curve.isIdentity
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        notifier.setCurve(_channel, ToneCurve.identity);
+                        notifier.commit(label: 'Reset ${_channel.name} Curve');
+                        setState(() => _active = null);
+                      },
                 icon: Icon(
                   Icons.refresh,
                   size: 16,
-                  color: scheme.onSurfaceVariant,
+                  color: curve.isIdentity
+                      ? scheme.onSurfaceVariant.withValues(alpha: 0.35)
+                      : scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -256,6 +279,7 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
+                      HapticFeedback.selectionClick();
                       notifier.setCurve(_channel, presetCurve);
                       notifier.commit(label: '$label Curve');
                       setState(() => _active = null);
@@ -362,7 +386,7 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                         ),
                       ),
                       onPanStart: (d) {
-                        ref.read(editActivityProvider.notifier).begin();
+                        _activity.begin(context);
                         apply(
                           (pts) => _selectOrAdd(
                             _toValue(d.localPosition, side),
@@ -375,26 +399,45 @@ class _ToneCurveEditorState extends ConsumerState<ToneCurveEditor> {
                         (pts) => _move(_toValue(d.localPosition, side), pts),
                       ),
                       onPanEnd: (_) {
-                        ref.read(editActivityProvider.notifier).end();
+                        _activity.end();
                         notifier.commit();
                         if (AxEngine.isNativeInitialized) {
                           final pts = _toPoints(_curveOf(ref.read(recipeControllerProvider).recipe));
                           AxEngine.pointCurve([for (final p in pts) (p.dx, p.dy)])
-                              .then((_) {}, onError: (_) {});
+                              .then(
+                                (_) {},
+                                onError: (Object e, StackTrace st) {
+                                  axLog(
+                                    LogDomain.engine,
+                                    'pointCurve sync failed',
+                                    level: LogLevel.warning,
+                                    error: e.toString(),
+                                    stack: st.toString(),
+                                  );
+                                },
+                              );
                         }
                         setState(() => _active = null);
                       },
                       onPanCancel: () {
-                        ref.read(editActivityProvider.notifier).end();
+                        _activity.end();
                         setState(() => _active = null);
                       },
-                      onDoubleTapDown: (d) => apply(
-                        (pts) => _removeNearest(
+                      onDoubleTapDown: (d) {
+                        final pts = _toPoints(
+                          _curveOf(ref.read(recipeControllerProvider).recipe),
+                        );
+                        if (_removeNearest(
                           _toValue(d.localPosition, side),
                           pts,
                           tolerance,
-                        ),
-                      ),
+                        )) {
+                          HapticFeedback.selectionClick();
+                          notifier.setCurve(_channel, _fromPoints(pts));
+                          notifier.commit(label: 'Remove curve point');
+                          setState(() => _active = null);
+                        }
+                      },
                       child: CustomPaint(
                         painter: _CurvePainter(
                           points: _toPoints(curve),

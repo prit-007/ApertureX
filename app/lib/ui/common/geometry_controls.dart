@@ -3,6 +3,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
 import '../../edit/crop_math.dart';
@@ -681,8 +683,30 @@ class GeometryControls extends ConsumerWidget {
                         }
                         notifier.commit(label: 'Upright ${mode.name}');
                         if (AxEngine.isNativeInitialized) {
-                          AxEngine.cropFrame(0).then((_) {}, onError: (_) {});
-                          AxEngine.viewGeometry(0).then((_) {}, onError: (_) {});
+                          AxEngine.cropFrame(0).then(
+                            (_) {},
+                            onError: (Object e, StackTrace st) {
+                              axLog(
+                                LogDomain.engine,
+                                'cropFrame query failed after upright',
+                                level: LogLevel.warning,
+                                error: e.toString(),
+                                stack: st.toString(),
+                              );
+                            },
+                          );
+                          AxEngine.viewGeometry(0).then(
+                            (_) {},
+                            onError: (Object e, StackTrace st) {
+                              axLog(
+                                LogDomain.engine,
+                                'viewGeometry query failed after upright',
+                                level: LogLevel.warning,
+                                error: e.toString(),
+                                stack: st.toString(),
+                              );
+                            },
+                          );
                         }
                       },
                     ),

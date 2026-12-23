@@ -2,6 +2,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../color/tat.dart';
 import '../../edit/active_image.dart' show activeImageBytesProvider;
@@ -151,7 +153,18 @@ class LightroomActionBar extends ConsumerWidget {
                               Parameter.vibrance, auto['vibrance'] as double);
                         }
                         if (AxEngine.isNativeInitialized) {
-                          AxEngine.whiteBalanceModes().then((_) {}, onError: (_) {});
+                          AxEngine.whiteBalanceModes().then(
+                            (_) {},
+                            onError: (Object e, StackTrace st) {
+                              axLog(
+                                LogDomain.engine,
+                                'whiteBalanceModes refresh failed after auto-tone',
+                                level: LogLevel.warning,
+                                error: e.toString(),
+                                stack: st.toString(),
+                              );
+                            },
+                          );
                         }
                         controller.commit(label: 'Auto Tone');
                         if (context.mounted) {

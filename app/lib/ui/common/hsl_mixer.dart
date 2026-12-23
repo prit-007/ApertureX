@@ -4,6 +4,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
@@ -62,6 +64,14 @@ class _HslMixerState extends ConsumerState<HslMixer> {
     final notifier = ref.read(recipeControllerProvider.notifier);
     final activeColor = _bands[_band];
     final activeBandName = _bandNames[_band];
+
+    bool isBandModified(int b) =>
+        hsl[b * 3].abs() > 0.001 ||
+        hsl[b * 3 + 1].abs() > 0.001 ||
+        hsl[b * 3 + 2].abs() > 0.001;
+
+    final activeBandModified = isBandModified(_band);
+    final anyBandModified = List.generate(_bands.length, isBandModified).any((m) => m);
 
     Widget slider(String label, int offset, LinearGradient trackGradient) {
       final value = hsl[_band * 3 + offset];
@@ -217,8 +227,14 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                                       .toList();
                                   if (bands.length == 8) mix = bands;
                                 }
-                              } catch (_) {
-                                // Keep the authored fallback mix.
+                              } catch (e, st) {
+                                axLog(
+                                  LogDomain.editor,
+                                  'auto B&W mix failed; using fallback',
+                                  level: LogLevel.warning,
+                                  error: e.toString(),
+                                  stack: st.toString(),
+                                );
                               }
                             }
                             notifier.setBwMix(mix);
@@ -257,30 +273,46 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                     child: SizedBox(
                       width: 48,
                       height: 48,
-                      child: Center(
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: _bands[i],
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: i == _band
-                                  ? scheme.onSurface
-                                  : Colors.transparent,
-                              width: 2.5,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: _bands[i],
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: i == _band
+                                    ? scheme.onSurface
+                                    : Colors.transparent,
+                                width: 2.5,
+                              ),
+                              boxShadow: i == _band
+                                  ? [
+                                      BoxShadow(
+                                        color: _bands[i].withValues(alpha: 0.5),
+                                        blurRadius: 8,
+                                        spreadRadius: 1,
+                                      ),
+                                    ]
+                                  : null,
                             ),
-                            boxShadow: i == _band
-                                ? [
-                                    BoxShadow(
-                                      color: _bands[i].withValues(alpha: 0.5),
-                                      blurRadius: 8,
-                                      spreadRadius: 1,
-                                    ),
-                                  ]
-                                : null,
                           ),
-                        ),
+                          const SizedBox(height: 3),
+                          SizedBox(
+                            width: 4,
+                            height: 4,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: isBandModified(i)
+                                    ? _bands[i]
+                                    : Colors.transparent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -319,16 +351,20 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  notifier.setHsl(_band, hue: 0.0, saturation: 0.0, luminance: 0.0);
-                  notifier.commit(label: 'Reset $activeBandName');
-                },
+                onPressed: !activeBandModified
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        notifier.setHsl(_band, hue: 0.0, saturation: 0.0, luminance: 0.0);
+                        notifier.commit(label: 'Reset $activeBandName');
+                      },
                 child: Text(
                   'Reset Band',
                   style: TextStyle(
                     fontSize: 11,
-                    color: scheme.onSurfaceVariant,
+                    color: activeBandModified
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurfaceVariant.withValues(alpha: 0.35),
                   ),
                 ),
               ),
@@ -340,18 +376,22 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  for (var b = 0; b < _bands.length; b++) {
-                    notifier.setHsl(b, hue: 0.0, saturation: 0.0, luminance: 0.0);
-                  }
-                  notifier.commit(label: 'Reset All HSL');
-                },
+                onPressed: !anyBandModified
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        for (var b = 0; b < _bands.length; b++) {
+                          notifier.setHsl(b, hue: 0.0, saturation: 0.0, luminance: 0.0);
+                        }
+                        notifier.commit(label: 'Reset All HSL');
+                      },
                 child: Text(
                   'Reset All',
                   style: TextStyle(
                     fontSize: 11,
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    color: anyBandModified
+                        ? scheme.onSurfaceVariant.withValues(alpha: 0.7)
+                        : scheme.onSurfaceVariant.withValues(alpha: 0.35),
                   ),
                 ),
               ),
@@ -429,16 +469,33 @@ class _HslMixerState extends ConsumerState<HslMixer> {
                           onChangeEnd: (_) => notifier.commit(label: 'HSL'),
                         ),
                       ),
-                      SizedBox(
-                        width: 40,
-                        child: Text(
-                          '${value >= 0 ? '+' : ''}${value.toStringAsFixed(2)}',
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 11,
-                            color: isModified ? scheme.primary : scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onDoubleTap: !isModified
+                            ? null
+                            : () {
+                                HapticFeedback.selectionClick();
+                                switch (offset) {
+                                  case 0:
+                                    notifier.setHsl(b, hue: 0.0);
+                                  case 1:
+                                    notifier.setHsl(b, saturation: 0.0);
+                                  case _:
+                                    notifier.setHsl(b, luminance: 0.0);
+                                }
+                                notifier.commit(label: 'Reset ${_bandNames[b]}');
+                              },
+                        child: SizedBox(
+                          width: 44,
+                          child: Text(
+                            '${value >= 0 ? '+' : ''}${value.toStringAsFixed(2)}',
+                            textAlign: TextAlign.end,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: isModified ? scheme.primary : scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ),
                       ),

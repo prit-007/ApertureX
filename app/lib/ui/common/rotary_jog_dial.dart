@@ -45,6 +45,7 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
   bool _fineGear = false;
   double _accumulatedDelta = 0.0;
   double _lastTickValue = 0.0;
+  final EditActivityHandle _activity = EditActivityHandle();
 
   @override
   void initState() {
@@ -55,6 +56,12 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
       widget.parameter,
     );
     _lastTickValue = current;
+  }
+
+  @override
+  void dispose() {
+    _activity.end();
+    super.dispose();
   }
 
   void _handleClose() {
@@ -143,6 +150,7 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
     );
 
     final isRight = _dockEdge == JogDialDockEdge.right;
+    final isNeutral = value == spec.neutral;
     final formattedValue = '${value >= 0 ? '+' : ''}${value.toStringAsFixed(2)}';
 
     return Stack(
@@ -174,15 +182,13 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
                 GestureDetector(
                   key: const Key('jog-dial-rotary-wheel'),
                   behavior: HitTestBehavior.opaque,
-                  onPanStart: (_) =>
-                      ref.read(editActivityProvider.notifier).begin(),
+                  onPanStart: (_) => _activity.begin(context),
                   onPanUpdate: _onWheelPanUpdate,
                   onPanEnd: (d) {
-                    ref.read(editActivityProvider.notifier).end();
+                    _activity.end();
                     _onWheelPanEnd(d);
                   },
-                  onPanCancel: () =>
-                      ref.read(editActivityProvider.notifier).end(),
+                  onPanCancel: () => _activity.end(),
                   child: SizedBox(
                     width: 90,
                     height: double.infinity,
@@ -258,16 +264,20 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
                           ),
                           const SizedBox(height: Insets.xs),
 
-                          // Large Tabular Value
-                          Text(
-                            formattedValue,
-                            key: const Key('jog-dial-value'),
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              color: value == spec.neutral
-                                  ? scheme.onSurface
-                                  : scheme.primary,
-                              fontWeight: FontWeight.bold,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                          // Large Tabular Value (double-tap to reset)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onDoubleTap: isNeutral ? null : _reset,
+                            child: Text(
+                              formattedValue,
+                              key: const Key('jog-dial-value'),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                color: isNeutral
+                                    ? scheme.onSurface
+                                    : scheme.primary,
+                                fontWeight: FontWeight.bold,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
                             ),
                           ),
                           const SizedBox(height: Insets.sm),
@@ -281,7 +291,7 @@ class _RotaryJogDialState extends ConsumerState<RotaryJogDial> {
                                 key: const Key('jog-dial-reset'),
                                 visualDensity: VisualDensity.compact,
                                 tooltip: 'Reset',
-                                onPressed: _reset,
+                                onPressed: isNeutral ? null : _reset,
                                 icon: const Icon(Icons.refresh, size: 18),
                               ),
                               // Gear Toggle (0.1x vs 0.01x)

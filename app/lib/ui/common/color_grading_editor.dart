@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -126,15 +127,31 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
     final (rawHue, sat, lum) = _extractZoneValues(grade, _zone);
     final hue = (rawHue <= 1.0 && rawHue > 0) ? rawHue * 360.0 : rawHue;
 
+    bool isZoneModified(GradeWheelZone z) {
+      final (_, s, l) = _extractZoneValues(grade, z);
+      return s.abs() > 1e-4 || l.abs() > 1e-4;
+    }
+
+    final anyZoneModified = isZoneModified(GradeWheelZone.shadows) ||
+        isZoneModified(GradeWheelZone.midtones) ||
+        isZoneModified(GradeWheelZone.highlights) ||
+        (grade.blending - 0.5).abs() > 1e-4 ||
+        grade.balance.abs() > 1e-4;
+    final canReset = _threeWayMode ? anyZoneModified : isZoneModified(_zone);
+
     Widget zoneChip({
       required String label,
       required IconData icon,
       required bool isSelected,
       required VoidCallback onTap,
+      bool isModified = false,
     }) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           curve: Curves.easeOut,
@@ -173,6 +190,17 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                       : scheme.onSurfaceVariant,
                 ),
               ),
+              if (isModified) ...[
+                const SizedBox(width: 5),
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -365,6 +393,7 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                     label: '3-Way',
                     icon: Icons.view_column_rounded,
                     isSelected: _threeWayMode,
+                    isModified: anyZoneModified,
                     onTap: () => setState(() => _threeWayMode = true),
                   ),
                   const SizedBox(width: 8),
@@ -372,6 +401,7 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                     label: 'Shadows',
                     icon: Icons.brightness_4,
                     isSelected: !_threeWayMode && _zone == GradeWheelZone.shadows,
+                    isModified: isZoneModified(GradeWheelZone.shadows),
                     onTap: () => setState(() {
                       _threeWayMode = false;
                       _zone = GradeWheelZone.shadows;
@@ -382,6 +412,7 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                     label: 'Midtones',
                     icon: Icons.brightness_6,
                     isSelected: !_threeWayMode && _zone == GradeWheelZone.midtones,
+                    isModified: isZoneModified(GradeWheelZone.midtones),
                     onTap: () => setState(() {
                       _threeWayMode = false;
                       _zone = GradeWheelZone.midtones;
@@ -392,6 +423,7 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                     label: 'Highlights',
                     icon: Icons.highlight,
                     isSelected: !_threeWayMode && _zone == GradeWheelZone.highlights,
+                    isModified: isZoneModified(GradeWheelZone.highlights),
                     onTap: () => setState(() {
                       _threeWayMode = false;
                       _zone = GradeWheelZone.highlights;
@@ -405,18 +437,21 @@ class _ColorGradingEditorState extends ConsumerState<ColorGradingEditor> {
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    onPressed: () {
-                      if (_threeWayMode) {
-                        notifier.setGradeWheel(GradeWheelZone.shadows, hue: 0.0, sat: 0.0, lum: 0.0);
-                        notifier.setGradeWheel(GradeWheelZone.midtones, hue: 0.0, sat: 0.0, lum: 0.0);
-                        notifier.setGradeWheel(GradeWheelZone.highlights, hue: 0.0, sat: 0.0, lum: 0.0);
-                        notifier.setGradeGlobal(blending: 0.5, balance: 0.0);
-                        notifier.commit(label: 'Reset All Color Grades');
-                      } else {
-                        notifier.setGradeWheel(_zone, hue: 0.0, sat: 0.0, lum: 0.0);
-                        notifier.commit(label: 'Reset ${_zone.name}');
-                      }
-                    },
+                    onPressed: !canReset
+                        ? null
+                        : () {
+                            HapticFeedback.selectionClick();
+                            if (_threeWayMode) {
+                              notifier.setGradeWheel(GradeWheelZone.shadows, hue: 0.0, sat: 0.0, lum: 0.0);
+                              notifier.setGradeWheel(GradeWheelZone.midtones, hue: 0.0, sat: 0.0, lum: 0.0);
+                              notifier.setGradeWheel(GradeWheelZone.highlights, hue: 0.0, sat: 0.0, lum: 0.0);
+                              notifier.setGradeGlobal(blending: 0.5, balance: 0.0);
+                              notifier.commit(label: 'Reset All Color Grades');
+                            } else {
+                              notifier.setGradeWheel(_zone, hue: 0.0, sat: 0.0, lum: 0.0);
+                              notifier.commit(label: 'Reset ${_zone.name}');
+                            }
+                          },
                     icon: const Icon(Icons.refresh, size: 14),
                     label: Text(
                       _threeWayMode ? 'Reset All' : 'Reset',
@@ -653,7 +688,10 @@ class _ColorGradingWheelState extends State<ColorGradingWheel> {
     final radius = widget.size / 2;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onDoubleTap: widget.onReset,
+      onDoubleTap: () {
+        HapticFeedback.selectionClick();
+        widget.onReset();
+      },
       onPanStart: (details) {
         _activity.begin(context);
         _handlePan(details.localPosition, radius);

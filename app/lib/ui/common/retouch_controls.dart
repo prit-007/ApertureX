@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
 import '../../edit/recipe.dart';
@@ -244,7 +246,15 @@ class RetouchControls extends ConsumerWidget {
                                 sx = autoSrc.x.clamp(0.05, 0.95);
                                 sy = autoSrc.y.clamp(0.05, 0.95);
                               }
-                            } catch (_) {}
+                            } catch (e, st) {
+                              axLog(
+                                LogDomain.editor,
+                                'retouch auto-source lookup failed; using offset fallback',
+                                level: LogLevel.warning,
+                                error: e.toString(),
+                                stack: st.toString(),
+                              );
+                            }
                           }
                           notifier.updateRetouchPatchAt(
                             selectedIndex,
