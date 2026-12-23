@@ -17,6 +17,7 @@ import '../../l10n/app_strings.dart';
 import '../../settings/ai_consent.dart';
 import '../../src/rust/api/mask.dart' as rust_mask;
 import '../../edit/node_editor.dart' show nodeEditorProvider;
+import '../edit_activity.dart';
 import 'mask_controls.dart';
 import 'parameter_control.dart';
 import 'pro_controls.dart';
@@ -556,36 +557,65 @@ class FocusRingPainter extends CustomPainter {
 }
 
 /// Interactive focus ring widget: dragging the outer ring perimeter changes focal range.
-class FocusRingWidget extends ConsumerWidget {
+class FocusRingWidget extends ConsumerStatefulWidget {
   const FocusRingWidget({super.key, this.size = 200.0});
 
   final double size;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FocusRingWidget> createState() => _FocusRingWidgetState();
+}
+
+class _FocusRingWidgetState extends ConsumerState<FocusRingWidget> {
+  final EditActivityHandle _activity = EditActivityHandle();
+
+  @override
+  void dispose() {
+    _activity.end();
+    super.dispose();
+  }
+
+  void _applyPosition(Offset localPosition) {
+    final center = Offset(widget.size / 2, widget.size / 2);
+    final maxRadius = widget.size / 2;
+    final offset = localPosition - center;
+    final r = offset.distance;
+    final newRange = (r / maxRadius).clamp(0.05, 0.75);
+    // Angle around the ring determines the focal depth plane (near↔far).
+    final angle = offset.direction; // [-pi, pi]
+    final newPoint = (angle / (2 * math.pi) + 0.5) % 1.0;
+    final notifier = ref.read(recipeControllerProvider.notifier);
+    notifier.update(Parameter.blurFocalPoint, newPoint);
+    notifier.update(Parameter.blurFocalRange, newRange);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final focalPoint = ref.watch(recipeControllerProvider.select((s) => s.recipe.blurFocalPoint));
     final focalRange = ref.watch(recipeControllerProvider.select((s) => s.recipe.blurFocalRange));
-    final notifier = ref.read(recipeControllerProvider.notifier);
-    final center = Offset(size / 2, size / 2);
-    final maxRadius = size / 2;
+    final center = Offset(widget.size / 2, widget.size / 2);
 
     return Semantics(
       label: 'Focus Ring Controller',
       slider: true,
       child: GestureDetector(
-        onPanUpdate: (details) {
-          final offset = details.localPosition - center;
-          final r = offset.distance;
-          final newRange = (r / maxRadius).clamp(0.05, 0.75);
-          // Angle around the ring determines the focal depth plane (near↔far).
-          final angle = offset.direction; // [-pi, pi]
-          final newPoint = (angle / (2 * math.pi) + 0.5) % 1.0;
-          notifier.update(Parameter.blurFocalPoint, newPoint);
-          notifier.update(Parameter.blurFocalRange, newRange);
-          notifier.commit(label: 'Focus Ring');
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          HapticFeedback.selectionClick();
+          _activity.begin(context);
+          _applyPosition(details.localPosition);
+        },
+        onPanUpdate: (details) => _applyPosition(details.localPosition),
+        onPanEnd: (_) {
+          _activity.end();
+          ref.read(recipeControllerProvider.notifier).commit(label: 'Focus Ring');
+        },
+        onPanCancel: () {
+          _activity.end();
+          ref.read(recipeControllerProvider.notifier).commit(label: 'Focus Ring');
         },
         child: CustomPaint(
-          size: Size(size, size),
+          size: Size(widget.size, widget.size),
           painter: FocusRingPainter(
             focalPoint: focalPoint,
             focalRange: focalRange,
