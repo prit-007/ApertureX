@@ -165,6 +165,12 @@ fn decode_raw_to_srgb(bytes: &[u8]) -> Result<raw::RawLinearImage, String> {
     if let Some(ref huesat) = meta.hue_sat_map {
         huesat.apply_to_rgb(&mut img.data);
     }
+    if !matches!(
+        meta.orientation,
+        raw::RawOrientation::Normal | raw::RawOrientation::Unknown
+    ) {
+        img = raw::apply_orientation(&img, meta.orientation);
+    }
     Ok(img)
 }
 

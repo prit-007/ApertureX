@@ -46,7 +46,9 @@ class StaggeredPhotoGrid extends StatelessWidget {
   }
 
   static int _defaultCrossAxisCount(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= 1600) return 7;
+    if (width >= 1200) return 6;
     if (width >= 900) return 5;
     if (width >= 600) return 4;
     return 3;

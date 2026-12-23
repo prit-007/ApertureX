@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -41,6 +42,10 @@ class CanvasPainter extends CustomPainter {
     this.zebraLow = 0.02,
     this.softProof = const SoftProofState(),
     this.tiles = const [],
+    this.compareRotation = 0,
+    this.compareFlipH = false,
+    this.compareFlipV = false,
+    this.compareCrop = const [0.0, 0.0, 1.0, 1.0],
   });
 
   final ui.FragmentShader shader;
@@ -68,6 +73,60 @@ class CanvasPainter extends CustomPainter {
   /// through the same uniforms over the proxy at their fitted-space rects.
   /// Empty while the overlay is inactive or tiles are still loading.
   final List<CanvasTile> tiles;
+
+  /// Geometry applied to [compareSource] when comparing against the raw
+  /// unedited proxy so Before stays aligned with After after rotate/flip/crop.
+  final int compareRotation;
+  final bool compareFlipH;
+  final bool compareFlipV;
+  final List<double> compareCrop;
+
+  /// Draws [compareSource] into [dst] transformed by [compareFlipH],
+  /// [compareFlipV], [compareRotation] (quarter-turns clockwise), and
+  /// [compareCrop] so Before aligns pixel-for-pixel with the edited frame.
+  void _drawCompareImage(Canvas canvas, Rect dst, {double opacity = 1.0}) {
+    final cw = compareSource.width.toDouble();
+    final ch = compareSource.height.toDouble();
+    if (cw <= 0 || ch <= 0 || dst.width <= 0 || dst.height <= 0) return;
+
+    final turns = ((compareRotation % 4) + 4) % 4;
+    final swap = turns == 1 || turns == 3;
+    final tw = swap ? ch : cw;
+    final th = swap ? cw : ch;
+
+    final cL = compareCrop.length >= 4 ? compareCrop[0].clamp(0.0, 1.0) : 0.0;
+    final cT = compareCrop.length >= 4 ? compareCrop[1].clamp(0.0, 1.0) : 0.0;
+    final cR = compareCrop.length >= 4 ? compareCrop[2].clamp(0.0, 1.0) : 1.0;
+    final cB = compareCrop.length >= 4 ? compareCrop[3].clamp(0.0, 1.0) : 1.0;
+    final cW = (cR - cL).clamp(0.0001, 1.0);
+    final cH = (cB - cT).clamp(0.0001, 1.0);
+
+    final paint = Paint()..filterQuality = FilterQuality.high;
+    if (opacity < 1.0) {
+      paint.color = Color.fromARGB((opacity.clamp(0.0, 1.0) * 255).round(), 255, 255, 255);
+    }
+
+    canvas.save();
+    canvas.clipRect(dst);
+    // Map normalized cropped post-rotate rect [cL..cR, cT..cB] to dst.
+    canvas.translate(dst.left, dst.top);
+    canvas.scale(dst.width / (tw * cW), dst.height / (th * cH));
+    canvas.translate(-tw * cL, -th * cT);
+    // Rotate quarter turns clockwise around the transformed frame center.
+    canvas.translate(tw * 0.5, th * 0.5);
+    if (turns != 0) canvas.rotate(turns * math.pi * 0.5);
+    // Apply flips in original source coordinates (matching Rust preview_base).
+    if (compareFlipH || compareFlipV) {
+      canvas.scale(compareFlipH ? -1.0 : 1.0, compareFlipV ? -1.0 : 1.0);
+    }
+    canvas.drawImageRect(
+      compareSource,
+      Rect.fromLTWH(0, 0, cw, ch),
+      Rect.fromLTWH(-cw * 0.5, -ch * 0.5, cw, ch),
+      paint,
+    );
+    canvas.restore();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -100,17 +159,7 @@ class CanvasPainter extends CustomPainter {
         // 1. Unedited Source on Left side
         canvas.save();
         canvas.clipRect(Rect.fromLTRB(dst.left, dst.top, splitX, dst.bottom));
-        canvas.drawImageRect(
-          compareSource,
-          Rect.fromLTWH(
-            0,
-            0,
-            compareSource.width.toDouble(),
-            compareSource.height.toDouble(),
-          ),
-          dst,
-          Paint(),
-        );
+        _drawCompareImage(canvas, dst);
         canvas.restore();
 
         // 2. Graded result on Right side
@@ -216,17 +265,7 @@ class CanvasPainter extends CustomPainter {
         // 1. Unedited Source on Top side
         canvas.save();
         canvas.clipRect(Rect.fromLTRB(dst.left, dst.top, dst.right, splitY));
-        canvas.drawImageRect(
-          compareSource,
-          Rect.fromLTWH(
-            0,
-            0,
-            compareSource.width.toDouble(),
-            compareSource.height.toDouble(),
-          ),
-          dst,
-          Paint(),
-        );
+        _drawCompareImage(canvas, dst);
         canvas.restore();
 
         // 2. Graded result on Bottom side
@@ -338,17 +377,7 @@ class CanvasPainter extends CustomPainter {
         // 1. Unedited Source on Left side
         canvas.save();
         canvas.clipRect(Rect.fromLTRB(dst.left, dst.top, splitX, dst.bottom));
-        canvas.drawImageRect(
-          compareSource,
-          Rect.fromLTWH(
-            0,
-            0,
-            compareSource.width.toDouble(),
-            compareSource.height.toDouble(),
-          ),
-          dst,
-          Paint(),
-        );
+        _drawCompareImage(canvas, dst);
         canvas.restore();
 
         // 2. Graded result on Right side
@@ -406,17 +435,7 @@ class CanvasPainter extends CustomPainter {
         // 1. Unedited Source on Top side
         canvas.save();
         canvas.clipRect(Rect.fromLTRB(dst.left, dst.top, dst.right, splitY));
-        canvas.drawImageRect(
-          compareSource,
-          Rect.fromLTWH(
-            0,
-            0,
-            compareSource.width.toDouble(),
-            compareSource.height.toDouble(),
-          ),
-          dst,
-          Paint(),
-        );
+        _drawCompareImage(canvas, dst);
         canvas.restore();
 
         // 2. Graded result on Bottom side
@@ -472,33 +491,38 @@ class CanvasPainter extends CustomPainter {
       return;
     }
 
-    // Default: full graded result
-    canvas.drawRect(dst, Paint()..shader = shader);
-    if (tiles.isNotEmpty) {
-      for (final tile in tiles) {
-        canvas.save();
-        canvas.translate(tile.dst.left, tile.dst.top);
-        shader
-          ..setFloat(0, tile.dst.width)
-          ..setFloat(1, tile.dst.height)
-          ..setFloat(2, lutSize)
-          ..setFloat(3, maskBlend)
-          ..setFloat(4, tile.image.width.toDouble())
-          ..setFloat(5, tile.image.height.toDouble())
-          ..setFloat(6, zoneLo)
-          ..setFloat(7, zoneHi)
-          ..setFloat(8, zebraVal)
-          ..setFloat(9, time)
-          ..setFloat(10, zebraHigh)
-          ..setFloat(11, zebraLow)
-          ..setImageSampler(0, tile.image)
-          ..setImageSampler(1, lut);
-        canvas.drawRect(
-          Rect.fromLTWH(0, 0, tile.dst.width, tile.dst.height),
-          Paint()..shader = shader,
-        );
-        canvas.restore();
+    // Default: full graded result (with optional touch-and-hold compare crossfade)
+    if (blend < 0.999) {
+      canvas.drawRect(dst, Paint()..shader = shader);
+      if (tiles.isNotEmpty) {
+        for (final tile in tiles) {
+          canvas.save();
+          canvas.translate(tile.dst.left, tile.dst.top);
+          shader
+            ..setFloat(0, tile.dst.width)
+            ..setFloat(1, tile.dst.height)
+            ..setFloat(2, lutSize)
+            ..setFloat(3, maskBlend)
+            ..setFloat(4, tile.image.width.toDouble())
+            ..setFloat(5, tile.image.height.toDouble())
+            ..setFloat(6, zoneLo)
+            ..setFloat(7, zoneHi)
+            ..setFloat(8, zebraVal)
+            ..setFloat(9, time)
+            ..setFloat(10, zebraHigh)
+            ..setFloat(11, zebraLow)
+            ..setImageSampler(0, tile.image)
+            ..setImageSampler(1, lut);
+          canvas.drawRect(
+            Rect.fromLTWH(0, 0, tile.dst.width, tile.dst.height),
+            Paint()..shader = shader,
+          );
+          canvas.restore();
+        }
       }
+    }
+    if (blend > 0.001) {
+      _drawCompareImage(canvas, dst, opacity: blend);
     }
   }
 
@@ -524,8 +548,15 @@ class CanvasPainter extends CustomPainter {
         old.zebraHigh != zebraHigh ||
         old.zebraLow != zebraLow ||
         old.softProof != softProof ||
+        old.compareRotation != compareRotation ||
+        old.compareFlipH != compareFlipH ||
+        old.compareFlipV != compareFlipV ||
+        old.compareCrop.length != compareCrop.length ||
         old.tiles.length != tiles.length) {
       return true;
+    }
+    for (var i = 0; i < compareCrop.length; i++) {
+      if (old.compareCrop[i] != compareCrop[i]) return true;
     }
     for (var i = 0; i < tiles.length; i++) {
       if (tiles[i].image != old.tiles[i].image ||

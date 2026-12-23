@@ -1,5 +1,6 @@
-import 'package:universal_io/io.dart';
+import 'dart:async';
 import 'dart:typed_data';
+import 'package:universal_io/io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../../core/theme/design_tokens.dart';
 import '../../edit/export_preset.dart';
 import '../../edit/recipe.dart';
 import '../../engine/engine.dart';
+import '../../viewport/base_spec.dart';
 import '../../settings/export_branding_settings.dart';
 import '../../settings/export_settings.dart';
 import '../../l10n/app_strings.dart';
@@ -71,7 +73,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   late final TextEditingController _customDimController;
 
   String _selectedFormat = 'jpeg'; // jpeg, png, tiff16, dng
-  bool _watermarkSectionExpanded = true;
+  bool _watermarkSectionExpanded = false;
   bool _sizingSectionExpanded = false;
   bool _sharpenSectionExpanded = false;
   bool _metadataSectionExpanded = false;
@@ -79,6 +81,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   bool _isRenderingLivePreview = false;
   bool _showWatermarkOnPreview = true;
   Uint8List? _livePreviewJpg;
+  Timer? _previewDebounce;
+  int _previewRenderToken = 0;
 
   @override
   void initState() {
@@ -101,6 +105,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   @override
   void dispose() {
+    _previewDebounce?.cancel();
     _signatureController.dispose();
     _tiledController.dispose();
     _exif1Controller.dispose();
@@ -110,51 +115,112 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     super.dispose();
   }
 
-  Future<void> _scheduleLivePreviewRender() async {
+  void _scheduleLivePreviewRender({bool immediate = false}) {
+    _previewDebounce?.cancel();
+    if (immediate) {
+      unawaited(_renderLivePreview());
+    } else {
+      _previewDebounce = Timer(
+        const Duration(milliseconds: 140),
+        () => unawaited(_renderLivePreview()),
+      );
+    }
+  }
+
+  Future<void> _renderLivePreview() async {
     final preview = widget.previewBytes;
     if (preview == null || !mounted) return;
+    final token = ++_previewRenderToken;
     setState(() => _isRenderingLivePreview = true);
 
     try {
       final branding = ref.read(exportBrandingProvider);
-      if (!_showWatermarkOnPreview ||
-          (!branding.enableSignature &&
-              !branding.enableLogo &&
-              !branding.enableMuseumFrame &&
-              !branding.enableTiledWatermark &&
-              !branding.enableFossBadge)) {
-        setState(() {
-          _livePreviewJpg = preview;
-          _isRenderingLivePreview = false;
-        });
-        return;
+      final exportSettings = ref.read(exportSettingsProvider);
+      final recipe = widget.recipe;
+
+      final decoded = await AxEngine.decodeAnalysisProxy(preview, maxDim: 1600);
+      if (!mounted || token != _previewRenderToken) return;
+
+      var rgba = decoded.rgba;
+      var w = decoded.width;
+      var h = decoded.height;
+
+      // Apply active recipe geometry (flip/rotate/crop) so the export preview
+      // matches the editor frame and exported watermark placement 1:1.
+      if (recipe != null) {
+        final hasGeo =
+            recipe.flipH ||
+            recipe.flipV ||
+            recipe.rotation % 4 != 0 ||
+            recipe.crop[0] != 0.0 ||
+            recipe.crop[1] != 0.0 ||
+            recipe.crop[2] != 1.0 ||
+            recipe.crop[3] != 1.0;
+        if (hasGeo) {
+          final handle = await AxEngine.previewOpen(
+            rgba: rgba,
+            width: w,
+            height: h,
+          );
+          try {
+            final geo = await AxEngine.previewBase(
+              handle,
+              spec: baseSpecFromRecipe(recipe),
+              layers: recipe.layers,
+              maskGroups: recipe.maskGroups,
+              retouchPatches: recipe.retouchPatches,
+            );
+            rgba = geo.rgba;
+            w = geo.width;
+            h = geo.height;
+          } finally {
+            unawaited(AxEngine.previewClose(handle));
+          }
+        }
       }
 
-      final decoded = await AxEngine.decodeAnalysisProxy(preview);
-      final rustBranding = branding.toRustBrandingSpec();
-      final branded = await AxEngine.renderBrandingPreview(
-        rgba: decoded.rgba,
-        width: decoded.width,
-        height: decoded.height,
-        branding: rustBranding,
-      );
+      if (!mounted || token != _previewRenderToken) return;
 
+      final hasBranding =
+          _showWatermarkOnPreview &&
+          (branding.enableSignature ||
+              branding.enableLogo ||
+              branding.enableMuseumFrame ||
+              branding.enableTiledWatermark ||
+              branding.enableFossBadge);
+
+      if (hasBranding) {
+        final branded = await AxEngine.renderBrandingPreview(
+          rgba: rgba,
+          width: w,
+          height: h,
+          branding: branding.toRustBrandingSpec(),
+        );
+        rgba = branded.rgba;
+        w = branded.width;
+        h = branded.height;
+      }
+
+      final previewQuality =
+          (_selectedFormat == 'jpeg' || _selectedFormat == 'heic' || _selectedFormat == 'webp')
+              ? exportSettings.quality.clamp(10, 100)
+              : 95;
       final encoded = await AxEngine.encodeJpegRgba(
-        rgba: branded.rgba,
-        width: branded.width,
-        height: branded.height,
-        quality: 85,
+        rgba: rgba,
+        width: w,
+        height: h,
+        quality: previewQuality,
         exif: Uint8List(0),
       );
 
-      if (!mounted) return;
+      if (!mounted || token != _previewRenderToken) return;
       setState(() {
         _livePreviewJpg = encoded;
         _isRenderingLivePreview = false;
       });
     } catch (e, st) {
       axLog(LogDomain.export, 'Live export preview generation fallback: $e', level: LogLevel.debug, error: e.toString(), stack: st.toString());
-      if (mounted) {
+      if (mounted && token == _previewRenderToken) {
         setState(() {
           _livePreviewJpg = widget.previewBytes;
           _isRenderingLivePreview = false;
@@ -264,15 +330,14 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  flex: 5,
                   child: Container(
                     color: colorScheme.surfaceContainerLowest,
                     child: _buildPreviewPane(theme, targetDim, estSize),
                   ),
                 ),
                 VerticalDivider(width: 1, color: colorScheme.outlineVariant),
-                Expanded(
-                  flex: 5,
+                SizedBox(
+                  width: (constraints.maxWidth * 0.34).clamp(360.0, 440.0),
                   child: _buildControlsPane(
                     theme,
                     exportSettings,
@@ -533,6 +598,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                           if (!selected) return;
                           setState(() => _selectedFormat = entry.$1);
                           brandingNotifier.setFormat(entry.$1);
+                          _scheduleLivePreviewRender();
                         },
                       ),
                   ],
@@ -591,33 +657,40 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     divisions: 40,
                     onChanged: (val) {
                       exportNotifier.setQuality(val.round());
+                      _scheduleLivePreviewRender();
                     },
                   ),
                 ],
 
                 // Color Space (sRGB / Display-P3)
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Insets.xs,
+                  runSpacing: Insets.xs,
                   children: [
                     const Icon(Icons.palette_outlined, size: 16),
-                    const SizedBox(width: Insets.xs),
                     Text(
                       AppStrings.of(context).exportColorSpaceLabel,
                       style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
-                     const SizedBox(width: Insets.sm),
                     ChoiceChip(
                       label: Text(AppStrings.of(context).exportColorSpaceSrgbWeb),
                       selected: exportSettings.colorSpace == 0,
                       onSelected: (s) {
-                        if (s) exportNotifier.setColorSpace(0);
+                        if (s) {
+                          exportNotifier.setColorSpace(0);
+                          _scheduleLivePreviewRender();
+                        }
                       },
                     ),
-                    const SizedBox(width: Insets.xs),
                     ChoiceChip(
                       label: Text(AppStrings.of(context).exportColorSpaceDisplayP3),
                       selected: exportSettings.colorSpace == 1,
                       onSelected: (s) {
-                        if (s) exportNotifier.setColorSpace(1);
+                        if (s) {
+                          exportNotifier.setColorSpace(1);
+                          _scheduleLivePreviewRender();
+                        }
                       },
                     ),
                   ],
