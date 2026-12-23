@@ -1,58 +1,53 @@
 <template>
   <div class="layout">
-    <announcement-bar />
-    <header class="site-nav" ref="navRef" :class="{ scrolled }">
+    <header class="site-nav" :class="{ scrolled }">
       <div class="wrap nav-inner">
         <a href="#top" class="nav-brand" @click="scrollToTop">
-          <img :src="appIcon" alt="ApertureX logo" width="34" height="34" />
-          <span>APERTUREX</span>
+          <img :src="appIcon" alt="ApertureX" width="26" height="26" />
+          <span>ApertureX</span>
         </a>
 
         <nav class="nav-links" aria-label="Primary">
-          <a href="#compare" data-nav="compare" :class="{ active: activeNav === 'compare' }">Compare</a>
-          <a href="#features" data-nav="features" :class="{ active: activeNav === 'features' }">Capabilities</a>
-          <a href="#screens" data-nav="screens" :class="{ active: activeNav === 'screens' }">Studio Tour</a>
-          <a href="#pipeline" data-nav="pipeline" :class="{ active: activeNav === 'pipeline' }">Architecture</a>
-          <a href="#changelog" data-nav="changelog" :class="{ active: activeNav === 'changelog' }">Changelog</a>
-          <a href="#developers" data-nav="developers" :class="{ active: activeNav === 'developers' }">Developers</a>
+          <a href="#compare" :class="{ active: activeNav === 'compare' }">Compare</a>
+          <a href="#screens" :class="{ active: activeNav === 'screens' }">Workflow</a>
+          <a href="#pipeline" :class="{ active: activeNav === 'pipeline' }">Engine</a>
+          <a href="#changelog" :class="{ active: activeNav === 'changelog' }">Releases</a>
         </nav>
 
         <div class="nav-actions">
-          <span class="nav-version-badge">{{ version }}</span>
-          <a
-            :href="universalApkUrl"
-            class="btn btn-primary"
-            target="_blank"
-            rel="noopener"
-          >
-            Download APK
+          <a :href="universalApkUrl" class="nav-download" target="_blank" rel="noopener">
+            Download {{ version }}
           </a>
           <button
             type="button"
-            class="menu-toggle-btn"
+            class="menu-toggle"
             aria-label="Toggle navigation menu"
             aria-controls="mobile-drawer"
-            @click="toggleDrawer"
             :aria-expanded="drawerOpen"
+            @click="toggleDrawer"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 6h16M4 12h16M4 18h16" />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path v-if="!drawerOpen" d="M4 7h16M4 17h16" />
+              <path v-else d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Mobile Drawer -->
-    <div class="drawer-backdrop" :class="{ open: drawerOpen }" @click.self="closeDrawer" />
-    <nav id="mobile-drawer" class="mobile-drawer" :class="{ open: drawerOpen }" aria-label="Mobile navigation">
+    <nav
+      id="mobile-drawer"
+      class="mobile-drawer"
+      :class="{ open: drawerOpen }"
+      aria-label="Mobile navigation"
+    >
+      <a href="#compare" @click="closeDrawer">Compare</a>
       <a href="#why" @click="closeDrawer">Why ApertureX</a>
-      <a href="#compare" @click="closeDrawer">Before &amp; After</a>
-      <a href="#features" @click="closeDrawer">Studio Capabilities</a>
-      <a href="#screens" @click="closeDrawer">Interactive Studio Tour</a>
-      <a href="#pipeline" @click="closeDrawer">Zero-Copy Architecture</a>
-      <a href="#changelog" @click="closeDrawer">Release Changelog</a>
-      <a href="#developers" @click="closeDrawer">About Developers</a>
+      <a href="#screens" @click="closeDrawer">Workflow</a>
+      <a href="#features" @click="closeDrawer">Capabilities</a>
+      <a href="#pipeline" @click="closeDrawer">Engine</a>
+      <a href="#changelog" @click="closeDrawer">Releases</a>
+      <a href="#developers" @click="closeDrawer">Credits</a>
       <a
         :href="universalApkUrl"
         class="btn btn-primary"
@@ -60,34 +55,31 @@
         rel="noopener"
         @click="closeDrawer"
       >
-        Download APK ({{ version }})
+        Download {{ version }}
       </a>
     </nav>
 
-    <main class="layout-main">
+    <div class="layout-main">
       <slot />
-    </main>
+    </div>
 
-    <footer>
-      <div class="wrap">
-        <div class="foot-row">
-          <span class="foot-mark">
-            <img :src="appIcon" alt="ApertureX icon" width="28" height="28" />
-            APERTUREX
-          </span>
-          <div class="foot-links">
-            <a href="https://github.com/prit-007/ApertureX" target="_blank" rel="noopener">GitHub</a>
-            <a href="https://github.com/prit-007/ApertureX/releases" target="_blank" rel="noopener">Releases</a>
-            <a href="https://github.com/prit-007/ApertureX/blob/main/docs/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
-            <a href="https://github.com/prit-007/ApertureX/blob/main/docs/PARITY.md" target="_blank" rel="noopener">Parity Ledger</a>
-            <a href="https://github.com/prit-007/ApertureX/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
-            <a href="https://github.com/prit-007/ApertureX/blob/main/THIRD_PARTY.md" target="_blank" rel="noopener">Third-Party</a>
-            <a href="https://github.com/prit-007/ApertureX/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <img :src="appIcon" alt="ApertureX" width="24" height="24" />
+          <div>
+            <strong>ApertureX</strong>
+            <p>Built by Prit Vasani at Developer's Paradise. Free software under GPL-3.0.</p>
           </div>
         </div>
-        <div class="foot-bottom">
-          <div>&copy; 2026 Developer's Paradise &bull; Architected by Prit Vasani &bull; Released under the GNU General Public License v3.0</div>
-          <div>Designed for creators &bull; 100% on-device &bull; Zero telemetry &bull; Free &amp; Open Source</div>
+
+        <div class="footer-links">
+          <a :href="repoUrl" target="_blank" rel="noopener">GitHub</a>
+          <a :href="releasesUrl" target="_blank" rel="noopener">Releases</a>
+          <a :href="`${repoUrl}/blob/main/docs/ROADMAP.md`" target="_blank" rel="noopener">Roadmap</a>
+          <a :href="`${repoUrl}/blob/main/THIRD_PARTY.md`" target="_blank" rel="noopener">Licenses</a>
+          <a :href="`${repoUrl}/blob/main/PRIVACY.md`" target="_blank" rel="noopener">Privacy</a>
+          <a :href="`${repoUrl}/blob/main/CONTRIBUTING.md`" target="_blank" rel="noopener">Contribute</a>
         </div>
       </div>
     </footer>
@@ -96,15 +88,15 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import AnnouncementBar from './AnnouncementBar.vue'
 import appIcon from '../assets/app_icon_nav.webp'
-import { APP_VERSION, UNIVERSAL_APK_URL } from '../config/release'
+import { APP_VERSION, REPO_URL, RELEASES_URL, UNIVERSAL_APK_URL } from '../config/release'
 
-const navRef = ref(null)
 const scrolled = ref(false)
 const drawerOpen = ref(false)
-const activeNav = ref('compare')
+const activeNav = ref('')
 const version = APP_VERSION
+const repoUrl = REPO_URL
+const releasesUrl = RELEASES_URL
 const universalApkUrl = UNIVERSAL_APK_URL
 
 function scrollToTop(e) {
@@ -114,63 +106,243 @@ function scrollToTop(e) {
 
 function toggleDrawer() {
   drawerOpen.value = !drawerOpen.value
-  document.body.classList.toggle('drawer-open', drawerOpen.value)
 }
 
 function closeDrawer() {
   drawerOpen.value = false
-  document.body.classList.remove('drawer-open')
 }
 
 onMounted(() => {
-  document.documentElement.classList.add('js')
-  const sections = ['compare', 'features', 'screens', 'pipeline', 'changelog', 'developers']
+  const sections = ['compare', 'screens', 'pipeline', 'changelog']
   const sectionEls = sections.map((id) => document.getElementById(id)).filter(Boolean)
+  let ticking = false
 
-  let navTicking = false
   const update = () => {
-    navTicking = false
-    scrolled.value = window.scrollY > 8
-    let found = 'compare'
+    ticking = false
+    scrolled.value = window.scrollY > 12
+    let current = ''
     for (let i = 0; i < sectionEls.length; i++) {
-      if (sectionEls[i].getBoundingClientRect().top <= 140) {
-        found = sectionEls[i].id
+      if (sectionEls[i].getBoundingClientRect().top <= 160) {
+        current = sectionEls[i].id
       }
     }
-    activeNav.value = found
+    activeNav.value = current
   }
 
-  const handler = () => {
-    if (navTicking) return
-    navTicking = true
+  const onScroll = () => {
+    if (ticking) return
+    ticking = true
     requestAnimationFrame(update)
   }
-
-  window.addEventListener('scroll', handler, { passive: true })
-  window.addEventListener('resize', handler, { passive: true })
-  update()
 
   const onEsc = (e) => {
     if (e.key === 'Escape' && drawerOpen.value) closeDrawer()
   }
+
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onScroll, { passive: true })
   window.addEventListener('keydown', onEsc)
+  update()
 
   onUnmounted(() => {
-    window.removeEventListener('scroll', handler)
-    window.removeEventListener('resize', handler)
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('resize', onScroll)
     window.removeEventListener('keydown', onEsc)
-    document.body.classList.remove('drawer-open')
   })
 })
 </script>
 
 <style scoped>
 .layout {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
 }
+
 .layout-main {
   flex: 1;
+}
+
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid transparent;
+  background: rgba(17, 17, 16, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.site-nav.scrolled {
+  border-bottom-color: var(--rule);
+  background: rgba(17, 17, 16, 0.94);
+}
+
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.nav-brand img {
+  border-radius: 6px;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.nav-links a {
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.nav-links a:hover,
+.nav-links a.active {
+  color: var(--ink);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nav-download {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--brass-ink);
+  background: var(--brass);
+  padding: 8px 16px;
+  border-radius: 5px;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.nav-download:hover {
+  background: #eab466;
+}
+
+.menu-toggle {
+  display: none;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+
+.mobile-drawer {
+  display: none;
+}
+
+@media (max-width: 780px) {
+  .nav-links,
+  .nav-download {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+  }
+
+  .mobile-drawer {
+    position: fixed;
+    top: 64px;
+    left: 0;
+    right: 0;
+    z-index: 85;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 24px var(--gutter) 32px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--rule);
+    transform: translateY(-120%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--dur) var(--ease), opacity var(--dur-fast) var(--ease);
+  }
+
+  .mobile-drawer.open {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mobile-drawer a:not(.btn) {
+    font-size: 1.05rem;
+    color: var(--ink);
+    padding: 4px 0;
+  }
+}
+
+.site-footer {
+  border-top: 1px solid var(--rule);
+  padding-block: 44px 52px;
+}
+
+.footer-inner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 380px;
+}
+
+.footer-brand img {
+  border-radius: 5px;
+  margin-top: 2px;
+}
+
+.footer-brand strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.footer-brand p {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.footer-links a:hover {
+  color: var(--ink);
 }
 </style>

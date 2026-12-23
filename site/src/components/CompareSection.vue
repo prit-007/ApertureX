@@ -1,25 +1,23 @@
 <template>
-  <section class="compare-section" id="compare">
+  <section class="section-block" id="compare">
     <div class="wrap">
-      <div class="section-head center">
-        <span class="hud-tag">INTERACTIVE HARDWARE DEMO</span>
-        <h2>Drag to compare the grading math</h2>
+      <div class="section-header">
+        <h2>Before and after, on real pixels.</h2>
         <p>
-          True 32-bit floating point color pipeline running completely on device.
-          Slide to compare flat camera sensor capture against the ApertureX film-calibrated
-          3D LUT grade.
+          Every slider updates a 3D LUT in a GPU shader while the decoded image stays
+          resident in Rust memory. Drag across the frame to compare a flat camera file
+          with a Portra-inspired grade.
         </p>
       </div>
 
-      <div class="compare-container">
+      <figure class="compare-plate">
         <div
+          ref="viewportRef"
           class="compare-viewport"
           :class="{ dragging: isDragging }"
-          id="compareViewport"
-          ref="viewportRef"
           role="slider"
           tabindex="0"
-          aria-label="Before and after color grading comparison slider"
+          aria-label="Before and after color grading comparison"
           :aria-valuenow="Math.round(comparePercent)"
           aria-valuemin="0"
           aria-valuemax="100"
@@ -31,75 +29,43 @@
           @lostpointercapture="onPointerUp"
           @keydown="onKeyDown"
         >
-          <!-- Underneath: Raw capture layer -->
           <div class="compare-layer compare-raw">
             <img
-              id="compareRawImg"
-              class="compare-img"
               :src="compareImg"
-              alt="Original flat RAW camera capture before color grading"
+              alt="Flat ungraded highland landscape RAW exposure"
               loading="eager"
               decoding="async"
-              :style="{ width: '100%', height: '100%', objectFit: 'cover', opacity: rawLoaded ? 1 : 0, transition: 'opacity .35s ease' }"
-              @load="rawLoaded = true"
-              @error="rawLoaded = false"
-            />
-            <div
-              v-show="!rawLoaded"
-              id="compareRawFallback"
-              style="position:absolute;inset:0;background:radial-gradient(circle at 35% 45%, #4B5565 0%, #242B36 55%, #12151D 100%);filter:saturate(0.65) contrast(0.9) brightness(0.92);"
+              draggable="false"
             />
           </div>
 
-          <!-- On top: Graded layer -->
           <div class="compare-layer compare-graded">
             <img
-              id="compareGradedImg"
-              class="compare-img"
               :src="compareImg"
-              alt="ApertureX Kodak Portra 400 3D LUT graded result"
+              alt="Graded highland landscape using ApertureX film-calibrated 3D LUT"
               loading="eager"
               decoding="async"
-              :style="{ width: '100%', height: '100%', objectFit: 'cover', opacity: gradedLoaded ? 1 : 0, transition: 'opacity .35s ease' }"
-              @load="gradedLoaded = true"
-              @error="gradedLoaded = false"
-            />
-            <div
-              v-show="!gradedLoaded"
-              id="compareGradedFallback"
-              style="position:absolute;inset:0;background:radial-gradient(circle at 65% 35%, #FFB300 0%, #FF2A55 35%, #00E5FF 70%, #081120 100%);filter:contrast(1.18) saturate(1.3) brightness(1.05);"
+              draggable="false"
             />
           </div>
 
-          <!-- Badges -->
-          <span class="compare-badge badge-after">ApertureX Film Grade (Portra 400)</span>
-          <span class="compare-badge badge-before">Original Flat RAW Capture</span>
+          <span class="plate-label plate-left">Graded</span>
+          <span class="plate-label plate-right">Flat RAW</span>
 
-          <!-- Divider line & handle -->
-          <div class="compare-line"></div>
-          <div class="compare-handle" id="compareHandle">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-            >
-              <path d="m9 18-6-6 6-6M15 6l6 6-6 6" />
-            </svg>
+          <div class="compare-rule" aria-hidden="true">
+            <div class="compare-handle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m9 18-6-6 6-6M15 6l6 6-6 6" />
+              </svg>
+            </div>
           </div>
         </div>
 
-        <div class="compare-bar">
-          <div>
-            <span>Grade profile: </span>
-            <strong>Pat David Kodak Portra 400 + Soft Highlight Roll-Off + Vignette</strong>
-          </div>
-          <div class="compare-bar-metrics">
-            <span class="hud-tag">65³ 3D LUT Atlas</span>
-            <span class="hud-tag hud-tag-emerald">Lossless 16-Bit TIFF Available</span>
-          </div>
-        </div>
-      </div>
+        <figcaption class="compare-caption">
+          <span>Quiraing ridge, graded with a 65&sup3; 3D LUT and soft highlight roll-off.</span>
+          <span>Use arrow keys or drag anywhere across the frame.</span>
+        </figcaption>
+      </figure>
     </div>
   </section>
 </template>
@@ -109,47 +75,39 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import compareImg from '../assets/stock/compare.webp'
 
 const viewportRef = ref(null)
-const comparePercent = ref(50)
+const comparePercent = ref(52)
 const isDragging = ref(false)
-const rawLoaded = ref(false)
-const gradedLoaded = ref(false)
 
 let sweepObserver = null
 let sweepRaf = null
 
-function setComparePercent(pct) {
+function setPercent(pct) {
   comparePercent.value = Math.max(0, Math.min(100, pct))
-  const vp = viewportRef.value
-  if (vp) {
-    vp.style.setProperty('--split', comparePercent.value.toFixed(2) + '%')
-  }
+  viewportRef.value?.style.setProperty('--split', `${comparePercent.value.toFixed(2)}%`)
 }
 
-function updateCompare(clientX) {
+function updateFromPointer(clientX) {
   const vp = viewportRef.value
   if (!vp) return
   const rect = vp.getBoundingClientRect()
   if (rect.width <= 0) return
-  const pos = Math.max(0, Math.min(clientX - rect.left, rect.width))
-  setComparePercent((pos / rect.width) * 100)
+  setPercent(((clientX - rect.left) / rect.width) * 100)
 }
 
 function onPointerDown(e) {
   if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return
-  const vp = viewportRef.value
-  if (!vp) return
   if (sweepRaf) {
     cancelAnimationFrame(sweepRaf)
     sweepRaf = null
   }
   isDragging.value = true
-  vp.setPointerCapture?.(e.pointerId)
-  updateCompare(e.clientX)
+  viewportRef.value?.setPointerCapture?.(e.pointerId)
+  updateFromPointer(e.clientX)
 }
 
 function onPointerMove(e) {
   if (!isDragging.value) return
-  updateCompare(e.clientX)
+  updateFromPointer(e.clientX)
 }
 
 function onPointerUp(e) {
@@ -161,16 +119,16 @@ function onPointerUp(e) {
 function onKeyDown(e) {
   const step = e.shiftKey ? 10 : 2
   if (e.key === 'ArrowLeft') {
-    setComparePercent(comparePercent.value - step)
+    setPercent(comparePercent.value - step)
     e.preventDefault()
   } else if (e.key === 'ArrowRight') {
-    setComparePercent(comparePercent.value + step)
+    setPercent(comparePercent.value + step)
     e.preventDefault()
   } else if (e.key === 'Home') {
-    setComparePercent(0)
+    setPercent(0)
     e.preventDefault()
   } else if (e.key === 'End') {
-    setComparePercent(100)
+    setPercent(100)
     e.preventDefault()
   }
 }
@@ -178,7 +136,7 @@ function onKeyDown(e) {
 onMounted(() => {
   const vp = viewportRef.value
   if (!vp) return
-  setComparePercent(50)
+  setPercent(52)
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (reduceMotion || !('IntersectionObserver' in window)) return
@@ -188,19 +146,19 @@ onMounted(() => {
       if (!entries[0].isIntersecting) return
       sweepObserver?.disconnect()
       sweepObserver = null
-      const s = performance.now()
-      const step = (n) => {
+      const start = performance.now()
+      const frame = (now) => {
         if (isDragging.value) return
-        const q = Math.min(1, (n - s) / 1800)
-        setComparePercent(50 + Math.sin(q * Math.PI * 2) * 34 * (1 - q * 0.65))
-        if (q < 1) {
-          sweepRaf = requestAnimationFrame(step)
+        const t = Math.min(1, (now - start) / 1400)
+        setPercent(52 + Math.sin(t * Math.PI * 2) * 18 * (1 - t))
+        if (t < 1) {
+          sweepRaf = requestAnimationFrame(frame)
         } else {
           sweepRaf = null
-          setComparePercent(50)
+          setPercent(52)
         }
       }
-      sweepRaf = requestAnimationFrame(step)
+      sweepRaf = requestAnimationFrame(frame)
     },
     { threshold: 0.45 }
   )
@@ -208,152 +166,118 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if (sweepObserver) sweepObserver.disconnect()
+  sweepObserver?.disconnect()
   if (sweepRaf) cancelAnimationFrame(sweepRaf)
 })
 </script>
 
 <style scoped>
-.compare-section {
-  padding: 100px 0;
+.compare-plate {
+  margin: 0;
 }
-.compare-container {
-  background: var(--bg-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.85);
-}
+
 .compare-viewport {
   position: relative;
   width: 100%;
-  height: 520px;
+  aspect-ratio: 16 / 10;
+  border-radius: 4px;
   overflow: hidden;
+  background: var(--surface);
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
 }
+
 .compare-viewport.dragging {
   cursor: grabbing;
 }
+
 .compare-viewport:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: -3px;
+  outline: 2px solid var(--brass);
+  outline-offset: 4px;
 }
-@media (max-width: 640px) {
-  .compare-viewport {
-    height: 360px;
-  }
-}
+
 .compare-layer {
   position: absolute;
   inset: 0;
+}
+
+.compare-layer img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+  display: block;
 }
-.compare-raw {
-  background: radial-gradient(circle at 35% 45%, #4B5565 0%, #242B36 55%, #12151D 100%);
-  filter: saturate(0.65) contrast(0.9) brightness(0.92);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+
+.compare-raw img {
+  filter: saturate(0.58) contrast(0.86) brightness(0.94);
 }
+
 .compare-graded {
-  background: radial-gradient(circle at 65% 35%, #FFB300 0%, #FF2A55 35%, #00E5FF 70%, #081120 100%);
-  filter: contrast(1.18) saturate(1.3) brightness(1.05);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0);
+  clip-path: inset(0 calc(100% - var(--split, 52%)) 0 0);
   will-change: clip-path;
 }
-.compare-line {
+
+.compare-graded img {
+  filter: contrast(1.1) saturate(1.18) brightness(1.03);
+}
+
+.plate-label {
+  position: absolute;
+  bottom: 16px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  background: rgba(17, 17, 16, 0.72);
+  padding: 5px 10px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.plate-left {
+  left: 16px;
+}
+
+.plate-right {
+  right: 16px;
+}
+
+.compare-rule {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--split, 50%);
-  width: 2px;
-  background: #FFFFFF;
-  box-shadow: 0 0 16px rgba(0, 229, 255, 0.85), 0 0 4px #FFFFFF;
-  transform: translateX(-50%);
-  z-index: 15;
+  left: var(--split, 52%);
+  width: 1px;
+  background: rgba(236, 234, 228, 0.85);
   pointer-events: none;
-  will-change: left;
 }
+
 .compare-handle {
   position: absolute;
   top: 50%;
-  left: var(--split, 50%);
+  left: 50%;
   transform: translate(-50%, -50%);
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #FFFFFF;
-  color: #06090E;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--brass);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(0, 229, 255, 0.5);
-  z-index: 20;
-  pointer-events: none;
-  will-change: left;
-  transition: transform 0.15s ease;
-}
-.compare-viewport:hover .compare-handle {
-  transform: translate(-50%, -50%) scale(1.1);
-}
-.compare-handle svg {
-  width: 22px;
-  height: 22px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
-.compare-badge {
-  position: absolute;
-  top: 20px;
-  padding: 6px 14px;
-  border-radius: 100px;
-  font-family: var(--display);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  backdrop-filter: blur(16px);
-  z-index: 15;
-  pointer-events: none;
-}
-.badge-after {
-  left: 20px;
-  background: rgba(0, 229, 255, 0.18);
-  color: var(--cyan);
-  border: 1px solid rgba(0, 229, 255, 0.4);
-  box-shadow: 0 0 16px rgba(0, 229, 255, 0.2);
-}
-.badge-before {
-  right: 20px;
-  background: rgba(0, 0, 0, 0.65);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-}
-
-.compare-bar {
-  padding: 16px 28px;
-  background: rgba(14, 18, 28, 0.95);
-  border-top: 1px solid var(--border-soft);
+.compare-caption {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  gap: 16px;
   flex-wrap: wrap;
-  gap: 14px;
-  font-size: 0.88rem;
-  color: var(--text-muted);
-}
-.compare-bar strong {
-  color: var(--text);
-}
-.compare-bar-metrics {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  margin-top: 14px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
 }
 </style>

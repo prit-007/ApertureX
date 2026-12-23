@@ -1,12 +1,11 @@
 <template>
-  <section id="screens">
+  <section id="screens" class="section-block">
     <div class="wrap">
-      <div class="section-head center">
-        <span class="hud-tag">INTERACTIVE STUDIO TOUR</span>
-        <h2>Experience the real app workflows</h2>
+      <div class="section-header">
+        <h2>Try the interface before you install.</h2>
         <p>
-          ApertureX is designed with thumb ergonomics and zero canvas obstruction.
-          Test the live interactive simulator below across all five core studios.
+          Explore the five editing views below — from precision Lightroom-style sliders
+          and mask brushing to Look QR sharing and on-device export.
         </p>
       </div>
 
@@ -40,13 +39,11 @@
                       id="mockCanvasImg"
                       :src="editorImg"
                       alt="ApertureX Lightroom-style editor canvas preview"
-                      loading="lazy"
                       decoding="async"
-                      style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;"
-                      @load="onImageLoad"
+                      style="width:100%;height:100%;object-fit:cover;position:relative;z-index:2;"
                       @error="onImageError"
                     />
-                    <div id="mockCanvasFallback" class="mock-canvas-art" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.7);">
+                    <div id="mockCanvasFallback" class="mock-canvas-art" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:rgba(236,234,228,0.6);">
                       <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                         <circle cx="12" cy="12" r="10" />
                         <path d="m4.93 4.93 4.24 4.24M14.83 9.17l4.24-4.24M14.83 14.83l4.24 4.24M9.17 14.83l-4.24 4.24" />
@@ -96,18 +93,16 @@
 
                 <!-- 2. Snapseed Mode View -->
                 <div id="mockSnapseedView" v-if="activeTab === 'snapseed'" class="mock-snapseed">
-                  <div class="mock-canvas" id="mockSnapseedCanvas" style="background:#0B0E15; cursor: crosshair;" @mousemove="moveSnBrush" @touchmove="moveSnBrush">
+                  <div class="mock-canvas" id="mockSnapseedCanvas" style="background:#141412; cursor: crosshair;" @mousemove="moveSnBrush" @touchmove="moveSnBrush">
                     <img
                       id="snapseedMaskImg"
                       :src="maskImg"
                       alt="ApertureX Ruby Peeks mask overlay preview"
-                      loading="lazy"
                       decoding="async"
-                      style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;"
-                      @load="onImageLoad"
+                      style="width:100%;height:100%;object-fit:cover;position:relative;z-index:2;"
                       @error="onImageError"
                     />
-                    <div id="snapseedMaskFallback" style="position:absolute;inset:0;">
+                    <div id="snapseedMaskFallback" style="position:absolute;inset:0;display:none;">
                       <div class="mock-ruby-mask" id="mockRubyMask" :style="{ left: rubyLeft, top: rubyTop }"></div>
                       <div class="mock-brush-cursor" id="mockBrushCursor" :style="{ left: brushLeft, top: brushTop }"></div>
                     </div>
@@ -126,7 +121,7 @@
                   <div class="mock-qr-card">
                     <div class="mock-qr-preview-thumb">
                       <span>Kodak Portra 400</span>
-                      <span style="font-size:0.5rem; background:rgba(0,229,255,0.25); color:var(--cyan);">APERTUREX</span>
+                      <span style="font-size:0.5rem; background:rgba(226,164,79,0.22); color:var(--brass);">APERTUREX</span>
                     </div>
                     <div class="mock-qr-code-graphic">
                       <img
@@ -184,7 +179,7 @@
                     @load="onImageLoad"
                     @error="onImageError"
                   />
-                  <div id="mockExportRingFallback" style="position:absolute;inset:0;background:#090C12;display:flex;align-items:center;justify-content:center;padding:20px;">
+                  <div id="mockExportRingFallback" style="position:absolute;inset:0;background:#111110;display:flex;align-items:center;justify-content:center;padding:20px;">
                     <div class="mock-ring" id="mockExportRing" :style="{ background: exportRingBg }">
                       <b id="mockExportVal">{{ exportPercent }}%</b>
                     </div>
@@ -234,13 +229,12 @@
           <!-- Details Column -->
           <div class="demo-details-col">
             <div v-if="activeTab === 'lightroom'" id="demoTextLightroom">
-              <span class="hud-tag">ZEN 6-MASTER NAVIGATION</span>
-              <h3 style="margin-top:14px;">The photo is the hero: never suffocate the canvas</h3>
+              <h3>Precision controls that leave room for the photograph</h3>
               <p>
-                Unlike bloated apps where bottom sheets cover 80% of the screen, ApertureX guarantees that the photo
-                occupies 75&ndash;80% of portrait height. Clean progressive disclosure groups controls into 6 Master Tabs:
-                <strong>Light</strong>, <strong>Color</strong>, <strong>Blur</strong>, <strong>Effects</strong>,
-                <strong>Detail</strong>, and <strong>Geometry</strong> with dedicated sub-menus.
+                Bottom sheets stay tucked so the image always leads the frame. Controls are
+                grouped into six clear tabs: <strong>Light</strong>, <strong>Color</strong>,
+                <strong>Blur</strong>, <strong>Effects</strong>, <strong>Detail</strong>,
+                and <strong>Geometry</strong>.
               </p>
               <div class="feature-checklist">
                 <div class="check-item">
@@ -267,9 +261,8 @@
               </div>
             </div>
 
-            <div v-if="activeTab === 'snapseed'" id="demoTextSnapseed" style="display:none;">
-              <span class="hud-tag hud-tag-coral">FULL-BLEED GESTURE SHELL</span>
-              <h3 style="margin-top:14px;">Pro Pen precision &amp; hardware palm rejection</h3>
+            <div v-if="activeTab === 'snapseed'" id="demoTextSnapseed">
+              <h3>Direct gestures and stylus palm rejection</h3>
               <p>Switch to the Snapseed shell for gesture-first editing. Paint local adjustments with pressure sensitivity
                 (Apple Pencil / S-Pen), while touch gestures remain locked to zoom and pan.</p>
               <div class="feature-checklist">
@@ -290,9 +283,8 @@
               </div>
             </div>
 
-            <div v-if="activeTab === 'lookqr'" id="demoTextLookQr" style="display:none;">
-              <span class="hud-tag hud-tag-amber">LOOK QR OPEN STANDARD</span>
-              <h3 style="margin-top:14px;">Share color grades offline via QR cards</h3>
+            <div v-if="activeTab === 'lookqr'" id="demoTextLookQr">
+              <h3>Share color grades offline via QR cards</h3>
               <p>Presets shouldn't be trapped behind paywalls or proprietary server accounts. ApertureX encodes 100% of
                 your color grading recipe mathematics into an offline scannable QR code.</p>
               <div class="feature-checklist">
@@ -313,9 +305,8 @@
               </div>
             </div>
 
-            <div v-if="activeTab === 'export'" id="demoTextExport" style="display:none;">
-              <span class="hud-tag hud-tag-emerald">BANDED EXPORT &amp; C2PA SIGNING</span>
-              <h3 style="margin-top:14px;">Banded 200MP streaming with authenticity manifests</h3>
+            <div v-if="activeTab === 'export'" id="demoTextExport">
+              <h3>Streaming high-res export with C2PA signing</h3>
               <p>Exporting massive multi-megapixel files requires gigabytes if processed in one buffer. ApertureX streams
                 bands through compiled Rust, keeping memory capped under 512MB while signing C2PA Content Credentials.</p>
               <div class="feature-checklist">
@@ -336,9 +327,8 @@
               </div>
             </div>
 
-            <div v-if="activeTab === 'gallery'" id="demoTextGallery" style="display:none;">
-              <span class="hud-tag">STUDIO ASSET MANAGEMENT</span>
-              <h3 style="margin-top:14px;">Fast photo catalog with RAW badges &amp; batch ops</h3>
+            <div v-if="activeTab === 'gallery'" id="demoTextGallery">
+              <h3>Fast photo catalog with RAW badges and batch edits</h3>
               <p>Organize, rate, and filter entire photo libraries smoothly. View RAW, HDR, and edited versions,
                 copy-paste settings recipes across multiple photos, and batch export in seconds.</p>
               <div class="feature-checklist">
@@ -474,12 +464,12 @@ const slider1ThumbLeft = computed(() => slider1Pct.value + '%')
 const slider2ThumbLeft = computed(() => slider2Pct.value + '%')
 
 const galleryItems = [
-  { bg: 'radial-gradient(circle, #FFB300, #FF2A55)', img: gallery1Img, tag: 'RAW' },
-  { bg: 'radial-gradient(circle, #00E5FF, #006699)', img: gallery2Img, tag: 'HDR' },
-  { bg: 'radial-gradient(circle, #70F3FF, #152238)', img: gallery3Img, tag: 'RAW' },
-  { bg: 'radial-gradient(circle, #FF5C7E, #3A0C16)', img: gallery4Img, tag: 'EDIT' },
-  { bg: 'radial-gradient(circle, #FFD54F, #5D3A00)', img: gallery5Img, tag: 'RAW' },
-  { bg: 'radial-gradient(circle, #10B981, #083320)', img: gallery6Img, tag: 'C2PA' },
+  { bg: '#26231d', img: gallery1Img, tag: 'RAW' },
+  { bg: '#1e201d', img: gallery2Img, tag: 'HDR' },
+  { bg: '#1c1d20', img: gallery3Img, tag: 'RAW' },
+  { bg: '#261e1d', img: gallery4Img, tag: 'EDIT' },
+  { bg: '#252119', img: gallery5Img, tag: 'RAW' },
+  { bg: '#1b221e', img: gallery6Img, tag: 'C2PA' },
 ]
 const gallerySel = ref(3)
 
@@ -663,10 +653,10 @@ onUnmounted(() => {
   color: var(--text);
 }
 .demo-tab-btn.active {
-  background: var(--cyan);
-  color: #040810;
-  border-color: var(--cyan);
-  box-shadow: 0 4px 20px rgba(0, 229, 255, 0.35);
+  background: var(--brass);
+  color: var(--brass-ink);
+  border-color: var(--brass);
+  box-shadow: 0 4px 18px rgba(226, 164, 79, 0.25);
 }
 
 .demo-stage {
@@ -692,22 +682,22 @@ onUnmounted(() => {
   height: 590px;
   border-radius: 44px;
   padding: 10px;
-  background: #080B12;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 35px 70px -15px rgba(0, 229, 255, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  background: #141412;
+  border: 1px solid rgba(236, 234, 228, 0.14);
+  box-shadow: 0 32px 68px -18px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(226, 164, 79, 0.12);
   position: relative;
   user-select: none;
-  animation: phoneFloat 6s ease-in-out infinite;
+  animation: phoneFloat 7s ease-in-out infinite;
   will-change: transform;
 }
 @keyframes phoneFloat {
   0%, 100% {
-    transform: translateY(0) rotateX(0deg) rotateY(0deg);
-    box-shadow: 0 35px 70px -15px rgba(0, 229, 255, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    transform: translateY(0);
+    box-shadow: 0 32px 68px -18px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(226, 164, 79, 0.12);
   }
   50% {
-    transform: translateY(-12px) rotateX(2deg) rotateY(-2deg);
-    box-shadow: 0 50px 80px -10px rgba(0, 229, 255, 0.15), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    transform: translateY(-8px);
+    box-shadow: 0 44px 76px -18px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(226, 164, 79, 0.2);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -719,7 +709,7 @@ onUnmounted(() => {
   height: 100%;
   border-radius: 34px;
   overflow: hidden;
-  background: #0A0D14;
+  background: #141412;
   display: flex;
   flex-direction: column;
 }
@@ -738,7 +728,7 @@ onUnmounted(() => {
 .mock-canvas {
   flex: 1;
   position: relative;
-  background: radial-gradient(circle at 50% 40%, #FFB300 0%, #FF3366 50%, #007799 100%);
+  background: #191917;
   transition: filter 0.1s ease;
   overflow: hidden;
 }
@@ -783,9 +773,9 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .mock-chip.active {
-  background: rgba(0, 229, 255, 0.15);
+  background: rgba(226, 164, 79, 0.15);
   color: var(--cyan);
-  border-color: rgba(0, 229, 255, 0.4);
+  border-color: rgba(226, 164, 79, 0.4);
 }
 .mock-subchip-row {
   display: flex;
@@ -855,7 +845,7 @@ onUnmounted(() => {
   height: 14px;
   border-radius: 50%;
   background: #FFF;
-  box-shadow: 0 0 8px rgba(0, 229, 255, 0.8);
+  box-shadow: 0 0 8px rgba(226, 164, 79, 0.8);
   cursor: grab;
 }
 
@@ -864,7 +854,7 @@ onUnmounted(() => {
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: #0B0E15;
+  background: #141412;
 }
 .mock-ruby-mask {
   position: absolute;
@@ -923,7 +913,7 @@ onUnmounted(() => {
 .mock-export-box {
   position: absolute;
   inset: 0;
-  background: #090C12;
+  background: #111110;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -939,14 +929,14 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   position: relative;
-  box-shadow: 0 0 30px rgba(0, 229, 255, 0.25);
+  box-shadow: 0 0 28px rgba(226, 164, 79, 0.2);
 }
 .mock-ring::after {
   content: '';
   position: absolute;
   inset: 9px;
   border-radius: 50%;
-  background: #0B0E15;
+  background: #141412;
 }
 .mock-ring b {
   position: relative;
@@ -960,7 +950,7 @@ onUnmounted(() => {
 .mock-qr-box {
   position: absolute;
   inset: 0;
-  background: #090C12;
+  background: #111110;
   display: flex;
   flex-direction: column;
   padding: 24px 14px 14px 14px;
@@ -970,21 +960,21 @@ onUnmounted(() => {
 }
 .mock-qr-card {
   width: 100%;
-  background: linear-gradient(145deg, #141924, #0D111A);
-  border: 1px solid rgba(0, 229, 255, 0.25);
+  background: linear-gradient(145deg, #20201d, #161614);
+  border: 1px solid rgba(226, 164, 79, 0.28);
   border-radius: 16px;
   padding: 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
 .mock-qr-preview-thumb {
   width: 100%;
   height: 90px;
   border-radius: 10px;
-  background: radial-gradient(circle at 60% 40%, #FFB300 0%, #FF3366 50%, #007799 100%);
+  background: linear-gradient(135deg, #2e291f 0%, #191917 100%);
   position: relative;
   overflow: hidden;
   display: flex;
@@ -1027,16 +1017,16 @@ onUnmounted(() => {
   font-size: 0.6rem;
   font-family: var(--mono);
   color: var(--cyan);
-  background: rgba(0, 229, 255, 0.1);
+  background: rgba(226, 164, 79, 0.1);
   padding: 3px 8px;
   border-radius: 100px;
-  border: 1px solid rgba(0, 229, 255, 0.25);
+  border: 1px solid rgba(226, 164, 79, 0.25);
 }
 
 .mock-gallery-box {
   position: absolute;
   inset: 0;
-  background: #090C12;
+  background: #111110;
   display: flex;
   flex-direction: column;
   padding: 30px 12px 12px 12px;
@@ -1060,10 +1050,10 @@ onUnmounted(() => {
   font-size: 0.6rem;
   font-family: var(--mono);
   color: var(--cyan);
-  background: rgba(0, 229, 255, 0.1);
+  background: rgba(226, 164, 79, 0.1);
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(0, 229, 255, 0.2);
+  border: 1px solid rgba(226, 164, 79, 0.2);
 }
 .mock-gallery-grid {
   display: grid;
@@ -1122,14 +1112,14 @@ onUnmounted(() => {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: rgba(0, 229, 255, 0.12);
+  background: rgba(226, 164, 79, 0.12);
   color: var(--cyan);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   margin-top: 2px;
-  border: 1px solid rgba(0, 229, 255, 0.3);
+  border: 1px solid rgba(226, 164, 79, 0.3);
 }
 .check-dot svg {
   width: 13px;
