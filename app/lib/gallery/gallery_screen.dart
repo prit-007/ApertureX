@@ -1197,32 +1197,32 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
                         break;
                     }
                   },
-                  destinations: const [
+                  destinations: [
                     NavigationRailDestination(
-                      icon: Icon(Icons.photo_library_outlined),
-                      selectedIcon: Icon(Icons.photo_library),
-                      label: Text('Photos'),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      selectedIcon: const Icon(Icons.photo_library),
+                      label: Text(AppStrings.of(context).galleryPhotos),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.collections_bookmark_outlined),
-                      selectedIcon: Icon(Icons.collections_bookmark),
-                      label: Text('Edits'),
+                      icon: const Icon(Icons.collections_bookmark_outlined),
+                      selectedIcon: const Icon(Icons.collections_bookmark),
+                      label: Text(AppStrings.of(context).galleryEdits),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.add_photo_alternate_outlined),
-                      label: Text('Import'),
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      label: Text(AppStrings.of(context).galleryImport),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.print_outlined),
-                      label: Text('Print'),
+                      icon: const Icon(Icons.print_outlined),
+                      label: Text(AppStrings.of(context).galleryPrint),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.cable_outlined),
-                      label: Text('Tether'),
+                      icon: const Icon(Icons.cable_outlined),
+                      label: Text(AppStrings.of(context).galleryTether),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.settings_outlined),
-                      label: Text('Settings'),
+                      icon: const Icon(Icons.settings_outlined),
+                      label: Text(AppStrings.of(context).settings),
                     ),
                   ],
                 ),
