@@ -39,8 +39,10 @@
                     <img
                       id="mockCanvasImg"
                       :src="editorImg"
-                      alt="Editor canvas preview"
-                      style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;"
+                      alt="ApertureX Lightroom-style editor canvas preview"
+                      loading="lazy"
+                      decoding="async"
+                      style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;"
                       @load="onImageLoad"
                       @error="onImageError"
                     />
@@ -98,8 +100,10 @@
                     <img
                       id="snapseedMaskImg"
                       :src="maskImg"
-                      alt="Ruby mask overlay"
-                      style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;"
+                      alt="ApertureX Ruby Peeks mask overlay preview"
+                      loading="lazy"
+                      decoding="async"
+                      style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;"
                       @load="onImageLoad"
                       @error="onImageError"
                     />
@@ -128,8 +132,10 @@
                       <img
                         id="lookqrImg"
                         :src="lookqrImgSrc"
-                        alt="Look QR code"
-                        style="width:100px;height:100px;border-radius:8px;padding:6px;object-fit:cover;opacity:0;transition:opacity .5s ease;box-shadow:0 4px 16px rgba(0,0,0,0.5);background:#FFF;"
+                        alt="ApertureX Look QR shareable preset code"
+                        loading="lazy"
+                        decoding="async"
+                        style="width:100px;height:100px;border-radius:8px;padding:6px;object-fit:cover;opacity:0;transition:opacity .4s ease;box-shadow:0 4px 16px rgba(0,0,0,0.5);background:#FFF;"
                         @load="onImageLoad"
                         @error="onImageError"
                       />
@@ -171,8 +177,10 @@
                   <img
                     id="mockExportRingImg"
                     :src="exportImg"
-                    alt="Export processing"
-                    style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;"
+                    alt="ApertureX C2PA export processing preview"
+                    loading="lazy"
+                    decoding="async"
+                    style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;"
                     @load="onImageLoad"
                     @error="onImageError"
                   />
@@ -207,8 +215,10 @@
                       <img
                         class="gallery-img"
                         :src="g.img"
-                        :alt="`Gallery photo ${i + 1}`"
-                        style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;"
+                        :alt="`ApertureX gallery photo ${i + 1}`"
+                        loading="lazy"
+                        decoding="async"
+                        style="width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;"
                         @load="onImageLoad"
                         @error="onImageError"
                       />

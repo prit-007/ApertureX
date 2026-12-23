@@ -276,8 +276,10 @@
 </template>
 
 <script setup>
-const version = 'v0.4.0'
-const dlUrl = 'https://github.com/prit-007/ApertureX/releases/latest/download/app-release.apk'
+import { APP_VERSION, UNIVERSAL_APK_URL } from '../config/release'
+
+const version = APP_VERSION
+const dlUrl = UNIVERSAL_APK_URL
 </script>
 
 <style scoped>

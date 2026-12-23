@@ -2,15 +2,21 @@
 
 All notable changes to **ApertureX** are documented in this file.
 
-## [4.5.1] - 2026-12-21
+## [4.5.1] - 2026-12-23
+
+### Added
+- **AI Lens Blur & Creamy Bokeh:** Depth Anything V2 inversion, guided upsampling, creamy optical bokeh synthesis, no-subject info dialog, and Draw Blur Layer control.
+- **UX & Haptics Polish:** Selection haptics on sheet snaps/toggles, neutral-detent ticks, modified indicator dots across Tone Curve / Color Grading / HSL Mixer, light-mode master curve contrast, and enriched tap-to-type numeric value sheet (label, range, default, Reset button) with zero-delay long-press reset.
 
 ### Fixed
-- **Editor Aspect Ratio, Ruby Peeks & Color Picker:** Defaulted `zeroCopyTextureProvider` to `false` so normal display matches Before compare via `CanvasPainter` (`lut.frag`) with `_baseRgba` always populated.
-- **Lightroom Bottom Sheet UX:** Removed the 75% canvas `minHeight` floor, adjusted `_sheetFractions` (`0.28 / 0.42 / 0.72`), and compacted header bars so controls are visible and scrollable.
+- **Editor Aspect Ratio, Ruby Peeks & Color Picker:** Defaulted `zeroCopyTextureProvider` to `false` so normal display matches Before compare via `CanvasPainter` (`lut.frag`) with `_baseRgba` always populated, and fixed the Ruby Peeks toggle.
+- **Detailed ROI Zoom:** Prevented low-res downscale shift when zoomed in and triggered ROI tiles on 100% zoom (`16ms` debounce).
+- **Lightroom Bottom Sheet UX:** Removed the 75% canvas `minHeight` floor, adjusted `_sheetFractions` (`0.28 / 0.42 / 0.72`), and compacted header bars so controls are visible, draggable, and scrollable.
 - **Color Range & Point Color Eyedroppers:** Wired `MaskKind.colorRange` tap sampling in `NodeOverlay` and `onPickFromImage` in `PointColorEditor`.
+- **Undo & Activity Lifecycle:** Fixed `FocusRingWidget` to commit once per drag, released drag/edit-activity leases on dispose across sliders, jog dial, curve, and grading wheels, and replaced remaining silent `catch` blocks with `axLog`.
 
 ### Changed
-- **Faster Scrubbing:** Leading-edge spatial rebake (0ms timer), `25³` scrub LUT (`80ms` settle), and parallel base + LUT rebuilds.
+- **Faster Scrubbing & Multi-Core Spatial Engine:** Leading-edge spatial rebake (0ms timer), `17³` scrub LUT (`80ms` settle to `65³`), parallel base + LUT rebuilds, Rayon parallelization across `spatial.rs` blur/sharpen/clarity/denoise/dehaze/film kernels, and chunked multi-core dispatch for NEON/SSE `simd.rs` kernels.
 - Bumped application version to `4.5.1+12` and Rust crate `rust_lib_aperturex` to `4.5.1`.
 
 ## [4.5.0] - 2026-12-20

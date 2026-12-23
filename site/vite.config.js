@@ -6,7 +6,10 @@ export default defineConfig({
   base: '/ApertureX/',
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: false,
+    target: 'es2020',
+    cssCodeSplit: true,
+    assetsInlineLimit: 4096,
   },
   server: {
     port: 5173,
