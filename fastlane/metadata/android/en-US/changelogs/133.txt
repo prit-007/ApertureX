@@ -1,0 +1,5 @@
+v4.5.2:
+- Fixed upside-down camera/RAW portrait opening and aligned Before/After compare.
+- Closed stale preview/vignette/grade/AI cache keys (plan_geo_hash, depth_ptr, gradeGlobal*, shaderLabPreset, settingsHash).
+- Cached ONNX AI plugin sessions with square output support and cleared stale plugin slots on launch.
+- Crisp ROI zoom, live Export preview matching final watermark orientation, desktop NavigationRail/7-col gallery, and calm Lightroom export split.

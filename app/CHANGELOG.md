@@ -4,6 +4,21 @@ All notable changes to ApertureX are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [4.5.2] - 2026-12-23
+
+Bug-fix release addressing upside-down camera images, Before/After alignment, stale preview/vignette/AI cache keys, crisp zoom, live export preview, ONNX plugin session caching, desktop gallery/export layout, and promotional site heroes.
+
+### Fixed
+- **EXIF Orientation & Before/After Alignment:** Applied `raw::apply_orientation` in `api/raw.rs` with RAW embedded preview orientation fallback in `preview.rs`/`decode.rs` so camera-captured portraits open upright instead of upside down, and aligned Before/After `_drawCompareImage` transforms in `canvas_painter.dart` / `image_canvas.dart`.
+- **Stale Preview & Cache Keys:** Completed `plan_geo_hash` in `preview.rs`, added `depth_ptr` (`Arc::as_ptr`) to `BlurStageKey`, added `gradeGlobalHue/Sat/Lum` to `gradeKeyOf` (splitting wheels into their own `Object.hash` group), checked `shaderLabPreset == 0` in `SpatialSpec.isNeutral`, and completed `EditRecipe.settingsHash` across vignette/grain/sharpen/denoise/optics/grading/curves/film/shaderLab/blur/masks/patches.
+- **Crisp Zoom & Live Export Preview:** Cached full-frame JPEG decode in `decode_jpeg_roi` (`api/decode.rs`), raised desktop `_maxPreviewDim` to `2560`, wired real `sourceWidth`/`sourceHeight`, and applied live geometry/spatial/quality updates in Export preview so watermarks match exported output.
+- **AI Plugin Store & ONNX Session Caching:** Dropped stale persisted plugin IDs on launch (clearing the Rust engine slot instead of assigning an unrelated plugin), cached `ort::session::Session` instances by `(path, file_len, modified_secs)` in `ml.rs`, and accepted any square output plane for ONNX depth and segmentation models.
+
+### Changed
+- **Desktop Gallery & Calm Lightroom Export:** Added desktop `NavigationRail` and 7-column grid layout in `gallery_screen.dart` / `staggered_photo_grid.dart`, and streamlined `export_screen.dart` into a calmer Lightroom-style desktop split layout.
+- **Promotional Site Darkroom Redesign & Heroes:** Redesigned `site/` with warm charcoal/brass editorial typography, a strictly circular 1:1 rotating f-stop aperture dial (`f/16 → f/1.2`, zero blade clipping), parallel counter-scrolling marquee ribbons, and warm darkroom styling in `ScreensDemo.vue`.
+- Bumped application version to `4.5.2+13` and Rust crate `rust_lib_aperturex` to `4.5.2`.
+
 ## [4.5.1] - 2026-12-23
 
 ### Added
