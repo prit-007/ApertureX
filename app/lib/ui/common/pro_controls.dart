@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../edit_activity.dart';
 
 /// A sleek, darkroom-native pill toggle (36x20dp) with crisp hairline border
 /// and zero Material switch bloat.
@@ -306,6 +307,14 @@ class ProScrubTrack extends StatefulWidget {
 class _ProScrubTrackState extends State<ProScrubTrack> {
   bool _dragging = false;
   double _dragValue = 0.0;
+  double _lastEffectiveValue = 0.0;
+  final EditActivityHandle _activity = EditActivityHandle();
+
+  @override
+  void dispose() {
+    _activity.end();
+    super.dispose();
+  }
 
   double get _span => (widget.max - widget.min).abs() < 1e-9
       ? 1.0
@@ -345,6 +354,8 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
           onHorizontalDragStart: (_) {
             setState(() => _dragging = true);
             _dragValue = clamped;
+            _lastEffectiveValue = clamped;
+            _activity.begin(context);
             widget.onChangeStart?.call(clamped);
           },
           onHorizontalDragUpdate: (d) {
@@ -352,36 +363,47 @@ class _ProScrubTrackState extends State<ProScrubTrack> {
                 .clamp(widget.min, widget.max);
             _dragValue = nextRaw;
             final snapThreshold = _span * 0.006;
-            final effective =
-                (nextRaw - widget.defaultValue).abs() < snapThreshold
-                    ? widget.defaultValue
-                    : nextRaw;
+            final wasNeutral =
+                (_lastEffectiveValue - widget.defaultValue).abs() < 1e-6;
+            final isSnapped =
+                (nextRaw - widget.defaultValue).abs() < snapThreshold;
+            final effective = isSnapped ? widget.defaultValue : nextRaw;
+            if (isSnapped && !wasNeutral) {
+              HapticFeedback.selectionClick();
+            }
+            _lastEffectiveValue = effective;
             widget.onChanged(effective);
           },
           onHorizontalDragEnd: (_) {
             setState(() => _dragging = false);
-            widget.onChangeEnd?.call(_dragValue);
+            _activity.end();
+            widget.onChangeEnd?.call(_lastEffectiveValue);
           },
           onHorizontalDragCancel: () {
             setState(() => _dragging = false);
-            widget.onChangeEnd?.call(_dragValue);
+            _activity.end();
+            widget.onChangeEnd?.call(_lastEffectiveValue);
           },
-          child: SizedBox(
-            height: widget.height,
-            child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size(width, widget.height),
-                painter: _ProScrubPainter(
-                  fraction: _fraction(clamped),
-                  neutralFraction: _fraction(widget.defaultValue),
-                  hasNeutralDetent:
-                      widget.defaultValue > widget.min &&
-                      widget.defaultValue < widget.max,
-                  isModified: (clamped - widget.defaultValue).abs() > 1e-4,
-                  isDragging: _dragging,
-                  scheme: scheme,
-                  accent: widget.accentColor ?? scheme.primary,
-                  gradient: widget.trackGradient,
+          child: Semantics(
+            slider: true,
+            value: clamped.toStringAsFixed(2),
+            child: SizedBox(
+              height: widget.height,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size(width, widget.height),
+                  painter: _ProScrubPainter(
+                    fraction: _fraction(clamped),
+                    neutralFraction: _fraction(widget.defaultValue),
+                    hasNeutralDetent:
+                        widget.defaultValue > widget.min &&
+                        widget.defaultValue < widget.max,
+                    isModified: (clamped - widget.defaultValue).abs() > 1e-4,
+                    isDragging: _dragging,
+                    scheme: scheme,
+                    accent: widget.accentColor ?? scheme.primary,
+                    gradient: widget.trackGradient,
+                  ),
                 ),
               ),
             ),

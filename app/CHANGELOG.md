@@ -4,15 +4,21 @@ All notable changes to ApertureX are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [4.5.1] - 2026-12-21
+## [4.5.1] - 2026-12-23
+
+### Added
+- **AI Lens Blur & Creamy Bokeh:** Depth Anything V2 inversion, guided upsampling, creamy optical bokeh synthesis, no-subject info dialog, and Draw Blur Layer control.
+- **UX & Haptics Polish:** Selection haptics on sheet snaps/toggles, neutral-detent ticks, modified indicator dots across Tone Curve / Color Grading / HSL Mixer, light-mode master curve contrast (`scheme.onSurface`), and enriched tap-to-type `_ValueSheet` (parameter label, range, default, `Reset` button) with instant tap + long-press reset on `_ValueField`.
 
 ### Fixed
 - **Editor Preview Aspect Ratio & Ruby Peeks / TAT:** Defaulted `ZeroCopyTextureSettings` (`zeroCopyTextureProvider`) to `false` so normal display uses the same GPU 3D-LUT `CanvasPainter` (`lut.frag`) path as the Before compare view, eliminating Android `SurfaceProducer` vertical stretching and keeping `_lut` and `_baseRgba` available for Ruby Peeks and Color Picker sampling.
+- **Detailed ROI Zoom:** Prevented low-res scrub downscale when zoomed in and triggered ROI tiles on 100% zoom (`16ms` debounce).
 - **Lightroom Bottom Sheet Usability:** Removed the rigid `75%` canvas `minHeight` floor in `app_shell.dart` and updated `_sheetFractions` (`peek: 0.28`, `half: 0.42`, `full: 0.72`, `_minPeekHeight: 220.0`) with sleeker header bars (`36/34/30px`) so sliders are immediately visible, draggable, and scrollable.
 - **Color Range & Point Color Eyedroppers:** Added `MaskKind.colorRange` sampling to `NodeOverlay._place()` and wired `onPickFromImage` in `PointColorEditor`.
+- **Drag Lifecycle, Undo History & Logging:** Fixed `FocusRingWidget` to commit once per drag, released `EditActivity` leases on dispose across sliders, jog dial, tone curve, and color grading wheels, and replaced remaining silent `catch` blocks with `axLog`.
 
 ### Changed
-- **Lower Scrub-to-Display Latency:** Removed the 16ms `Timer` on `baseChanged` in `ImageCanvas._scheduleRebake`, lowered `_scrubLutSize` to `25` with an `80ms` settle debounce, and parallelized `_rebuildBase` + `_rebuildLut` via `Future.wait`.
+- **Lower Scrub-to-Display Latency & Multi-Core Engine:** Removed the 16ms `Timer` on `baseChanged` in `ImageCanvas._scheduleRebake`, lowered `_scrubLutSize` to `17` (`80ms` settle to `65³`), parallelized `_rebuildBase` + `_rebuildLut` via `Future.wait`, parallelized `spatial.rs` blur/sharpen/clarity/denoise/dehaze/film kernels with Rayon, and added Rayon chunked dispatch across all 7 NEON/SSE kernels in `simd.rs`.
 - Bumped application version to `4.5.1+12` and Rust crate `rust_lib_aperturex` to `4.5.1`.
 
 ## [4.5.0] - 2026-12-20

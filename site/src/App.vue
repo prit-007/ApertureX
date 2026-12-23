@@ -39,7 +39,7 @@ import DownloadSection from './components/DownloadSection.vue'
 import ReleaseList from './components/ReleaseList.vue'
 import DevelopersSection from './components/DevelopersSection.vue'
 
-let revealTargets = []
+let revealObserver = null
 
 function splitHeadingWords() {
   document.querySelectorAll('.section-head h2, .download-box h2').forEach((heading) => {
@@ -51,7 +51,8 @@ function splitHeadingWords() {
     heading.setAttribute('aria-label', text)
     heading.textContent = ''
 
-    text.split(/\s+/).forEach((word, index) => {
+    const words = text.split(/\s+/)
+    words.forEach((word, index) => {
       const wrap = document.createElement('span')
       wrap.className = 'w'
       wrap.setAttribute('aria-hidden', 'true')
@@ -62,26 +63,11 @@ function splitHeadingWords() {
       wrap.appendChild(inner)
 
       heading.appendChild(wrap)
-      if (index < text.split(/\s+/).length - 1) {
+      if (index < words.length - 1) {
         heading.appendChild(document.createTextNode(' '))
       }
     })
   })
-}
-
-function revealVisible() {
-  const limit = window.innerHeight - 30
-  revealTargets.forEach((el) => {
-    if (el.classList.contains('is-visible')) return
-    const rect = el.getBoundingClientRect()
-    if (rect.top < limit && rect.bottom > 0) {
-      el.classList.add('is-visible')
-    }
-  })
-}
-
-function onRevealScroll() {
-  revealVisible()
 }
 
 onMounted(async () => {
@@ -92,26 +78,39 @@ onMounted(async () => {
 
   splitHeadingWords()
 
-  revealTargets = [
-    ...document.querySelectorAll(
-      '.section-head, .bento-card, .flow-step, .trust-card, .download-box, .hero-spec-card, .pitch-card, .interactive-demo, .caption-box'
-    ),
-  ]
+  const revealTargets = document.querySelectorAll(
+    '.section-head, .bento-card, .flow-step, .trust-card, .download-box, .hero-spec-card, .pitch-card, .interactive-demo, .caption-box'
+  )
+
+  if (!('IntersectionObserver' in window)) {
+    revealTargets.forEach((el) => el.classList.add('is-visible'))
+    return
+  }
+
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) {
+          entries[i].target.classList.add('is-visible')
+          revealObserver.unobserve(entries[i].target)
+        }
+      }
+    },
+    { rootMargin: '0px 0px -30px 0px', threshold: 0.05 }
+  )
 
   revealTargets.forEach((el, index) => {
     el.classList.add('reveal')
-    el.style.transitionDelay = Math.min((index % 6) * 35, 175) + 'ms'
+    el.style.transitionDelay = Math.min((index % 5) * 35, 140) + 'ms'
+    revealObserver.observe(el)
   })
-
-  revealVisible()
-  window.addEventListener('scroll', onRevealScroll, { passive: true })
-  window.addEventListener('resize', onRevealScroll)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('scroll', onRevealScroll)
-  window.removeEventListener('resize', onRevealScroll)
-  revealTargets = []
+  if (revealObserver) {
+    revealObserver.disconnect()
+    revealObserver = null
+  }
 })
 </script>
 

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../color/blur_spec.dart';
 import '../../edit/active_image.dart';
+import '../../edit/adjustment_layer.dart';
 import '../../edit/lens_blur_controller.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
@@ -15,6 +16,8 @@ import '../../engine/engine.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings/ai_consent.dart';
 import '../../src/rust/api/mask.dart' as rust_mask;
+import '../../edit/node_editor.dart' show nodeEditorProvider;
+import '../edit_activity.dart';
 import 'mask_controls.dart';
 import 'parameter_control.dart';
 import 'pro_controls.dart';
@@ -92,7 +95,10 @@ class BlurControls extends ConsumerWidget {
               if (blurEnabled) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       ActionChip(
                         key: const Key('blur-subject-focus'),
@@ -103,7 +109,29 @@ class BlurControls extends ConsumerWidget {
                           await _applySubjectFocus(context, ref);
                         },
                       ),
-                      const SizedBox(width: 8),
+                      ActionChip(
+                        key: const Key('blur-draw-layer'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.brush_outlined, size: 14),
+                        label: Text(AppStrings.of(context).blurDrawLayer, style: const TextStyle(fontSize: 12)),
+                        onPressed: () {
+                          final nextIndex = ref
+                              .read(recipeControllerProvider)
+                              .recipe
+                              .layers
+                              .length;
+                          notifier.addLayer(
+                            const AdjustmentLayer(
+                              maskKind: MaskKind.brush,
+                              contrast: -0.25,
+                              effectId: 'soften',
+                            ),
+                          );
+                          ref.read(nodeEditorProvider.notifier).enable();
+                          ref.read(nodeEditorProvider.notifier).select(nextIndex);
+                          HapticFeedback.selectionClick();
+                        },
+                      ),
                       Consumer(
                         builder: (context, ref, _) {
                           final confidence = ref.watch(
@@ -395,11 +423,25 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
     final detector = ref.read(subjectDetectorProvider);
     final subject = await detector(bytes);
     await ref.read(lensBlurControllerProvider.notifier).analyzeDepth(bytes);
-    final focalPoint = subject != null
-        ? (0.25 + 0.40 * subject.cy).clamp(0.20, 0.80)
-        : 0.40;
+    final blurState = ref.read(lensBlurControllerProvider);
+    double focalPoint = 0.35;
+    if (subject != null) {
+      ref
+          .read(lensBlurControllerProvider.notifier)
+          .setFocusCoordinateOnly(subject.cx, subject.cy);
+      final depth = blurState.cachedDepth;
+      final dw = blurState.depthWidth;
+      final dh = blurState.depthHeight;
+      if (depth != null && dw > 0 && dh > 0 && depth.length == dw * dh) {
+        final px = (subject.cx.clamp(0.0, 1.0) * (dw - 1)).round();
+        final py = (subject.cy.clamp(0.0, 1.0) * (dh - 1)).round();
+        focalPoint = depth[py * dw + px].clamp(0.0, 1.0);
+      } else {
+        focalPoint = (0.25 + 0.40 * subject.cy).clamp(0.15, 0.80);
+      }
+    }
     final focalRange = subject != null
-        ? (subject.ry * 0.90).clamp(0.15, 0.40)
+        ? (subject.ry * 0.90).clamp(0.12, 0.35)
         : 0.25;
 
     final notifier = ref.read(recipeControllerProvider.notifier);
@@ -414,17 +456,37 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
     notifier.commit(label: 'Subject-focused lens blur');
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            strings.blurSubjectFocusPlaced(
-              (focalPoint * 100).round(),
-              (focalRange * 100).round(),
+      if (subject == null) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            icon: Icon(
+              Icons.info_outline,
+              color: Theme.of(dialogCtx).colorScheme.primary,
             ),
+            title: Text(strings.blurNoSubjectTitle),
+            content: Text(strings.blurNoSubjectBody),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: Text(strings.ok),
+              ),
+            ],
           ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              strings.blurSubjectFocusPlaced(
+                (focalPoint * 100).round(),
+                (focalRange * 100).round(),
+              ),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     }
   } catch (error, stackTrace) {
     debugPrint('Subject focus detection error: $error\n$stackTrace');
@@ -495,36 +557,65 @@ class FocusRingPainter extends CustomPainter {
 }
 
 /// Interactive focus ring widget: dragging the outer ring perimeter changes focal range.
-class FocusRingWidget extends ConsumerWidget {
+class FocusRingWidget extends ConsumerStatefulWidget {
   const FocusRingWidget({super.key, this.size = 200.0});
 
   final double size;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FocusRingWidget> createState() => _FocusRingWidgetState();
+}
+
+class _FocusRingWidgetState extends ConsumerState<FocusRingWidget> {
+  final EditActivityHandle _activity = EditActivityHandle();
+
+  @override
+  void dispose() {
+    _activity.end();
+    super.dispose();
+  }
+
+  void _applyPosition(Offset localPosition) {
+    final center = Offset(widget.size / 2, widget.size / 2);
+    final maxRadius = widget.size / 2;
+    final offset = localPosition - center;
+    final r = offset.distance;
+    final newRange = (r / maxRadius).clamp(0.05, 0.75);
+    // Angle around the ring determines the focal depth plane (near↔far).
+    final angle = offset.direction; // [-pi, pi]
+    final newPoint = (angle / (2 * math.pi) + 0.5) % 1.0;
+    final notifier = ref.read(recipeControllerProvider.notifier);
+    notifier.update(Parameter.blurFocalPoint, newPoint);
+    notifier.update(Parameter.blurFocalRange, newRange);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final focalPoint = ref.watch(recipeControllerProvider.select((s) => s.recipe.blurFocalPoint));
     final focalRange = ref.watch(recipeControllerProvider.select((s) => s.recipe.blurFocalRange));
-    final notifier = ref.read(recipeControllerProvider.notifier);
-    final center = Offset(size / 2, size / 2);
-    final maxRadius = size / 2;
+    final center = Offset(widget.size / 2, widget.size / 2);
 
     return Semantics(
       label: 'Focus Ring Controller',
       slider: true,
       child: GestureDetector(
-        onPanUpdate: (details) {
-          final offset = details.localPosition - center;
-          final r = offset.distance;
-          final newRange = (r / maxRadius).clamp(0.05, 0.75);
-          // Angle around the ring determines the focal depth plane (near↔far).
-          final angle = offset.direction; // [-pi, pi]
-          final newPoint = (angle / (2 * math.pi) + 0.5) % 1.0;
-          notifier.update(Parameter.blurFocalPoint, newPoint);
-          notifier.update(Parameter.blurFocalRange, newRange);
-          notifier.commit(label: 'Focus Ring');
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          HapticFeedback.selectionClick();
+          _activity.begin(context);
+          _applyPosition(details.localPosition);
+        },
+        onPanUpdate: (details) => _applyPosition(details.localPosition),
+        onPanEnd: (_) {
+          _activity.end();
+          ref.read(recipeControllerProvider.notifier).commit(label: 'Focus Ring');
+        },
+        onPanCancel: () {
+          _activity.end();
+          ref.read(recipeControllerProvider.notifier).commit(label: 'Focus Ring');
         },
         child: CustomPaint(
-          size: Size(size, size),
+          size: Size(widget.size, widget.size),
           painter: FocusRingPainter(
             focalPoint: focalPoint,
             focalRange: focalRange,

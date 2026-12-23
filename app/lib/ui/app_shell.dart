@@ -593,9 +593,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                   top: 56,
                   child: _Fade(
                     active: active,
-                    child: const SafeArea(
+                    child: SafeArea(
                       bottom: false,
-                      child: _HistogramOverlay(),
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Insets.md,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 248),
+                            child: const _HistogramOverlay(),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1073,14 +1084,29 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
       _dragging = false;
       _dragDy = 0;
     });
+    if (target != widget.snap) {
+      HapticFeedback.selectionClick();
+    }
     widget.onSnap(target);
   }
 
-  void _toggle() => widget.onSnap(
-    widget.snap == _SheetSnap.hidden ? _SheetSnap.half : _SheetSnap.hidden,
-  );
+  void _onDragCancel() {
+    if (!_dragging && _dragDy == 0) return;
+    setState(() {
+      _dragging = false;
+      _dragDy = 0;
+    });
+  }
+
+  void _toggle() {
+    HapticFeedback.selectionClick();
+    widget.onSnap(
+      widget.snap == _SheetSnap.hidden ? _SheetSnap.half : _SheetSnap.hidden,
+    );
+  }
 
   void _onDoubleTap() {
+    HapticFeedback.selectionClick();
     if (widget.snap == _SheetSnap.full) {
       widget.onSnap(_SheetSnap.half);
     } else {
@@ -1103,6 +1129,7 @@ class _LightroomSheetState extends ConsumerState<_LightroomSheet> {
             onVerticalDragStart: _onDragStart,
             onVerticalDragUpdate: _onDragUpdate,
             onVerticalDragEnd: _onDragEnd,
+            onVerticalDragCancel: _onDragCancel,
             child: _PanelHandle(
               collapsed: widget.snap == _SheetSnap.hidden,
               onToggle: _toggle,
@@ -1246,9 +1273,13 @@ class _HistogramDrawerState extends ConsumerState<_HistogramDrawer> {
             onTap: () => widget.setOpen(!widget.open),
             onVerticalDragUpdate: _onUpdate,
             onVerticalDragEnd: _onEnd,
-            child: Row(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Insets.sm,
+                vertical: 6,
+              ),
+              child: Row(
                 children: [
-                  const SizedBox(width: Insets.sm),
                   const Icon(Icons.bar_chart, size: 16),
                   const SizedBox(width: Insets.xs),
                   Text(
@@ -1267,10 +1298,10 @@ class _HistogramDrawerState extends ConsumerState<_HistogramDrawer> {
                     size: 18,
                     color: scheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: Insets.sm),
                 ],
               ),
             ),
+          ),
           ClipRect(
             child: AnimatedSize(
               duration: AppMotion.responsive(context, AppMotion.standardDuration),
@@ -1300,7 +1331,7 @@ class _HistogramDrawerState extends ConsumerState<_HistogramDrawer> {
   }
 }
 
-/// The live interactive histogram as a translucent overlay on the image.
+/// The live interactive histogram as a compact translucent HUD card on the image.
 class _HistogramOverlay extends StatelessWidget {
   const _HistogramOverlay();
 
@@ -1308,19 +1339,24 @@ class _HistogramOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        bottom: Radius.circular(Radii.md),
-      ),
+      borderRadius: BorderRadius.circular(Radii.md),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: ColoredBox(
-          color: scheme.surface.withValues(alpha: 0.55),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.surface.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.35),
+              width: 0.75,
+            ),
+          ),
           child: const Padding(
             padding: EdgeInsets.symmetric(
               horizontal: Insets.sm,
               vertical: Insets.xs,
             ),
-            child: InteractiveHistogram(),
+            child: InteractiveHistogram(height: 64),
           ),
         ),
       ),

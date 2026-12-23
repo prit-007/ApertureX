@@ -167,7 +167,9 @@ pub fn circle_of_confusion(depth: f32, focal_point: f32, focal_range: f32, amoun
     };
 
     let aperture = amount;
-    let base_scale = 1.25;
+    // Calibrated so CoC ramps smoothly across the full 0.0..1.0 slider range
+    // instead of saturating to 1.0 at low aperture settings.
+    let base_scale = 0.45;
     let defocus_coc = aperture * delta_diopter * base_scale * (1.0 + falloff);
 
     // Diffraction: f/1.2..f/22 mapped from amount; small but nonzero at high f-numbers.
@@ -537,6 +539,37 @@ pub fn apply_lens_blur_f32(
     out
 }
 
+#[inline(always)]
+fn sample_linear_bilinear(rgba: &[u8], w: usize, h: usize, fx: f32, fy: f32) -> (f32, f32, f32) {
+    let x0 = (fx.floor() as isize).clamp(0, w as isize - 1) as usize;
+    let y0 = (fy.floor() as isize).clamp(0, h as isize - 1) as usize;
+    let x1 = (x0 + 1).min(w - 1);
+    let y1 = (y0 + 1).min(h - 1);
+    let tx = (fx - fx.floor()).clamp(0.0, 1.0);
+    let ty = (fy - fy.floor()).clamp(0.0, 1.0);
+    let w00 = (1.0 - tx) * (1.0 - ty);
+    let w10 = tx * (1.0 - ty);
+    let w01 = (1.0 - tx) * ty;
+    let w11 = tx * ty;
+    let i00 = (y0 * w + x0) * 4;
+    let i10 = (y0 * w + x1) * 4;
+    let i01 = (y1 * w + x0) * 4;
+    let i11 = (y1 * w + x1) * 4;
+    let r = w00 * crate::color::srgb_u8_to_linear(rgba[i00])
+        + w10 * crate::color::srgb_u8_to_linear(rgba[i10])
+        + w01 * crate::color::srgb_u8_to_linear(rgba[i01])
+        + w11 * crate::color::srgb_u8_to_linear(rgba[i11]);
+    let g = w00 * crate::color::srgb_u8_to_linear(rgba[i00 + 1])
+        + w10 * crate::color::srgb_u8_to_linear(rgba[i10 + 1])
+        + w01 * crate::color::srgb_u8_to_linear(rgba[i01 + 1])
+        + w11 * crate::color::srgb_u8_to_linear(rgba[i11 + 1]);
+    let b = w00 * crate::color::srgb_u8_to_linear(rgba[i00 + 2])
+        + w10 * crate::color::srgb_u8_to_linear(rgba[i10 + 2])
+        + w01 * crate::color::srgb_u8_to_linear(rgba[i01 + 2])
+        + w11 * crate::color::srgb_u8_to_linear(rgba[i11 + 2]);
+    (r, g, b)
+}
+
 fn apply_lens_blur_inner(
     rgba: &[u8],
     w: usize,
@@ -837,10 +870,26 @@ fn apply_lens_blur_inner(
                         // Occlusion-aware gather: asymmetric depth weighting prevents background-to-foreground
                         // bleed, eliminates sharp halos, and permits foreground out-of-focus bokeh bleed.
                         let depth_delta = sample_depth - pixel_depth;
-                        let depth_weight = if depth_delta > depth_edge_threshold {
+                        let edge_lo = depth_edge_threshold * 0.45;
+                        let edge_hi = depth_edge_threshold * 1.35;
+                        let depth_weight = if depth_delta >= edge_hi {
                             // Sample is in the distant background behind this pixel.
                             // Background cannot bleed forward over foreground or in-focus subjects.
                             0.0f32
+                        } else if depth_delta > edge_lo {
+                            // Smooth transition zone around fine hair/object edges to avoid halos.
+                            let t = ((depth_delta - edge_lo) / (edge_hi - edge_lo).max(1e-5))
+                                .clamp(0.0, 1.0);
+                            let smooth = 1.0 - t * t * (3.0 - 2.0 * t);
+                            if is_sharp {
+                                if sample.dx == 0.0 && sample.dy == 0.0 {
+                                    1.0f32
+                                } else {
+                                    0.0f32
+                                }
+                            } else {
+                                smooth
+                            }
                         } else if depth_delta < -depth_edge_threshold {
                             // Sample is in the foreground in front of this pixel.
                             // Bleeds naturally over this pixel (even if this pixel is sharp in-focus!)
@@ -896,12 +945,7 @@ fn apply_lens_blur_inner(
                                     )
                                 }
                             } else {
-                                let s_idx = (s_y * w + s_x) * 4;
-                                (
-                                    crate::color::srgb_u8_to_linear(rgba[s_idx]),
-                                    crate::color::srgb_u8_to_linear(rgba[s_idx + 1]),
-                                    crate::color::srgb_u8_to_linear(rgba[s_idx + 2]),
-                                )
+                                sample_linear_bilinear(rgba, w, h, fx, fy)
                             };
 
                         // Specular highlight boost: smooth knee above 72% of p99_luma for creamy telephoto bokeh discs

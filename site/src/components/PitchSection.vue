@@ -161,7 +161,7 @@
 .pitch-cta svg {
   width: 16px;
   height: 16px;
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .pitch-cta:hover svg {
   transform: translateX(4px);

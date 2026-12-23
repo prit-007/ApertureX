@@ -6,6 +6,7 @@
 //! margin of neighbour pixels and crops it off afterwards — otherwise blur-based
 //! ops leave visible seams at tile boundaries (ADR 0011).
 
+use rayon::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Separable box blur of one channel (horizontal then vertical), edge-clamped.
@@ -82,32 +83,56 @@ fn box_blur_1d(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
 }
 
 fn box_blur_1d_f32(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
-    let mut tmp = vec![0f32; w * h];
-    let mut prefix = vec![0f32; w.max(h) + 1];
-    // Horizontal pass in f32 (2x faster on ARM64 NEON).
-    for y in 0..h {
-        let row = y * w;
-        prefix[0] = 0.0;
-        for x in 0..w {
-            prefix[x + 1] = prefix[x] + src[row + x];
-        }
-        for x in 0..w {
-            let lo = x.saturating_sub(radius);
-            let hi = (x + radius).min(w - 1);
-            tmp[row + x] = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
-        }
+    if w == 0 || h == 0 {
+        return Vec::new();
     }
-    // Vertical pass in f32.
+    let mut tmp = vec![0f32; w * h];
+    // Parallel horizontal pass across rows (cache-local sequential reads/writes).
+    tmp.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, dst_row)| {
+            let src_row = &src[y * w..(y + 1) * w];
+            let mut prefix = vec![0f32; w + 1];
+            for x in 0..w {
+                prefix[x + 1] = prefix[x] + src_row[x];
+            }
+            for (x, dst) in dst_row.iter_mut().enumerate().take(w) {
+                let lo = x.saturating_sub(radius);
+                let hi = (x + radius).min(w - 1);
+                *dst = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
+            }
+        });
+
+    // Parallel vertical pass in cache-friendly column strips.
     let mut out = vec![0f32; w * h];
-    for x in 0..w {
-        prefix[0] = 0.0;
+    let strip = 64usize;
+    let num_strips = w.div_ceil(strip);
+    let strip_results: Vec<(usize, usize, Vec<f32>)> = (0..num_strips)
+        .into_par_iter()
+        .map(|s| {
+            let x0 = s * strip;
+            let x1 = (x0 + strip).min(w);
+            let sw = x1 - x0;
+            let mut strip_out = vec![0f32; sw * h];
+            let mut prefix = vec![0f32; h + 1];
+            for lx in 0..sw {
+                let x = x0 + lx;
+                prefix[0] = 0.0;
+                for y in 0..h {
+                    prefix[y + 1] = prefix[y] + tmp[y * w + x];
+                }
+                for y in 0..h {
+                    let lo = y.saturating_sub(radius);
+                    let hi = (y + radius).min(h - 1);
+                    strip_out[y * sw + lx] = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
+                }
+            }
+            (x0, sw, strip_out)
+        })
+        .collect();
+    for (x0, sw, strip_out) in strip_results {
         for y in 0..h {
-            prefix[y + 1] = prefix[y] + tmp[y * w + x];
-        }
-        for y in 0..h {
-            let lo = y.saturating_sub(radius);
-            let hi = (y + radius).min(h - 1);
-            out[y * w + x] = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1) as f32;
+            out[y * w + x0..y * w + x0 + sw].copy_from_slice(&strip_out[y * sw..(y + 1) * sw]);
         }
     }
     out
@@ -146,16 +171,23 @@ fn box_blur_1d_f64(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
 }
 
 /// Box-blurs the RGB channels of an RGBA buffer, preserving alpha. Three
-/// iterations approximate a Gaussian.
+/// iterations approximate a Gaussian. Runs all 3 channels in parallel.
 pub fn blur_rgb(src: &[u8], w: usize, h: usize, radius: usize, iterations: usize) -> Vec<u8> {
     let n = w * h;
+    let channels: Vec<Vec<f32>> = (0..3)
+        .into_par_iter()
+        .map(|c| {
+            let mut buf: Vec<f32> = (0..n).map(|i| src[i * 4 + c] as f32).collect();
+            for _ in 0..iterations {
+                buf = box_blur_1d(&buf, w, h, radius);
+            }
+            buf
+        })
+        .collect();
+
     let mut out = src.to_vec();
-    for c in 0..3 {
-        let mut buf: Vec<f32> = (0..n).map(|i| src[i * 4 + c] as f32).collect();
-        for _ in 0..iterations {
-            buf = box_blur_1d(&buf, w, h, radius);
-        }
-        crate::simd::vector_clamp_store_channel_u8(&buf, &mut out, c);
+    for (c, buf) in channels.iter().enumerate() {
+        crate::simd::vector_clamp_store_channel_u8(buf, &mut out, c);
     }
     out
 }
@@ -171,19 +203,23 @@ fn unsharp(src: &[u8], base: &[u8], amount: f32) -> Vec<u8> {
 /// Unsharp form with optional per-pixel focus mask attenuation.
 fn unsharp_masked(src: &[u8], base: &[u8], amount: f32, mask: Option<&[f32]>) -> Vec<u8> {
     if let Some(m) = mask {
-        let n = src.len() / 4;
+        use rayon::prelude::*;
         let mut out = src.to_vec();
-        for i in 0..n {
-            let eff_amount = amount * m[i].clamp(0.0, 1.0);
-            if eff_amount.abs() <= 1e-4 {
-                continue;
-            }
-            for c in 0..3 {
-                let s = src[i * 4 + c] as f32;
-                let b = base[i * 4 + c] as f32;
-                out[i * 4 + c] = (s + (s - b) * eff_amount).clamp(0.0, 255.0) as u8;
-            }
-        }
+        out.par_chunks_exact_mut(4)
+            .zip(src.par_chunks_exact(4))
+            .zip(base.par_chunks_exact(4))
+            .zip(m.par_iter())
+            .for_each(|(((dst, s_px), b_px), &mv)| {
+                let eff_amount = amount * mv.clamp(0.0, 1.0);
+                if eff_amount.abs() <= 1e-4 {
+                    return;
+                }
+                for c in 0..3 {
+                    let s = s_px[c] as f32;
+                    let b = b_px[c] as f32;
+                    dst[c] = (s + (s - b) * eff_amount).clamp(0.0, 255.0) as u8;
+                }
+            });
         out
     } else {
         unsharp(src, base, amount)
@@ -256,20 +292,26 @@ pub fn guided_filter_luma_rgb(rgba: &[u8], w: usize, h: usize, radius: usize, ep
     if radius == 0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
+    use rayon::prelude::*;
     let n = w * h;
-    let mut luma = Vec::with_capacity(n);
-    let mut r_ch = Vec::with_capacity(n);
-    let mut g_ch = Vec::with_capacity(n);
-    let mut b_ch = Vec::with_capacity(n);
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        r_ch.push(r);
-        g_ch.push(g);
-        b_ch.push(b);
-        luma.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
-    }
+    let mut luma = vec![0.0f32; n];
+    let mut r_ch = vec![0.0f32; n];
+    let mut g_ch = vec![0.0f32; n];
+    let mut b_ch = vec![0.0f32; n];
+    rgba.par_chunks_exact(4)
+        .zip(luma.par_iter_mut())
+        .zip(r_ch.par_iter_mut())
+        .zip(g_ch.par_iter_mut())
+        .zip(b_ch.par_iter_mut())
+        .for_each(|((((px, l), r_o), g_o), b_o)| {
+            let r = px[0] as f32;
+            let g = px[1] as f32;
+            let b = px[2] as f32;
+            *r_o = r;
+            *g_o = g;
+            *b_o = b;
+            *l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        });
 
     let mean_i = box_blur_1d(&luma, w, h, radius);
     let mut ii = vec![0.0f32; n];
@@ -279,27 +321,33 @@ pub fn guided_filter_luma_rgb(rgba: &[u8], w: usize, h: usize, radius: usize, ep
     let mut var_i = vec![0.0f32; n];
     crate::simd::vector_variance(&mean_ii, &mean_i, &mut var_i);
 
+    let channels: Vec<Vec<f32>> = [r_ch, g_ch, b_ch]
+        .into_par_iter()
+        .map(|ch| {
+            let mut ip = vec![0.0f32; n];
+            let mut a = vec![0.0f32; n];
+            let mut b = vec![0.0f32; n];
+            let mut q = vec![0.0f32; n];
+
+            let mean_p = box_blur_1d(&ch, w, h, radius);
+            crate::simd::vector_mul(&luma, &ch, &mut ip);
+            let mean_ip = box_blur_1d(&ip, w, h, radius);
+
+            crate::simd::vector_guided_coeffs_with_var(
+                &mean_i, &mean_p, &var_i, &mean_ip, eps, &mut a, &mut b,
+            );
+
+            let mean_a = box_blur_1d(&a, w, h, radius);
+            let mean_b = box_blur_1d(&b, w, h, radius);
+
+            crate::simd::vector_linear_combination(&mean_a, &luma, &mean_b, &mut q);
+            q
+        })
+        .collect();
+
     let mut out = rgba.to_vec();
-    let mut ip = vec![0.0f32; n];
-    let mut a = vec![0.0f32; n];
-    let mut b = vec![0.0f32; n];
-    let mut q = vec![0.0f32; n];
-
-    for (c, ch) in [r_ch, g_ch, b_ch].into_iter().enumerate() {
-        let mean_p = box_blur_1d(&ch, w, h, radius);
-        crate::simd::vector_mul(&luma, &ch, &mut ip);
-        let mean_ip = box_blur_1d(&ip, w, h, radius);
-
-        crate::simd::vector_guided_coeffs_with_var(
-            &mean_i, &mean_p, &var_i, &mean_ip, eps, &mut a, &mut b,
-        );
-
-        let mean_a = box_blur_1d(&a, w, h, radius);
-        let mean_b = box_blur_1d(&b, w, h, radius);
-
-        crate::simd::vector_linear_combination(&mean_a, &luma, &mean_b, &mut q);
-
-        crate::simd::vector_clamp_store_channel_u8(&q, &mut out, c);
+    for (c, q) in channels.iter().enumerate() {
+        crate::simd::vector_clamp_store_channel_u8(q, &mut out, c);
     }
     out
 }
@@ -349,38 +397,41 @@ pub fn sharpen_edge_mask(rgba: &[u8], w: usize, h: usize, masking: f32) -> Vec<f
         return vec![1.0; n];
     }
 
-    let mut luma = Vec::with_capacity(n);
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        luma.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
-    }
+    use rayon::prelude::*;
+    let luma: Vec<f32> = rgba
+        .par_chunks_exact(4)
+        .map(|px| 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32)
+        .collect();
 
     let mut mask = vec![0.0f32; n];
     let threshold = masking * 30.0;
     let window = 10.0;
 
-    for y in 0..h {
-        let y_prev = y.saturating_sub(1);
-        let y_next = (y + 1).min(h - 1);
-        for x in 0..w {
-            let x_prev = x.saturating_sub(1);
-            let x_next = (x + 1).min(w - 1);
+    mask.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, out_row)| {
+            let y_prev = y.saturating_sub(1);
+            let y_next = (y + 1).min(h - 1);
+            let row = &luma[y * w..(y + 1) * w];
+            let prev_row = &luma[y_prev * w..(y_prev + 1) * w];
+            let next_row = &luma[y_next * w..(y_next + 1) * w];
+            for (x, dst) in out_row.iter_mut().enumerate() {
+                let x_prev = x.saturating_sub(1);
+                let x_next = (x + 1).min(w - 1);
 
-            let dx = luma[y * w + x_next] - luma[y * w + x_prev];
-            let dy = luma[y_next * w + x] - luma[y_prev * w + x];
-            let grad = (dx * dx + dy * dy).sqrt();
+                let dx = row[x_next] - row[x_prev];
+                let dy = next_row[x] - prev_row[x];
+                let grad = (dx * dx + dy * dy).sqrt();
 
-            if grad <= threshold {
-                mask[y * w + x] = 0.0;
-            } else if grad >= threshold + window {
-                mask[y * w + x] = 1.0;
-            } else {
-                mask[y * w + x] = (grad - threshold) / window;
+                *dst = if grad <= threshold {
+                    0.0
+                } else if grad >= threshold + window {
+                    1.0
+                } else {
+                    (grad - threshold) / window
+                };
             }
-        }
-    }
+        });
 
     mask
 }
@@ -412,7 +463,7 @@ pub fn apply_sharpen_advanced_masked(
     let mut out = rgba.to_vec();
     let detail_factor = 0.5 + detail;
 
-    for i in 0..w * h {
+    out.par_chunks_exact_mut(4).enumerate().for_each(|(i, px)| {
         let m = if masking > 0.0 { mask[i] } else { 1.0 };
         let fm = if let Some(focus) = focus_mask {
             focus[i].clamp(0.0, 1.0)
@@ -421,15 +472,15 @@ pub fn apply_sharpen_advanced_masked(
         };
         let effective_m = m * fm;
         if effective_m <= 1e-4 {
-            continue;
+            return;
         }
         let effective_amount = amount * effective_m * detail_factor;
         for c in 0..3 {
             let o = rgba[i * 4 + c] as f32;
             let b = base[i * 4 + c] as f32;
-            out[i * 4 + c] = (o + (o - b) * effective_amount).clamp(0.0, 255.0) as u8;
+            px[c] = (o + (o - b) * effective_amount).clamp(0.0, 255.0) as u8;
         }
-    }
+    });
     out
 }
 
@@ -537,24 +588,29 @@ pub fn apply_shadow_highlight_r(
     if (shadows == 0.0 && highlights == 0.0) || w == 0 || h == 0 {
         return rgba.to_vec();
     }
+    use rayon::prelude::*;
     let base = guided_filter_luma_rgb(rgba, w, h, radius, 250.0);
     let mut out = rgba.to_vec();
-    for i in 0..w * h {
-        let br = base[i * 4] as f32 / 255.0;
-        let bg = base[i * 4 + 1] as f32 / 255.0;
-        let bb = base[i * 4 + 2] as f32 / 255.0;
-        let l = 0.2126 * br + 0.7152 * bg + 0.0722 * bb;
-        let lift = shadows * (1.0 - 2.0 * l).clamp(0.0, 1.0) * 0.5;
-        let pull = highlights * (2.0 * l - 1.0).clamp(0.0, 1.0) * 0.5;
-        // Sign must match the pointwise twin (`color.rs::grade_pixel_c`):
-        // positive highlights ADD to brights, negative recovers them.
-        let target = (l + lift + pull).clamp(0.0, 1.0);
-        let scale = if l > 1e-3 { target / l } else { 1.0 };
-        for c in 0..3 {
-            let detail = rgba[i * 4 + c] as f32 - base[i * 4 + c] as f32;
-            out[i * 4 + c] = (base[i * 4 + c] as f32 * scale + detail).clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(rgba.par_chunks_exact(4))
+        .zip(base.par_chunks_exact(4))
+        .for_each(|((dst, src), base_px)| {
+            let br = base_px[0] as f32 / 255.0;
+            let bg = base_px[1] as f32 / 255.0;
+            let bb = base_px[2] as f32 / 255.0;
+            let l = 0.2126 * br + 0.7152 * bg + 0.0722 * bb;
+            let lift = shadows * (1.0 - 2.0 * l).clamp(0.0, 1.0) * 0.5;
+            let pull = highlights * (2.0 * l - 1.0).clamp(0.0, 1.0) * 0.5;
+            // Sign must match the pointwise twin (`color.rs::grade_pixel_c`):
+            // positive highlights ADD to brights, negative recovers them.
+            let target = (l + lift + pull).clamp(0.0, 1.0);
+            let scale = if l > 1e-3 { target / l } else { 1.0 };
+            for c in 0..3 {
+                let b_val = base_px[c] as f32;
+                let detail = src[c] as f32 - b_val;
+                dst[c] = (b_val * scale + detail).clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 
@@ -572,50 +628,62 @@ fn blur_plane(src: &[f32], w: usize, h: usize, radius: usize, iterations: usize)
 /// crisp (the Lightroom-style split).
 pub fn denoise(rgba: &[u8], w: usize, h: usize, luma: f32, chroma: f32) -> Vec<u8> {
     let n = w * h;
-    if luma <= 0.0 && chroma <= 0.0 {
+    if n == 0 || (luma <= 0.0 && chroma <= 0.0) {
         return rgba.to_vec();
     }
 
+    use rayon::prelude::*;
     let mut y = vec![0f32; n];
     let mut cb = vec![0f32; n];
     let mut cr = vec![0f32; n];
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        y[i] = l;
-        cb[i] = b - l;
-        cr[i] = r - l;
-    }
+    rgba.par_chunks_exact(4)
+        .zip(y.par_iter_mut())
+        .zip(cb.par_iter_mut())
+        .zip(cr.par_iter_mut())
+        .for_each(|(((px, y_out), cb_out), cr_out)| {
+            let r = px[0] as f32;
+            let g = px[1] as f32;
+            let b = px[2] as f32;
+            let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            *y_out = l;
+            *cb_out = b - l;
+            *cr_out = r - l;
+        });
 
     if chroma > 0.0 {
-        let by = blur_plane(&cb, w, h, 4, 2);
-        let br = blur_plane(&cr, w, h, 4, 2);
-        for i in 0..n {
-            cb[i] += (by[i] - cb[i]) * chroma;
-            cr[i] += (br[i] - cr[i]) * chroma;
-        }
+        let (by, br) = rayon::join(
+            || blur_plane(&cb, w, h, 4, 2),
+            || blur_plane(&cr, w, h, 4, 2),
+        );
+        cb.par_iter_mut()
+            .zip(by.par_iter())
+            .for_each(|(c, &b)| *c += (b - *c) * chroma);
+        cr.par_iter_mut()
+            .zip(br.par_iter())
+            .for_each(|(c, &b)| *c += (b - *c) * chroma);
     }
     if luma > 0.0 {
         let by = blur_plane(&y, w, h, 2, 1);
-        for i in 0..n {
-            let detail = (y[i] - by[i]).abs();
+        y.par_iter_mut().zip(by.par_iter()).for_each(|(yv, &b)| {
+            let detail = (*yv - b).abs();
             let weight = (1.0 - detail / 40.0).clamp(0.0, 1.0); // protect edges
-            y[i] += (by[i] - y[i]) * luma * weight;
-        }
+            *yv += (b - *yv) * luma * weight;
+        });
     }
 
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let l = y[i];
-        let r = l + cr[i];
-        let b = l + cb[i];
-        let g = (l - 0.2126 * r - 0.0722 * b) / 0.7152;
-        out[i * 4] = r.clamp(0.0, 255.0) as u8;
-        out[i * 4 + 1] = g.clamp(0.0, 255.0) as u8;
-        out[i * 4 + 2] = b.clamp(0.0, 255.0) as u8;
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(y.par_iter())
+        .zip(cb.par_iter())
+        .zip(cr.par_iter())
+        .for_each(|(((px, &l), &cb_v), &cr_v)| {
+            let r = l + cr_v;
+            let b = l + cb_v;
+            let g = (l - 0.2126 * r - 0.0722 * b) / 0.7152;
+            px[0] = r.clamp(0.0, 255.0) as u8;
+            px[1] = g.clamp(0.0, 255.0) as u8;
+            px[2] = b.clamp(0.0, 255.0) as u8;
+        });
     out
 }
 
@@ -917,37 +985,41 @@ pub fn min_filter_2d(src: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32>
     if radius == 0 || w == 0 || h == 0 {
         return src.to_vec();
     }
+    use rayon::prelude::*;
     let mut tmp = vec![0.0f32; w * h];
-    for y in 0..h {
-        let row = y * w;
-        for x in 0..w {
-            let lo = x.saturating_sub(radius);
-            let hi = (x + radius).min(w - 1);
-            let mut m = src[row + lo];
-            for k in (lo + 1)..=hi {
-                let v = src[row + k];
-                if v < m {
-                    m = v;
+    tmp.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, out_row)| {
+            let in_row = &src[y * w..(y + 1) * w];
+            for (x, dst) in out_row.iter_mut().enumerate() {
+                let lo = x.saturating_sub(radius);
+                let hi = (x + radius).min(w - 1);
+                let mut m = in_row[lo];
+                for &v in &in_row[(lo + 1)..=hi] {
+                    if v < m {
+                        m = v;
+                    }
                 }
+                *dst = m;
             }
-            tmp[row + x] = m;
-        }
-    }
+        });
     let mut out = vec![0.0f32; w * h];
-    for x in 0..w {
-        for y in 0..h {
+    out.par_chunks_exact_mut(w)
+        .enumerate()
+        .for_each(|(y, out_row)| {
             let lo = y.saturating_sub(radius);
             let hi = (y + radius).min(h - 1);
-            let mut m = tmp[lo * w + x];
-            for k in (lo + 1)..=hi {
-                let v = tmp[k * w + x];
-                if v < m {
-                    m = v;
+            for (x, dst) in out_row.iter_mut().enumerate() {
+                let mut m = tmp[lo * w + x];
+                for k in (lo + 1)..=hi {
+                    let v = tmp[k * w + x];
+                    if v < m {
+                        m = v;
+                    }
                 }
+                *dst = m;
             }
-            out[y * w + x] = m;
-        }
-    }
+        });
     out
 }
 
@@ -1068,6 +1140,7 @@ pub fn dehaze(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
     if amount == 0.0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
+    use rayon::prelude::*;
     let n = w * h;
 
     if amount < 0.0 {
@@ -1083,26 +1156,30 @@ pub fn dehaze(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
         let a_rgb = estimate_atmospheric_light(rgba, &dc_patch, w, h);
         let fog_factor = (-amount * 0.5).clamp(0.0, 0.9);
         let mut out = rgba.to_vec();
-        for i in 0..n {
-            for c in 0..3 {
-                let orig = rgba[i * 4 + c] as f32;
-                let fogged = orig * (1.0 - fog_factor) + a_rgb[c] * fog_factor;
-                out[i * 4 + c] = fogged.clamp(0.0, 255.0) as u8;
-            }
-        }
+        out.par_chunks_exact_mut(4)
+            .zip(rgba.par_chunks_exact(4))
+            .for_each(|(dst, src)| {
+                for c in 0..3 {
+                    let orig = src[c] as f32;
+                    let fogged = orig * (1.0 - fog_factor) + a_rgb[c] * fog_factor;
+                    dst[c] = fogged.clamp(0.0, 255.0) as u8;
+                }
+            });
         return out;
     }
 
     let (t_map, a_rgb) = estimate_transmission(rgba, w, h, amount);
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let t = t_map[i];
-        for c in 0..3 {
-            let orig = rgba[i * 4 + c] as f32;
-            let j = (orig - a_rgb[c]) / t + a_rgb[c];
-            out[i * 4 + c] = j.clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(rgba.par_chunks_exact(4))
+        .zip(t_map.par_iter())
+        .for_each(|((dst, src), &t)| {
+            for c in 0..3 {
+                let orig = src[c] as f32;
+                let j = (orig - a_rgb[c]) / t + a_rgb[c];
+                dst[c] = j.clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 
@@ -1118,36 +1195,35 @@ pub fn film_halation(
     if amount <= 0.0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
-    let n = w * h;
+    use rayon::prelude::*;
     let thresh = (threshold * 255.0).clamp(0.0, 254.0);
-    let mut highlight = vec![0.0f32; n];
-
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if luma > thresh {
-            highlight[i] = ((luma - thresh) / (255.0 - thresh)).clamp(0.0, 1.0);
-        }
-    }
+    let inv_span = 1.0 / (255.0 - thresh);
+    let highlight: Vec<f32> = rgba
+        .par_chunks_exact(4)
+        .map(|px| {
+            let luma = 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32;
+            if luma > thresh {
+                ((luma - thresh) * inv_span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
 
     let r_px = ((w.min(h) as f32 * 0.04 * radius_norm).round() as usize).max(1);
     let blurred = box_blur_1d(&highlight, w, h, r_px);
 
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let b_val = blurred[i];
-        if b_val > 0.001 {
-            let r = out[i * 4] as f32;
-            let g = out[i * 4 + 1] as f32;
-            let b = out[i * 4 + 2] as f32;
-            // Warm red glow: R receives 1.2 * 255 * amount, G receives 0.25, B receives 0.05
-            out[i * 4] = (r + b_val * 255.0 * amount * 1.2).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 1] = (g + b_val * 255.0 * amount * 0.25).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 2] = (b + b_val * 255.0 * amount * 0.05).clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(blurred.par_iter())
+        .for_each(|(px, &b_val)| {
+            if b_val > 0.001 {
+                let scale = b_val * 255.0 * amount;
+                px[0] = (px[0] as f32 + scale * 1.2).clamp(0.0, 255.0) as u8;
+                px[1] = (px[1] as f32 + scale * 0.25).clamp(0.0, 255.0) as u8;
+                px[2] = (px[2] as f32 + scale * 0.05).clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 
@@ -1163,34 +1239,36 @@ pub fn film_bloom(
     if amount <= 0.0 || w == 0 || h == 0 {
         return rgba.to_vec();
     }
-    let n = w * h;
+    use rayon::prelude::*;
     let thresh = (threshold * 255.0).clamp(0.0, 254.0);
-    let mut highlight = vec![0.0f32; n];
-
-    for i in 0..n {
-        let r = rgba[i * 4] as f32;
-        let g = rgba[i * 4 + 1] as f32;
-        let b = rgba[i * 4 + 2] as f32;
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if luma > thresh {
-            highlight[i] = ((luma - thresh) / (255.0 - thresh)).clamp(0.0, 1.0);
-        }
-    }
+    let inv_span = 1.0 / (255.0 - thresh);
+    let highlight: Vec<f32> = rgba
+        .par_chunks_exact(4)
+        .map(|px| {
+            let luma = 0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32;
+            if luma > thresh {
+                ((luma - thresh) * inv_span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
 
     let r_px = ((w.min(h) as f32 * 0.10 * radius_norm).round() as usize).max(2);
     let mut blurred = box_blur_1d(&highlight, w, h, r_px);
     blurred = box_blur_1d(&blurred, w, h, r_px);
 
     let mut out = rgba.to_vec();
-    for i in 0..n {
-        let b_val = blurred[i];
-        if b_val > 0.001 {
-            let add = b_val * 255.0 * amount * 0.8;
-            out[i * 4] = (out[i * 4] as f32 + add).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 1] = (out[i * 4 + 1] as f32 + add).clamp(0.0, 255.0) as u8;
-            out[i * 4 + 2] = (out[i * 4 + 2] as f32 + add).clamp(0.0, 255.0) as u8;
-        }
-    }
+    out.par_chunks_exact_mut(4)
+        .zip(blurred.par_iter())
+        .for_each(|(px, &b_val)| {
+            if b_val > 0.001 {
+                let add = b_val * 255.0 * amount * 0.8;
+                px[0] = (px[0] as f32 + add).clamp(0.0, 255.0) as u8;
+                px[1] = (px[1] as f32 + add).clamp(0.0, 255.0) as u8;
+                px[2] = (px[2] as f32 + add).clamp(0.0, 255.0) as u8;
+            }
+        });
     out
 }
 

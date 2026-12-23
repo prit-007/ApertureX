@@ -90,7 +90,7 @@ const milestones = [
     version: 'v0.4.0',
     shortTitle: 'Pro Darkroom',
     title: 'Scopes, Steal the Look, Optical FX & Cross-Device UX',
-    date: 'Current Release',
+    date: 'Nov 2026',
     summary: 'Elevates color grading, optical cinema FX, non-linear 200+ edit DAG branching, and desktop/foldable ergonomics.',
     highlights: [
       'Steal the Look reference matcher + one-tap .cube 3D LUT export',
@@ -99,9 +99,34 @@ const milestones = [
       'Parallax Hero 200+ edit DAG, RecipeDiff inspector, mouse zoom & foldables',
     ],
   },
+  {
+    version: 'v4.5.0',
+    shortTitle: 'Studio Core',
+    title: 'EngineSession, 6 Languages, Merge & Places',
+    date: 'Dec 2026',
+    summary: 'Completed Lightcraft→ApertureX engine parity with disk caching, six-language localization, and EXIF-accurate decode.',
+    highlights: [
+      'Point Color, Camera Calibration, Double Exposure & Guided Upright',
+      'HDR/Panorama merge, offline GeoNames/GPX places & Print Contact Sheet',
+      '6 languages (EN/HI/GU/JA/DE/ES) + Vivo Android 11 gallery fix',
+    ],
+  },
+  {
+    version: 'v4.5.1',
+    shortTitle: 'Speed & Bokeh',
+    title: 'AI Creamy Bokeh, Multi-Core Rust & UX Polish',
+    date: 'Current Release',
+    summary: 'Major leap in scrubbing responsiveness, optical lens blur quality, ROI zoom fidelity, and tactile editor UX.',
+    highlights: [
+      'AI Depth Anything V2 inversion, guided upsampling & creamy bokeh',
+      '17³→65³ scrub LUT + Rayon/SIMD parallelized spatial kernels',
+      'Fixed Ruby Peeks, stretched preview, ROI zoom & Lightroom sheet snaps',
+      'Haptic detents, modified dots & instant tap-to-type value sheet',
+    ],
+  },
 ]
 
-const activeIndex = ref(3)
+const activeIndex = ref(5)
 const active = computed(() => milestones[activeIndex.value])
 </script>
 

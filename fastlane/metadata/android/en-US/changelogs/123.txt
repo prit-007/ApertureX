@@ -1,5 +1,5 @@
 v4.5.1:
-- Fixed stretched editor preview by defaulting to the GPU 3D-LUT CanvasPainter path matching Before compare.
-- Redesigned Lightroom bottom sheet snaps (0.28 / 0.42 / 0.72) and compact header bars so controls are visible, draggable, and scrollable.
-- Reduced scrub-to-display latency (leading-edge spatial rebake, 25^3 scrub LUT, parallel base+LUT).
-- Wired Color Range mask and Point Color eyedropper sampling + Ruby Peeks.
+- Fixed stretched preview via GPU 3D-LUT path matching Before compare & fixed Ruby Peeks.
+- Upgraded AI Lens Blur with Depth Anything V2 inversion & creamy optical bokeh.
+- Faster scrubbing (17^3 scrub LUT, parallel base+LUT, multi-core Rayon/SIMD spatial kernels) & crisp ROI zoom.
+- Redesigned Lightroom bottom sheet (0.28/0.42/0.72), added haptics, modified dots, and richer numeric entry sheet.

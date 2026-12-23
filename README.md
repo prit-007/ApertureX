@@ -85,10 +85,11 @@ ApertureX is production-ready for Android devices and available for sideloading,
 
 ---
 
-### 6. What's New in v4.5.0
-- **Typed Engine Session, Subsystems & 6-Language UI:** Persistent `EngineSession`, disk decode cache + memory budget eviction, OkLCh HSL mixer, lensfun/DNG opcodes, Highlight/Color/PaintOverlay vignettes, Crystal grain, `.dcp` camera profiles, luminance/depth range masks, stylus pressure/device filtering, and full localization in English, Hindi, Gujarati, Japanese, German, and Spanish.
-- **Studio Color, Merge & Place Awareness (Phases 25–30):** Point Color, Camera Calibration, Double Exposure, Guided Upright, HDR/Panorama `merge::{hdr, pano}`, offline GeoNames reverse-geocoding + GPX tagging, Denoise Manager, Print Contact Sheet, Video Reel export, and Catalog stacking/undo/redo sync.
-- **Android 11 Gallery Permission & EXIF-Accurate Viewport:** Fixed the Vivo Android 11 startup permission race + Settings-return auto-reload, and applied EXIF orientation (`1..=8`) in Rust decode + texture resize guards so portrait/rotated photos never appear stretched in the editor.
+### 6. What's New in v4.5.1
+- **Faster Scrubbing & Multi-Core Spatial Engine:** Leading-edge spatial rebake, `17³` live-scrub 3D LUT (settling to `65³`), parallel base+LUT rebuilds, and Rayon-parallelized `spatial.rs` & NEON/SSE `simd.rs` kernels.
+- **AI Lens Blur, Ruby Peeks & Detailed Zoom:** Depth Anything V2 inversion with creamy optical bokeh, fixed Ruby Peeks toggle & Color Range / Point Color eyedroppers, and crisp ROI tile zoom at 100%.
+- **Refined Editor UX & Haptics:** Draggable Lightroom bottom sheet (`0.28 / 0.42 / 0.72`), selection haptics & neutral detents, modified dots across curve/grading/HSL tools, light-mode curve contrast, instant tap-to-type numeric sheet with range/reset, and single-undo Focus Ring drags.
+- **Built on v4.5.0:** Typed `EngineSession`, disk decode cache + memory budget eviction, 6-language UI (EN/HI/GU/JA/DE/ES), Point Color, Camera Calibration, Double Exposure, Guided Upright, HDR/Panorama merge, offline GeoNames/GPX places, Vivo Android 11 gallery fix, and EXIF-accurate decode.
 
 ---
 

@@ -1,0 +1,11 @@
+export const APP_VERSION = 'v4.5.1'
+export const APP_VERSION_NUMBER = '4.5.1'
+export const REPO_URL = 'https://github.com/prit-007/ApertureX'
+export const RELEASES_URL = `${REPO_URL}/releases`
+export const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`
+export const UNIVERSAL_APK_URL = `${LATEST_RELEASE_URL}/download/app-release.apk`
+export const ARM64_APK_URL = `${LATEST_RELEASE_URL}/download/app-arm64-v8a-release.apk`
+export const ARMV7_APK_URL = `${LATEST_RELEASE_URL}/download/app-armeabi-v7a-release.apk`
+export const X86_64_APK_URL = `${LATEST_RELEASE_URL}/download/app-x86_64-release.apk`
+export const SOURCE_TARBALL_URL = `${REPO_URL}/archive/refs/tags/${APP_VERSION}.tar.gz`
+export const SITE_URL = 'https://prit-007.github.io/ApertureX/'

@@ -1388,6 +1388,30 @@ class AppStrings {
         'zh': '未检测到主体 — 已应用中央焦点',
       }, 'Subject not detected — center focus applied');
 
+  String get blurNoSubjectTitle => _t({
+        'es': 'No se detectó un sujeto destacado',
+        'de': 'Kein eindeutiges Motiv erkannt',
+        'fr': 'Aucun sujet principal détecté',
+        'ja': '主要な被写体が検出されません',
+        'zh': '未检测到突出主体',
+      }, 'No Prominent Subject Detected');
+
+  String get blurNoSubjectBody => _t({
+        'es': 'No se pudo detectar ningún sujeto o persona destacada en esta imagen. Toca cualquier punto de la foto para fijar el plano focal manualmente.',
+        'de': 'In diesem Bild konnte kein klares Motiv oder keine Person erkannt werden. Tippe auf das Foto, um die Fokusebene manuell zu setzen.',
+        'fr': 'Aucun sujet ou personne distincte n’a été détecté sur cette image. Touchez la photo pour définir le plan focal manuellement.',
+        'ja': 'この画像から明確な被写体や人物を検出できませんでした。写真上の任意の位置をタップして手動でフォーカス面を設定してください。',
+        'zh': '未能在此图像中检测到明显的主体或人物。点击照片任意位置即可手动设置焦平面。',
+      }, 'No clear subject or person could be detected in this image. Tap anywhere on the photo to set the focus plane manually.');
+
+  String get ok => _t({
+        'es': 'Aceptar',
+        'de': 'OK',
+        'fr': 'OK',
+        'ja': 'OK',
+        'zh': '确定',
+      }, 'OK');
+
   String get blurReRunSubjectFocus => _t({
         'es': 'Volver a ejecutar enfoque del sujeto',
         'de': 'Motiv-Fokus erneut ausführen',
@@ -1395,6 +1419,14 @@ class AppStrings {
         'ja': '被写体フォーカスを再実行',
         'zh': '重新运行主体对焦',
       }, 'Re-run Subject Focus');
+
+  String get blurDrawLayer => _t({
+        'es': 'Dibujar capa de desenfoque',
+        'de': 'Unschärfe-Ebene zeichnen',
+        'fr': 'Dessiner un calque de flou',
+        'ja': 'ぼかしレイヤーを描画',
+        'zh': '绘制虚化图层',
+      }, 'Draw Blur Layer');
 
   String get blurSectionLensBlur => _t({
         'es': 'Desenfoque de lente',

@@ -179,9 +179,16 @@ class RecipeController extends Notifier<RecipeState> {
     if (!AxEngine.isNativeInitialized) return;
     try {
       AxEngine.engineExecute(command, paramsJson: payload).ignore();
-    } catch (_) {
+    } catch (e, st) {
       // A command the engine does not know (or a bridge that is not wired)
       // must never break the editor: the recipe stays the source of truth.
+      axLog(
+        LogDomain.engine,
+        'engineExecute("$command") failed',
+        level: LogLevel.warning,
+        error: e.toString(),
+        stack: st.toString(),
+      );
     }
   }
 

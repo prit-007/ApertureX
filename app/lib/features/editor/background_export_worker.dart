@@ -172,8 +172,15 @@ class ExportTask {
             layers.add(
               AdjustmentLayer.fromJson(Map<String, Object?>.from(raw)),
             );
-          } catch (_) {
+          } catch (e, st) {
             // A malformed layer is dropped rather than failing the whole queue.
+            axLog(
+              LogDomain.export,
+              'dropped malformed adjustment layer in export queue',
+              level: LogLevel.warning,
+              error: e.toString(),
+              stack: st.toString(),
+            );
           }
         }
       }
@@ -184,7 +191,14 @@ class ExportTask {
     if (lutBase64 != null && lutBase64.isNotEmpty) {
       try {
         lutAtlas = base64Decode(lutBase64);
-      } catch (_) {
+      } catch (e, st) {
+        axLog(
+          LogDomain.export,
+          'failed to decode lutAtlasBase64 in export queue',
+          level: LogLevel.warning,
+          error: e.toString(),
+          stack: st.toString(),
+        );
         lutAtlas = null;
       }
     }

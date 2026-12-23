@@ -309,6 +309,40 @@ void main() {
         reason: 'dragging at an angle should change focalPoint from neutral');
     expect(range, greaterThan(0.0));
   });
+
+  testWidgets('FocusRingWidget commits once per drag gesture', (tester) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: FocusRingWidget(size: 200.0),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final startIndex = container.read(recipeControllerProvider).index;
+    final center = tester.getCenter(find.byType(FocusRingWidget));
+    final gesture = await tester.startGesture(center + const Offset(20, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(10, -20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(-15, -20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(-20, 10));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      container.read(recipeControllerProvider).index,
+      startIndex + 1,
+      reason: 'drag should create a single undo entry on release',
+    );
+  });
 }
 
 class _MockLensBlurController extends LensBlurController {

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// True while the user is actively scrubbing an editing surface: a pointer is
@@ -36,3 +37,29 @@ class EditActivity extends Notifier<bool> {
 final editActivityProvider = NotifierProvider<EditActivity, bool>(
   EditActivity.new,
 );
+
+/// Lightweight handle for interactive scrubbers, wheels, and curves to signal
+/// [editActivityProvider] during drags without failing when mounted standalone
+/// in widget tests without a [ProviderScope].
+class EditActivityHandle {
+  EditActivity? _notifier;
+
+  void begin(BuildContext context) {
+    if (_notifier != null) return;
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+        null) {
+      final notifier = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(editActivityProvider.notifier);
+      _notifier = notifier;
+      notifier.begin();
+    }
+  }
+
+  void end() {
+    final notifier = _notifier;
+    _notifier = null;
+    notifier?.end();
+  }
+}

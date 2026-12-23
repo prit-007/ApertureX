@@ -133,9 +133,9 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   /// Settled preview LUT matches export LUT resolution (65³) for parity.
   static const int _previewLutSize = 65;
 
-  /// High-fidelity 25³ LUT during active gesture drags (~2.3x faster bake &
-  /// GPU upload than 33³); settles to 65³ 80ms after release.
-  static const int _scrubLutSize = 25;
+  /// Fast 17³ LUT during active gesture drags (~3.2x faster bake &
+  /// GPU upload than 25³); settles to 65³ 80ms after release.
+  static const int _scrubLutSize = 17;
 
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
@@ -884,7 +884,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
   void _scheduleRoi() {
     if (_roiBytes == null || _source == null) return;
     _roiDebounce?.cancel();
-    _roiDebounce = Timer(const Duration(milliseconds: 60), _runRoi);
+    _roiDebounce = Timer(const Duration(milliseconds: 16), _runRoi);
   }
 
   /// Fetches (native region decode), bakes and caches the level-0 tiles whose
@@ -1557,6 +1557,8 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     final useFastProxy =
         !forceFullRes &&
         _fastProxyHandle != null &&
+        recipe.blurEnabled &&
+        _scale <= 1.05 &&
         (_isScrubbing || ref.read(editActivityProvider));
     final handle = useFastProxy ? _fastProxyHandle! : _previewHandle;
     if (handle == null) return;
@@ -1885,6 +1887,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         CanvasTransform(fitted: _lastFitted, offset: nextOffset, scale: targetScale),
         immediate: true,
       );
+      _scheduleRoi();
     });
 
     return LayoutBuilder(
@@ -1954,9 +1957,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                   final (zLo, zHi) = zoneMask.isTargeting
                       ? zoneMask.lumaBounds
                       : (-1.0, -1.0);
+                  final rubyPeeks = ref.watch(rubyPeeksEnabledProvider);
                   final effectiveMaskBlend = zoneMask.isTargeting
                       ? 1.0
-                      : _maskPeek.value;
+                      : math.max(_maskPeek.value, rubyPeeks ? 0.85 : 0.0);
                   return PreviewSurface(
                     // Issue #54 / Flaw 22: actually display the texture Rust is
                     // writing into; assist modes (zebras, wiper, split compare, soft proof)

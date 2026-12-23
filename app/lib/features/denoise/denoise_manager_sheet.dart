@@ -2,6 +2,8 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../engine/engine.dart';
 
@@ -42,8 +44,15 @@ class _DenoiseManagerSheetState extends State<DenoiseManagerSheet> {
           _cacheStatus = status;
         });
       }
-    } catch (_) {
+    } catch (e, st) {
       // Fallback gracefully when native engine is absent in tests.
+      axLog(
+        LogDomain.engine,
+        'denoiseModelsList unavailable',
+        level: LogLevel.warning,
+        error: e.toString(),
+        stack: st.toString(),
+      );
     }
   }
 

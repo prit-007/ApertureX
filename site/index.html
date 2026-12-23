@@ -2,45 +2,146 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/assets/app_icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ApertureX — Free Open-Source Pro Photo Editor for Android, iOS &amp; Desktop</title>
     <meta
       name="description"
-      content="ApertureX is the mobile-native FOSS photo editor for Android & iOS. Dual UI shells (Lightroom-style precision panel + Snapseed gesture mode) over one shared recipe, Look QR open preset standard, on-device C2PA provenance, Pat David film emulations, and a compiled Rust engine. 100% on-device, zero telemetry, GPL-3.0."
+      content="ApertureX is the free, open-source (GPL-3.0) alternative to Lightroom and Snapseed. Dual editing shells over one non-destructive recipe, AI Depth Anything V2 creamy lens blur, 65³ GPU 3D LUTs, Look QR preset sharing, C2PA provenance, and a multi-core Rust engine — 100% on-device with zero cloud and zero subscriptions."
     />
-    <meta property="og:title" content="ApertureX — Pro-Grade FOSS Photo Editor" />
+    <meta
+      name="keywords"
+      content="ApertureX, open source photo editor, FOSS photo editor, Lightroom alternative Android, Snapseed alternative, RAW photo editor Android, non-destructive photo editor, AI lens blur bokeh, Rust photo engine, Look QR presets, C2PA provenance, F-Droid photo editor, GPL-3.0"
+    />
+    <meta name="author" content="Prit Vasani — Developer's Paradise" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#06080D" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/png" href="./assets/favicon.png" />
+    <link rel="apple-touch-icon" href="./assets/favicon.png" />
+    <link rel="canonical" href="https://prit-007.github.io/ApertureX/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:site_name" content="ApertureX" />
+    <meta property="og:url" content="https://prit-007.github.io/ApertureX/" />
+    <meta property="og:title" content="ApertureX — Free Open-Source Pro Photo Editor" />
     <meta
       property="og:description"
-      content="The Lightroom & Snapseed replacement the open-source community deserved. Dual UI shells, Look QR open standard, C2PA provenance, Pat David film stocks, and high-performance Rust core. Zero cloud, zero subscriptions."
+      content="The Lightroom &amp; Snapseed replacement the open-source community deserved. Dual UI shells, creamy AI lens blur, 65³ GPU 3D LUTs, Look QR open standard, C2PA provenance, and a multi-core Rust core. 100% on-device, zero telemetry, GPL-3.0."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://prit-007.github.io/ApertureX/" />
     <meta
       property="og:image"
-      content="https://raw.githubusercontent.com/prit-007/ApertureX/main/app/icons/app_icon.png"
+      content="https://prit-007.github.io/ApertureX/assets/stock/compare.webp"
     />
-    <meta name="theme-color" content="#080B11" />
-    <meta property="og:site_name" content="ApertureX" />
+    <meta
+      property="og:image:alt"
+      content="ApertureX before and after film-calibrated 3D LUT photo grading preview"
+    />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ApertureX — Pro-Grade FOSS Photo Editor" />
+    <meta name="twitter:title" content="ApertureX — Free Open-Source Pro Photo Editor" />
     <meta
       name="twitter:description"
-      content="Dual UI shells, on-device AI subject detection, 16-bit linear TIFF export, and a compiled Rust engine. 100% on-device, zero telemetry, GPL-3.0."
+      content="Dual UI shells, AI Depth Anything V2 bokeh, 16-bit linear TIFF export, and a compiled multi-core Rust engine. 100% on-device, zero subscriptions, GPL-3.0."
     />
-    <link rel="canonical" href="https://prit-007.github.io/ApertureX/" />
+    <meta
+      name="twitter:image"
+      content="https://prit-007.github.io/ApertureX/assets/stock/compare.webp"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="ApertureX before and after film-calibrated 3D LUT photo grading preview"
+    />
+
+    <!-- Preload critical hero visual -->
+    <link rel="preload" as="image" type="image/webp" href="./assets/stock/iris.webp" fetchpriority="high" />
+
+    <!-- Non-blocking Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
     />
-    <title>ApertureX — Pro-Grade FOSS Photo Editor</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+
+    <!-- Structured Data (SEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "ApertureX",
+        "description": "Free, open-source (GPL-3.0) mobile-native pro photo editor with dual Lightroom & Snapseed UI shells, AI Depth Anything V2 creamy lens blur, 65³ GPU 3D LUTs, Look QR preset sharing, C2PA provenance, and a multi-core Rust engine.",
+        "url": "https://prit-007.github.io/ApertureX/",
+        "downloadUrl": "https://github.com/prit-007/ApertureX/releases/latest/download/app-release.apk",
+        "codeRepository": "https://github.com/prit-007/ApertureX",
+        "applicationCategory": "PhotographyApplication",
+        "operatingSystem": "Android 8.0+, iOS, Linux, macOS, Windows",
+        "softwareVersion": "4.5.1",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Prit Vasani",
+          "url": "https://github.com/prit-007"
+        },
+        "screenshot": "https://prit-007.github.io/ApertureX/assets/stock/editor.webp",
+        "image": "https://prit-007.github.io/ApertureX/assets/app_icon.png",
+        "featureList": [
+          "Dual UI shells: Lightroom-style inspector and Snapseed-style gestures",
+          "Multi-core Rust + NEON/SSE SIMD image engine",
+          "AI Depth Anything V2 lens blur with creamy optical bokeh",
+          "65x65x65 GPU 3D LUT grading with 17x17x17 live scrub LUT",
+          "Non-destructive editing with 200+ commit DAG history",
+          "Look QR open preset sharing standard & pure-FOSS scanner",
+          "On-device C2PA Content Credentials provenance",
+          "Broadcast scopes: Waveform, RGB Parade, Vectorscope",
+          "100% on-device processing with zero cloud and zero telemetry",
+          "6 languages: English, Hindi, Gujarati, Japanese, German, Spanish"
+        ]
+      }
+    </script>
+
     <script>
       document.documentElement.classList.add('js')
     </script>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <div style="max-width:720px;margin:64px auto;padding:24px;color:#F3F5F9;font-family:system-ui,sans-serif;line-height:1.6;">
+        <h1>ApertureX — Pro Photo Editing. Zero Cloud. Zero Subscriptions.</h1>
+        <p>
+          ApertureX v4.5.1 is a free, open-source (GPL-3.0) photo editor for Android, iOS, Linux, macOS, and Windows.
+          Built with Flutter and a compiled multi-core Rust engine, it delivers dual editing shells, AI Depth Anything V2
+          creamy lens blur, 65³ GPU 3D LUTs, Look QR preset sharing, and on-device C2PA provenance with zero telemetry.
+        </p>
+        <p>
+          <a href="https://github.com/prit-007/ApertureX/releases/latest" style="color:#00E5FF;">Download ApertureX v4.5.1</a>
+          &bull;
+          <a href="https://github.com/prit-007/ApertureX" style="color:#00E5FF;">View Source on GitHub</a>
+        </p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

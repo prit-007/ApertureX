@@ -151,12 +151,17 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
           _isLightColorSubTabModified(recipe, _LightColorSubTab.color) ||
           _isLightColorSubTabModified(recipe, _LightColorSubTab.curve) ||
           _isLightColorSubTabModified(recipe, _LightColorSubTab.mix) ||
-          _isLightColorSubTabModified(recipe, _LightColorSubTab.grade),
+          _isLightColorSubTabModified(recipe, _LightColorSubTab.grade) ||
+          _isLightColorSubTabModified(recipe, _LightColorSubTab.pointColor),
     MasterTab.effectsDetail =>
       _isEffectsDetailSubTabModified(recipe, _EffectsDetailSubTab.effects) ||
           _isEffectsDetailSubTabModified(recipe, _EffectsDetailSubTab.detail) ||
           _isEffectsDetailSubTabModified(recipe, _EffectsDetailSubTab.blur) ||
-          _isEffectsDetailSubTabModified(recipe, _EffectsDetailSubTab.film),
+          _isEffectsDetailSubTabModified(recipe, _EffectsDetailSubTab.film) ||
+          _isEffectsDetailSubTabModified(
+            recipe,
+            _EffectsDetailSubTab.doubleExposure,
+          ),
     MasterTab.cropGeometry =>
       _isCropGeometrySubTabModified(recipe, _CropGeometrySubTab.straighten) ||
           _isCropGeometrySubTabModified(
@@ -170,7 +175,8 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
     MasterTab.proTools =>
       _isProToolsSubTabModified(recipe, _ProToolsSubTab.retouch) ||
           _isProToolsSubTabModified(recipe, _ProToolsSubTab.optics) ||
-          _isProToolsSubTabModified(recipe, _ProToolsSubTab.shaderLab),
+          _isProToolsSubTabModified(recipe, _ProToolsSubTab.shaderLab) ||
+          _isProToolsSubTabModified(recipe, _ProToolsSubTab.calibration),
     MasterTab.looksPresets =>
       isSectionModified(recipe, RecipeSection.color) ||
           isSectionModified(recipe, RecipeSection.effects) ||
@@ -220,8 +226,7 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
     ),
     _EffectsDetailSubTab.blur => isSectionModified(recipe, RecipeSection.blur),
     _EffectsDetailSubTab.film => isSectionModified(recipe, RecipeSection.film),
-    _EffectsDetailSubTab.doubleExposure =>
-        recipe.blurEnabled || recipe.blurAmount != 0 || recipe.blurBackgroundBlur,
+    _EffectsDetailSubTab.doubleExposure => recipe.doubleExposure != null,
   };
 
   bool _isCropGeometrySubTabModified(

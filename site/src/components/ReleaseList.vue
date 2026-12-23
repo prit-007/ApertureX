@@ -12,32 +12,58 @@
 
       <div id="releasesContainer">
         <div v-if="loading" class="releases-loading">
-          <div class="spinner"></div>
+          <div class="spinner" aria-hidden="true"></div>
           <p style="text-align:center; font-size:0.85rem; color:var(--text-muted);">
             Fetching verified release notes from GitHub&hellip;
           </p>
         </div>
         <div v-else-if="error" class="release-error">
-          <p style="text-align:center; color:var(--text-muted);">Unable to load releases. Showing cached fallback.</p>
-          <button class="btn btn-primary" @click="fetchReleases">Retry</button>
-        </div>
-        <div v-else>
-          <div v-for="(rel, i) in releases" :key="rel.tag_name" class="cl-entry">
+          <p style="text-align:center; color:var(--text-muted); margin-bottom:14px;">
+            Showing {{ fallbackReleases.length }} verified release summary while GitHub API is unreachable.
+          </p>
+          <div v-for="(rel, i) in fallbackReleases" :key="rel.tag_name" class="cl-entry">
             <details :open="i === 0">
               <summary class="cl-toggle">
-                <span>{{ rel.tag_name }} &mdash; {{ formatDate(rel.published_at) }}</span>
-                <span class="arrow">&#9662;</span>
+                <span>{{ rel.tag_name }} &mdash; {{ rel.date }}</span>
+                <span class="arrow" aria-hidden="true">&#9662;</span>
               </summary>
               <div class="cl-body">
-                <ul v-if="groupsAdded(i).length" class="cl-items cl-added">
-                  <li v-for="(item, idx) in groupsAdded(i)" :key="idx" v-html="item"></li>
+                <ul class="cl-items cl-added">
+                  <li v-for="(item, idx) in rel.items" :key="idx">{{ item }}</li>
                 </ul>
-                <ul v-if="groupsChanged(i).length" class="cl-items cl-changed" style="margin-top:12px;">
-                  <li v-for="(item, idx) in groupsChanged(i)" :key="idx" v-html="item"></li>
-                </ul>
-                <ul v-if="groupsFixed(i).length" class="cl-items cl-fixed" style="margin-top:12px;">
-                  <li v-for="(item, idx) in groupsFixed(i)" :key="idx" v-html="item"></li>
-                </ul>
+              </div>
+            </details>
+          </div>
+          <button type="button" class="btn btn-ghost" style="margin-top:12px;" @click="fetchReleases">
+            Retry Live Feed
+          </button>
+        </div>
+        <div v-else>
+          <div v-for="(rel, i) in parsedReleases" :key="rel.tag_name" class="cl-entry">
+            <details :open="i === 0">
+              <summary class="cl-toggle">
+                <span>{{ rel.tag_name }} &mdash; {{ rel.dateLabel }}</span>
+                <span class="arrow" aria-hidden="true">&#9662;</span>
+              </summary>
+              <div class="cl-body">
+                <template v-if="rel.groups.added.length">
+                  <div class="cl-group-label">Added</div>
+                  <ul class="cl-items cl-added">
+                    <li v-for="(item, idx) in rel.groups.added" :key="`a-${idx}`" v-html="item"></li>
+                  </ul>
+                </template>
+                <template v-if="rel.groups.changed.length">
+                  <div class="cl-group-label">Changed</div>
+                  <ul class="cl-items cl-changed">
+                    <li v-for="(item, idx) in rel.groups.changed" :key="`c-${idx}`" v-html="item"></li>
+                  </ul>
+                </template>
+                <template v-if="rel.groups.fixed.length">
+                  <div class="cl-group-label">Fixed</div>
+                  <ul class="cl-items cl-fixed">
+                    <li v-for="(item, idx) in rel.groups.fixed" :key="`f-${idx}`" v-html="item"></li>
+                  </ul>
+                </template>
               </div>
             </details>
           </div>
@@ -48,16 +74,30 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { APP_VERSION } from '../config/release'
 
 const REPO = 'prit-007/ApertureX'
-const API_URL = 'https://api.github.com/repos/' + REPO + '/releases?per_page=6'
-const CACHE_KEY = 'aperturex_releases_v1'
+const API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=6`
+const CACHE_KEY = 'aperturex_releases_v2'
 const CACHE_TTL_MS = 10 * 60 * 1000
 
 const releases = ref([])
 const loading = ref(true)
 const error = ref(null)
+
+const fallbackReleases = [
+  {
+    tag_name: APP_VERSION,
+    date: 'Dec 23, 2026',
+    items: [
+      'AI Depth Anything V2 inversion with creamy optical bokeh & Draw Blur Layer.',
+      'Faster scrubbing: 17³ scrub LUT settling to 65³, parallel base+LUT rebuilds, and multi-core Rayon/SIMD spatial kernels.',
+      'Fixed editor aspect ratio, Ruby Peeks toggle, detailed ROI zoom, and redesigned Lightroom bottom sheet (0.28 / 0.42 / 0.72).',
+      'Added selection haptics, modified indicator dots, richer numeric value sheet, and single-undo Focus Ring drags.',
+    ],
+  },
+]
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({
@@ -76,90 +116,44 @@ function inlineMarkdown(text) {
     .replace(/`([^`]+)`/g, '<code>$1</code>')
 }
 
-function parseBody(body) {
-  const groups = { added: [], changed: [], fixed: [], notes: [], technical: [] }
-  let section = 'added'
-  let currentItem = ''
-
-  const flushItem = () => {
-    if (!currentItem) return
-    groups[section].push('<li>' + inlineMarkdown(currentItem) + '</li>')
-    currentItem = ''
-  }
-
-  body.split('\n').forEach((line) => {
-    const t = line.trim()
-    if (!t) {
-      flushItem()
-      return
-    }
-    if (t.startsWith('### ')) {
-      flushItem()
-      const heading = t.slice(4).toLowerCase()
-      if (heading.includes('fixed')) section = 'fixed'
-      else if (heading.includes('changed')) section = 'changed'
-      else if (heading.includes('added')) section = 'added'
-      else if (heading.includes('technical')) section = 'technical'
-      else section = 'notes'
-      return
-    }
-    if (t.startsWith('## ') || t.startsWith('#')) {
-      flushItem()
-      return
-    }
-    if (t.startsWith('- ') || t.startsWith('* ')) {
-      flushItem()
-      currentItem = t.slice(2)
-      return
-    }
-    if (currentItem) currentItem += ' ' + t
-  })
-  flushItem()
-
-  let html = ''
-  if (groups.added.length) html += '<ul class="cl-items cl-added">' + groups.added.join('') + '</ul>'
-  if (groups.changed.length) html += '<ul class="cl-items cl-changed" style="margin-top:12px;">' + groups.changed.join('') + '</ul>'
-  if (groups.fixed.length) html += '<ul class="cl-items cl-fixed" style="margin-top:12px;">' + groups.fixed.join('') + '</ul>'
-  if (groups.technical.length) html += '<ul class="cl-items cl-notes" style="margin-top:12px;">' + groups.technical.join('') + '</ul>'
-  if (groups.notes.length) html += '<ul class="cl-items cl-notes" style="margin-top:12px;">' + groups.notes.join('') + '</ul>'
-  return html
-}
-
-const groupsAdded = (i) => parseItems(i, 'added')
-const groupsChanged = (i) => parseItems(i, 'changed')
-const groupsFixed = (i) => parseItems(i, 'fixed')
-
-function parseItems(i, section) {
-  const rel = releases.value[i]
-  if (!rel) return []
-  const body = rel.body || ''
-  const groups = { added: [], changed: [], fixed: [], notes: [], technical: [] }
+function parseReleaseBody(body) {
+  const groups = { added: [], changed: [], fixed: [] }
   let sec = 'added'
   let cur = ''
+
   const flush = () => {
     if (!cur) return
-    groups[sec].push('<li>' + inlineMarkdown(cur) + '</li>')
+    if (groups[sec]) groups[sec].push(inlineMarkdown(cur))
     cur = ''
   }
-  body.split('\n').forEach((line) => {
+
+  String(body || '').split('\n').forEach((line) => {
     const t = line.trim()
-    if (!t) { flush(); return }
+    if (!t) {
+      flush()
+      return
+    }
     if (t.startsWith('### ')) {
       flush()
       const h = t.slice(4).toLowerCase()
       if (h.includes('fixed')) sec = 'fixed'
       else if (h.includes('changed')) sec = 'changed'
-      else if (h.includes('added')) sec = 'added'
-      else if (h.includes('technical')) sec = 'technical'
-      else sec = 'notes'
+      else sec = 'added'
       return
     }
-    if (t.startsWith('## ') || t.startsWith('#')) { flush(); return }
-    if (t.startsWith('- ') || t.startsWith('* ')) { flush(); cur = t.slice(2); return }
+    if (t.startsWith('## ') || t.startsWith('#')) {
+      flush()
+      return
+    }
+    if (t.startsWith('- ') || t.startsWith('* ')) {
+      flush()
+      cur = t.slice(2)
+      return
+    }
     if (cur) cur += ' ' + t
   })
   flush()
-  return groups[section]
+  return groups
 }
 
 function formatDate(iso) {
@@ -167,20 +161,32 @@ function formatDate(iso) {
   return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
+const parsedReleases = computed(() =>
+  releases.value.map((rel) => ({
+    tag_name: rel.tag_name,
+    dateLabel: formatDate(rel.published_at),
+    groups: parseReleaseBody(rel.body),
+  }))
+)
+
 function readCache() {
   try {
     const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY))
     if (cached && Array.isArray(cached.releases) && Date.now() - cached.savedAt < CACHE_TTL_MS) {
       return cached.releases
     }
-  } catch (_) {}
+  } catch {
+    // sessionStorage unavailable
+  }
   return null
 }
 
 function writeCache(rels) {
   try {
     sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), releases: rels }))
-  } catch (_) {}
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 async function fetchReleases() {
@@ -193,14 +199,14 @@ async function fetchReleases() {
     return
   }
   try {
-    const resp = await fetch(API_URL, { headers: { 'Accept': 'application/vnd.github.v3+json' } })
+    const resp = await fetch(API_URL, { headers: { Accept: 'application/vnd.github.v3+json' } })
     if (!resp.ok) throw new Error('API error ' + resp.status)
     const data = await resp.json()
-    if (!data.length) throw new Error('No releases')
+    if (!Array.isArray(data) || !data.length) throw new Error('No releases')
     releases.value = data
     writeCache(data)
-  } catch (_) {
-    error.value = true
+  } catch (err) {
+    error.value = err
   } finally {
     loading.value = false
   }
@@ -222,6 +228,7 @@ onMounted(() => {
   border-radius: var(--radius-m);
   margin-bottom: 16px;
   overflow: hidden;
+  text-align: left;
 }
 .cl-toggle {
   padding: 18px 24px;
@@ -233,13 +240,29 @@ onMounted(() => {
   font-size: 1.05rem;
   cursor: pointer;
   background: rgba(255, 255, 255, 0.02);
+  list-style: none;
+}
+.cl-toggle::-webkit-details-marker {
+  display: none;
 }
 .cl-toggle:hover {
   background: rgba(255, 255, 255, 0.05);
 }
 .cl-body {
-  padding: 20px 24px 24px 24px;
+  padding: 18px 24px 24px;
   border-top: 1px solid var(--border-soft);
+}
+.cl-group-label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  margin: 12px 0 8px;
+}
+.cl-group-label:first-child {
+  margin-top: 0;
 }
 .cl-items li {
   position: relative;
@@ -256,10 +279,16 @@ onMounted(() => {
   color: var(--cyan);
   font-weight: 800;
 }
-.cl-items strong {
+.cl-fixed li::before {
+  color: var(--emerald);
+}
+.cl-changed li::before {
+  color: var(--amber);
+}
+.cl-items :deep(strong) {
   color: var(--text);
 }
-.cl-items code {
+.cl-items :deep(code) {
   font-family: var(--mono);
   font-size: 0.88em;
   color: var(--cyan);
@@ -267,7 +296,7 @@ onMounted(() => {
   padding: 1px 4px;
   border-radius: 4px;
 }
-.cl-items a {
+.cl-items :deep(a) {
   color: var(--cyan);
   text-decoration: underline;
 }
@@ -291,7 +320,7 @@ onMounted(() => {
   padding: 40px 0;
 }
 .release-error {
-  padding: 40px 0;
+  padding: 20px 0;
   text-align: center;
 }
 </style>

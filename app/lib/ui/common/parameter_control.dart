@@ -108,8 +108,12 @@ class ParameterControl extends ConsumerWidget {
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: activeAiDenoisePluginName != null
                                         ? scheme.primary
-                                        : scheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
+                                        : (isNeutral
+                                            ? scheme.onSurfaceVariant
+                                            : scheme.onSurface),
+                                    fontWeight: isNeutral
+                                        ? FontWeight.w500
+                                        : FontWeight.w600,
                                   ),
                                 ),
                             ),
@@ -159,10 +163,20 @@ class ParameterControl extends ConsumerWidget {
                 const Spacer(),
               _ValueField(
                 key: Key('param-value-${parameter.name}'),
+                label: spec.label,
+                min: spec.min,
+                max: spec.max,
+                defaultValue: spec.neutral,
                 value: value,
                 isNeutral: isNeutral,
                 muted: muted || aiGated,
                 precise: precise,
+                onReset: aiGated
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        notifier.reset(parameter);
+                      },
                 onType: (v) {
                   if (aiGated) {
                     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -295,22 +309,32 @@ class ParameterControl extends ConsumerWidget {
 String _format(double v, {int decimals = 2}) =>
     '${v >= 0 ? '+' : ''}${v.toStringAsFixed(decimals)}';
 
-/// Tappable numeric readout → type an exact value.
+/// Tappable numeric readout → type an exact value, long-press to reset.
 class _ValueField extends StatelessWidget {
   const _ValueField({
     super.key,
+    required this.label,
+    required this.min,
+    required this.max,
+    required this.defaultValue,
     required this.value,
     required this.isNeutral,
     required this.muted,
     required this.precise,
     required this.onType,
+    this.onReset,
   });
 
+  final String label;
+  final double min;
+  final double max;
+  final double defaultValue;
   final double value;
   final bool isNeutral;
   final bool muted;
   final bool precise;
   final ValueChanged<double> onType;
+  final VoidCallback? onReset;
 
   /// Bottom-sheet numeric entry (thumb zone, not a centred dialog). The
   /// existing number is **selected** so the first keystroke replaces it.
@@ -320,7 +344,14 @@ class _ValueField extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => _ValueSheet(initial: value.toStringAsFixed(2)),
+      builder: (context) => _ValueSheet(
+        label: label,
+        min: min,
+        max: max,
+        defaultValue: defaultValue,
+        isNeutral: isNeutral,
+        initial: value.toStringAsFixed(2),
+      ),
     );
     if (result != null) onType(result);
   }
@@ -328,26 +359,30 @@ class _ValueField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return TextButton(
-      onPressed: () => _prompt(context),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(56, 32),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: Insets.sm),
-        backgroundColor: isNeutral
-            ? null
-            : scheme.primaryContainer.withValues(alpha: 0.28),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        foregroundColor: isNeutral ? scheme.onSurfaceVariant : scheme.primary,
-      ),
-      child: Opacity(
-        opacity: muted ? 0.3 : 1.0,
-        child: Text(
-          _format(value, decimals: precise ? 3 : 2),
-          style: TextStyle(
-            fontFeatures: const [FontFeature.tabularFigures()],
-            fontWeight: isNeutral ? FontWeight.w600 : FontWeight.w700,
+    return Semantics(
+      hint: isNeutral ? 'Tap to enter exact value' : 'Tap to type, long-press to reset',
+      child: TextButton(
+        onPressed: () => _prompt(context),
+        onLongPress: isNeutral ? null : onReset,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(56, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: Insets.sm),
+          backgroundColor: isNeutral
+              ? null
+              : scheme.primaryContainer.withValues(alpha: 0.28),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          foregroundColor: isNeutral ? scheme.onSurfaceVariant : scheme.primary,
+        ),
+        child: Opacity(
+          opacity: muted ? 0.3 : 1.0,
+          child: Text(
+            _format(value, decimals: precise ? 3 : 2),
+            style: TextStyle(
+              fontFeatures: const [FontFeature.tabularFigures()],
+              fontWeight: isNeutral ? FontWeight.w600 : FontWeight.w700,
+            ),
           ),
         ),
       ),
@@ -358,8 +393,20 @@ class _ValueField extends StatelessWidget {
 /// The sheet body: owns its [TextEditingController] so it is disposed with
 /// the route element (after the exit animation), never under the field.
 class _ValueSheet extends StatefulWidget {
-  const _ValueSheet({required this.initial});
+  const _ValueSheet({
+    required this.label,
+    required this.min,
+    required this.max,
+    required this.defaultValue,
+    required this.isNeutral,
+    required this.initial,
+  });
 
+  final String label;
+  final double min;
+  final double max;
+  final double defaultValue;
+  final bool isNeutral;
   final String initial;
 
   @override
@@ -394,9 +441,12 @@ class _ValueSheetState extends State<_ValueSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rangeLabel =
+        '${_format(widget.min)} to ${_format(widget.max)}';
     return Padding(
       padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: Padding(
         padding: Insets.sheet,
@@ -404,7 +454,25 @@ class _ValueSheetState extends State<_ValueSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Set value', style: Theme.of(context).textTheme.titleLarge),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    style: theme.textTheme.titleLarge,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: Insets.sm),
+                Text(
+                  rangeLabel,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: Insets.md),
             TextField(
               controller: _controller,
@@ -413,12 +481,24 @@ class _ValueSheetState extends State<_ValueSheet> {
                 signed: true,
                 decimal: true,
               ),
+              decoration: InputDecoration(
+                helperText: 'Default ${_format(widget.defaultValue)}',
+                isDense: true,
+              ),
               onSubmitted: (t) => _pop(double.tryParse(t)),
             ),
             const SizedBox(height: Insets.md),
             Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (!widget.isNeutral)
+                  TextButton(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      _pop(widget.defaultValue);
+                    },
+                    child: const Text('Reset'),
+                  ),
+                const Spacer(),
                 TextButton(
                   onPressed: () => _pop(null),
                   child: const Text('Cancel'),
@@ -486,6 +566,28 @@ class _TrackState extends ConsumerState<_Track> {
   /// into a 5% tap nudge.
   bool _pressSawPrecision = false;
 
+  EditActivity? _activeEditNotifier;
+  MaskPeek? _activeMaskPeekNotifier;
+  ActiveTrack? _activeTrackNotifier;
+
+  void _clearDragNotifiers() {
+    _activeEditNotifier?.end();
+    _activeMaskPeekNotifier?.set(false);
+    _activeTrackNotifier?.release(widget.parameter);
+    _activeEditNotifier = null;
+    _activeMaskPeekNotifier = null;
+    _activeTrackNotifier = null;
+  }
+
+  @override
+  void dispose() {
+    if (_dragging) {
+      _dragging = false;
+      _clearDragNotifiers();
+    }
+    super.dispose();
+  }
+
   void _nudge(double direction) {
     final step = widget.math.span * 0.05;
     widget.onChanged(widget.value + direction * step);
@@ -540,9 +642,8 @@ class _TrackState extends ConsumerState<_Track> {
             onHorizontalDragStart: (_) {
               // Single-scrub lease: only one track may be dragging at a
               // time, or a second finger doubles two values at once (#71).
-              if (!ref
-                  .read(activeTrackProvider.notifier)
-                  .claim(widget.parameter)) {
+              final activeTrack = ref.read(activeTrackProvider.notifier);
+              if (!activeTrack.claim(widget.parameter)) {
                 _rejected = true;
                 return;
               }
@@ -553,12 +654,17 @@ class _TrackState extends ConsumerState<_Track> {
               _sw
                 ..reset()
                 ..start();
-              ref.read(editActivityProvider.notifier).begin();
+              _activeTrackNotifier = activeTrack;
+              final editNotifier = ref.read(editActivityProvider.notifier);
+              editNotifier.begin();
+              _activeEditNotifier = editNotifier;
               // Detail sliders auto-peek their mask view while held (#27),
               // but only when Ruby Peeks is enabled.
               if (maskPeekParameters.contains(widget.parameter) &&
                   ref.read(rubyPeeksEnabledProvider)) {
-                ref.read(maskPeekProvider.notifier).set(true);
+                final peekNotifier = ref.read(maskPeekProvider.notifier);
+                peekNotifier.set(true);
+                _activeMaskPeekNotifier = peekNotifier;
               }
             },
             onHorizontalDragUpdate: (d) {
@@ -592,11 +698,7 @@ class _TrackState extends ConsumerState<_Track> {
               }
               setState(() => _dragging = false);
               widget.onCommit();
-              ref.read(editActivityProvider.notifier).end();
-              ref.read(maskPeekProvider.notifier).set(false);
-              ref.read(activeTrackProvider.notifier).release(
-                widget.parameter,
-              );
+              _clearDragNotifiers();
             },
             onHorizontalDragCancel: () {
               if (_rejected) {
@@ -604,11 +706,7 @@ class _TrackState extends ConsumerState<_Track> {
                 return;
               }
               setState(() => _dragging = false);
-              ref.read(editActivityProvider.notifier).end();
-              ref.read(maskPeekProvider.notifier).set(false);
-              ref.read(activeTrackProvider.notifier).release(
-                widget.parameter,
-              );
+              _clearDragNotifiers();
             },
             child: Semantics(
               slider: true,

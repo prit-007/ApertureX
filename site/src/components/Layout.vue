@@ -20,14 +20,21 @@
         <div class="nav-actions">
           <span class="nav-version-badge">{{ version }}</span>
           <a
-            href="https://github.com/prit-007/ApertureX/releases/latest"
+            :href="universalApkUrl"
             class="btn btn-primary"
             target="_blank"
             rel="noopener"
           >
             Download APK
           </a>
-          <button type="button" class="menu-toggle-btn" @click="toggleDrawer" :aria-expanded="drawerOpen">
+          <button
+            type="button"
+            class="menu-toggle-btn"
+            aria-label="Toggle navigation menu"
+            aria-controls="mobile-drawer"
+            @click="toggleDrawer"
+            :aria-expanded="drawerOpen"
+          >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
@@ -38,16 +45,16 @@
 
     <!-- Mobile Drawer -->
     <div class="drawer-backdrop" :class="{ open: drawerOpen }" @click.self="closeDrawer" />
-    <nav class="mobile-drawer" :class="{ open: drawerOpen }" aria-label="Mobile navigation">
-      <a href="#why">Why ApertureX</a>
-      <a href="#compare">Before &amp; After</a>
-      <a href="#features">Studio Capabilities</a>
-      <a href="#screens">Interactive Studio Tour</a>
-      <a href="#pipeline">Zero-Copy Architecture</a>
-      <a href="#changelog">Release Changelog</a>
-      <a href="#developers">About Developers</a>
+    <nav id="mobile-drawer" class="mobile-drawer" :class="{ open: drawerOpen }" aria-label="Mobile navigation">
+      <a href="#why" @click="closeDrawer">Why ApertureX</a>
+      <a href="#compare" @click="closeDrawer">Before &amp; After</a>
+      <a href="#features" @click="closeDrawer">Studio Capabilities</a>
+      <a href="#screens" @click="closeDrawer">Interactive Studio Tour</a>
+      <a href="#pipeline" @click="closeDrawer">Zero-Copy Architecture</a>
+      <a href="#changelog" @click="closeDrawer">Release Changelog</a>
+      <a href="#developers" @click="closeDrawer">About Developers</a>
       <a
-        href="https://github.com/prit-007/ApertureX/releases/latest"
+        :href="universalApkUrl"
         class="btn btn-primary"
         target="_blank"
         rel="noopener"
@@ -88,17 +95,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import AnnouncementBar from './AnnouncementBar.vue'
-import appIcon from '../assets/app_icon.png'
+import appIcon from '../assets/app_icon_nav.webp'
+import { APP_VERSION, UNIVERSAL_APK_URL } from '../config/release'
 
 const navRef = ref(null)
 const scrolled = ref(false)
 const drawerOpen = ref(false)
 const activeNav = ref('compare')
-const version = 'v0.4.0'
-
-const appIconSrc = appIcon
+const version = APP_VERSION
+const universalApkUrl = UNIVERSAL_APK_URL
 
 function scrollToTop(e) {
   e.preventDefault()
@@ -117,37 +124,44 @@ function closeDrawer() {
 
 onMounted(() => {
   document.documentElement.classList.add('js')
-  const handler = () => {
-    scrolled.value = window.scrollY > 8
-    updateActiveNav()
-  }
-  window.addEventListener('scroll', handler, { passive: true })
-  window.addEventListener('resize', handler)
-  handler()
+  const sections = ['compare', 'features', 'screens', 'pipeline', 'changelog', 'developers']
+  const sectionEls = sections.map((id) => document.getElementById(id)).filter(Boolean)
 
-  // Close drawer on escape
+  let navTicking = false
+  const update = () => {
+    navTicking = false
+    scrolled.value = window.scrollY > 8
+    let found = 'compare'
+    for (let i = 0; i < sectionEls.length; i++) {
+      if (sectionEls[i].getBoundingClientRect().top <= 140) {
+        found = sectionEls[i].id
+      }
+    }
+    activeNav.value = found
+  }
+
+  const handler = () => {
+    if (navTicking) return
+    navTicking = true
+    requestAnimationFrame(update)
+  }
+
+  window.addEventListener('scroll', handler, { passive: true })
+  window.addEventListener('resize', handler, { passive: true })
+  update()
+
   const onEsc = (e) => {
     if (e.key === 'Escape' && drawerOpen.value) closeDrawer()
   }
   window.addEventListener('keydown', onEsc)
+
   onUnmounted(() => {
     window.removeEventListener('scroll', handler)
     window.removeEventListener('resize', handler)
     window.removeEventListener('keydown', onEsc)
+    document.body.classList.remove('drawer-open')
   })
 })
-
-function updateActiveNav() {
-  const sections = ['compare', 'features', 'screens', 'pipeline', 'changelog', 'developers']
-  let found = 'compare'
-  sections.forEach((id) => {
-    const el = document.getElementById(id)
-    if (el && el.getBoundingClientRect().top <= 140) {
-      found = id
-    }
-  })
-  activeNav.value = found
-}
 </script>
 
 <style scoped>
