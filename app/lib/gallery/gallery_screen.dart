@@ -1156,7 +1156,82 @@ class _GalleryScreenState extends ConsumerState<GalleryScreen>
             ),
           ),
         ),
-        body: _buildBody(state, controller),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final grid = _buildBody(state, controller);
+            if (constraints.maxWidth < 840) return grid;
+            final extended = constraints.maxWidth >= 1200;
+            return Row(
+              children: [
+                NavigationRail(
+                  key: const Key('gallery-desktop-rail'),
+                  extended: extended,
+                  selectedIndex: _scope == GalleryScope.photos ? 0 : 1,
+                  onDestinationSelected: (idx) {
+                    switch (idx) {
+                      case 0:
+                        setState(() => _scope = GalleryScope.photos);
+                        break;
+                      case 1:
+                        setState(() => _scope = GalleryScope.edits);
+                        break;
+                      case 2:
+                        showAppSheet(context, const ImportSheet());
+                        break;
+                      case 3:
+                        _openPrintStudio();
+                        break;
+                      case 4:
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const TetherScreen(),
+                          ),
+                        );
+                        break;
+                      case 5:
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SettingsScreen(),
+                          ),
+                        );
+                        break;
+                    }
+                  },
+                  destinations: [
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.photo_library_outlined),
+                      selectedIcon: const Icon(Icons.photo_library),
+                      label: Text(AppStrings.of(context).galleryPhotos),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.collections_bookmark_outlined),
+                      selectedIcon: const Icon(Icons.collections_bookmark),
+                      label: Text(AppStrings.of(context).galleryEdits),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      label: Text(AppStrings.of(context).galleryImport),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.print_outlined),
+                      label: Text(AppStrings.of(context).galleryPrint),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.cable_outlined),
+                      label: Text(AppStrings.of(context).galleryTether),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.settings_outlined),
+                      label: Text(AppStrings.of(context).settings),
+                    ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: grid),
+              ],
+            );
+          },
+        ),
         bottomNavigationBar: FadeTransition(
           opacity: _navFade,
           child: _exportCancel != null

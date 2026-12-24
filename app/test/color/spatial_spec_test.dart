@@ -81,5 +81,12 @@ void main() {
       final spec = SpatialSpec.fromRecipe(recipe);
       expect(spec.isNeutral, isTrue);
     });
+
+    test('isNeutral returns false when shaderLabPreset is active', () {
+      final recipe = EditRecipe.neutral.copyWith(shaderLabPreset: 1);
+      final spec = SpatialSpec.fromRecipe(recipe);
+      expect(spec.shaderLabPreset, 1);
+      expect(spec.isNeutral, isFalse);
+    });
   });
 }

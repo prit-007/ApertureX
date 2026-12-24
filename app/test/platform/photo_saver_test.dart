@@ -17,6 +17,7 @@ class _RecordingSink implements GallerySink {
   bool accessGranted = true;
   final List<(Uint8List bytes, String name)> byteSaves = [];
   final List<String> pathSaves = [];
+  final List<Uint8List> pathSaveBytes = [];
 
   @override
   Future<bool> hasAccess() async {
@@ -38,6 +39,7 @@ class _RecordingSink implements GallerySink {
   @override
   Future<void> putImage(String path) async {
     pathSaves.add(path);
+    pathSaveBytes.add(File(path).readAsBytesSync());
   }
 }
 
@@ -208,9 +210,10 @@ void main() {
       expect(out, isA<SavedToGallery>());
       expect(sink.pathSaves, hasLength(1));
       expect(sink.pathSaves.single, '${tmp.path}/aperturex_5.dng');
-      final staged = File(sink.pathSaves.single);
-      expect(staged.readAsBytesSync(), bytes,
+      expect(sink.pathSaveBytes.single, bytes,
           reason: 'gal consumes a real file — bytes must round-trip');
+      expect(File(sink.pathSaves.single).existsSync(), isFalse,
+          reason: 'staged temp file must be cleaned up after gal copies it');
       expect(dialog.calls, 0);
     });
   });

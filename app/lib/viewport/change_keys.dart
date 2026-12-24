@@ -87,6 +87,8 @@ int gradeKeyOf(EditRecipe r) => Object.hash(
     r.vibrance,
     r.whites,
     r.blacks,
+  ),
+  Object.hash(
     r.gradeShadowHue,
     r.gradeShadowSat,
     r.gradeShadowLum,
@@ -96,6 +98,9 @@ int gradeKeyOf(EditRecipe r) => Object.hash(
     r.gradeHighlightHue,
     r.gradeHighlightSat,
     r.gradeHighlightLum,
+    r.gradeGlobalHue,
+    r.gradeGlobalSat,
+    r.gradeGlobalLum,
     r.gradeBlending,
     r.gradeBalance,
   ),

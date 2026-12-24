@@ -1,5 +1,5 @@
-export const APP_VERSION = 'v4.5.1'
-export const APP_VERSION_NUMBER = '4.5.1'
+export const APP_VERSION = 'v4.5.2'
+export const APP_VERSION_NUMBER = '4.5.2'
 export const REPO_URL = 'https://github.com/prit-007/ApertureX'
 export const RELEASES_URL = `${REPO_URL}/releases`
 export const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`

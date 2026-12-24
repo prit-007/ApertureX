@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
+import 'package:universal_io/io.dart' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -127,8 +128,11 @@ class ImageCanvas extends ConsumerStatefulWidget {
 
 class _ImageCanvasState extends ConsumerState<ImageCanvas>
     with TickerProviderStateMixin {
-  /// Longest side of the preview proxy. ~1.3MP for a 3:4 phone photo.
-  static const int _maxPreviewDim = 1440;
+  /// Longest side of the preview proxy. ~1.3MP on mobile for fast scrubbing,
+  /// 2560px on desktop (Windows/macOS/Linux) so high-res images stay crisp on
+  /// wide monitors even while rotated/cropped.
+  static int get _maxPreviewDim =>
+      (Platform.isWindows || Platform.isMacOS || Platform.isLinux) ? 2560 : 1440;
 
   /// Settled preview LUT matches export LUT resolution (65³) for parity.
   static const int _previewLutSize = 65;
@@ -700,7 +704,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
           height: proxy.$1.height,
         );
         try {
-          const halfMaxDim = _maxPreviewDim ~/ 2;
+          final halfMaxDim = _maxPreviewDim ~/ 2;
           if (math.max(proxy.$1.width, proxy.$1.height) > halfMaxDim) {
             final downscaled = await AxEngine.downscale(
               proxy.$2,
@@ -753,7 +757,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
             height: proxy.$4,
           );
           try {
-            const halfMaxDim = _maxPreviewDim ~/ 2;
+            final halfMaxDim = _maxPreviewDim ~/ 2;
             if (math.max(proxy.$3, proxy.$4) > halfMaxDim) {
               final downscaled = await AxEngine.downscale(
                 rgba,
@@ -1201,7 +1205,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       );
       int? newFastHandle;
       try {
-        const halfMaxDim = _maxPreviewDim ~/ 2;
+        final halfMaxDim = _maxPreviewDim ~/ 2;
         if (math.max(decoded.$3, decoded.$4) > halfMaxDim) {
           final downscaled = await AxEngine.downscale(
             decoded.$2,
@@ -1851,7 +1855,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     // when snapshot A/B compare is active, otherwise the unedited source.
     final proxySource = baseImage ?? uneditedSource!;
     final snapshotCompareEnabled = ref.watch(snapshotCompareEnabledProvider);
-    final compareSource = snapshotCompareEnabled && _snapshotImage != null
+    final activeRecipe = ref.watch(recipeControllerProvider).recipe;
+    final useSnapshotCompare =
+        snapshotCompareEnabled && _snapshotImage != null;
+    final compareSource = useSnapshotCompare
         ? _snapshotImage!
         : uneditedSource!;
 
@@ -2016,6 +2023,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                           zebraLow: exposureAssist.zebraLow,
                           softProof: softProof,
                           tiles: tiles,
+                          compareRotation: useSnapshotCompare ? 0 : activeRecipe.rotation,
+                          compareFlipH: useSnapshotCompare ? false : activeRecipe.flipH,
+                          compareFlipV: useSnapshotCompare ? false : activeRecipe.flipV,
+                          compareCrop: useSnapshotCompare ? fullCrop : activeRecipe.crop,
                         ),
                       );
                     },

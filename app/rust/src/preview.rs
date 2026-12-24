@@ -91,6 +91,7 @@ pub struct BlurStageKey {
     pub optics: OpticsParams,
     pub blur: LensBlurParams,
     pub patches: Vec<RetouchPatch>,
+    pub depth_ptr: usize,
     pub depth_len: usize,
 }
 
@@ -278,12 +279,52 @@ pub fn plan_geo_hash(
     spec.clarity.to_bits().hash(&mut h);
     spec.texture.to_bits().hash(&mut h);
     spec.sharpen.to_bits().hash(&mut h);
+    spec.sharpen_radius.to_bits().hash(&mut h);
+    spec.sharpen_detail.to_bits().hash(&mut h);
+    spec.sharpen_masking.to_bits().hash(&mut h);
+    spec.output_sharpen_media.hash(&mut h);
+    spec.output_sharpen.to_bits().hash(&mut h);
     spec.dehaze.to_bits().hash(&mut h);
     spec.denoise_luma.to_bits().hash(&mut h);
     spec.denoise_chroma.to_bits().hash(&mut h);
     spec.ai_denoise.to_bits().hash(&mut h);
+    spec.vignette.to_bits().hash(&mut h);
+    spec.vignette_midpoint.to_bits().hash(&mut h);
+    spec.vignette_feather.to_bits().hash(&mut h);
+    spec.vignette_roundness.to_bits().hash(&mut h);
+    spec.vignette_highlights.to_bits().hash(&mut h);
+    spec.grain.to_bits().hash(&mut h);
+    spec.grain_size.to_bits().hash(&mut h);
+    spec.grain_roughness.to_bits().hash(&mut h);
+    spec.film_halation.to_bits().hash(&mut h);
+    spec.film_halation_radius.to_bits().hash(&mut h);
+    spec.film_halation_threshold.to_bits().hash(&mut h);
+    spec.film_bloom.to_bits().hash(&mut h);
+    spec.film_bloom_radius.to_bits().hash(&mut h);
+    spec.film_bloom_threshold.to_bits().hash(&mut h);
+    spec.film_dust.to_bits().hash(&mut h);
+    spec.film_scratches.to_bits().hash(&mut h);
+    spec.shader_lab_preset.hash(&mut h);
+    spec.shader_param1.to_bits().hash(&mut h);
+    spec.shader_param2.to_bits().hash(&mut h);
+    spec.shader_param3.to_bits().hash(&mut h);
+    spec.remove_chromatic_aberration.hash(&mut h);
+    spec.defringe_purple_amount.to_bits().hash(&mut h);
+    spec.defringe_purple_hue_min.to_bits().hash(&mut h);
+    spec.defringe_purple_hue_max.to_bits().hash(&mut h);
+    spec.defringe_green_amount.to_bits().hash(&mut h);
+    spec.defringe_green_hue_min.to_bits().hash(&mut h);
+    spec.defringe_green_hue_max.to_bits().hash(&mut h);
+    spec.profile_corrections.hash(&mut h);
+    spec.profile_distortion.to_bits().hash(&mut h);
+    spec.profile_vignetting.to_bits().hash(&mut h);
     spec.blur_enabled.hash(&mut h);
     spec.blur_amount.to_bits().hash(&mut h);
+    spec.blur_focal_point.to_bits().hash(&mut h);
+    spec.blur_focal_range.to_bits().hash(&mut h);
+    spec.blur_bokeh_shape.hash(&mut h);
+    spec.blur_bokeh_boost.to_bits().hash(&mut h);
+    spec.blur_background_blur.hash(&mut h);
     spec.blur_sample_count.hash(&mut h);
     patches_len.hash(&mut h);
     layers_len.hash(&mut h);
@@ -543,7 +584,24 @@ pub fn open_jpeg(jpeg_bytes: Vec<u8>, max_dim: u32) -> Result<u64, String> {
     // bytes that still fail to decode, which would be extracted again and
     // again until the stack overflowed.
     if let Some(embedded) = crate::raw::extract_embedded_preview_jpeg(&jpeg_bytes) {
-        if let Ok(decoded) = crate::decode::decode_rgba(&embedded) {
+        if let Ok(mut decoded) = crate::decode::decode_rgba(&embedded) {
+            if crate::exif::parse_orientation(&embedded).is_none() {
+                if let Ok(meta) = crate::raw::metadata(&jpeg_bytes) {
+                    let orient = match meta.orientation {
+                        crate::raw::RawOrientation::HorizontalFlip => 2,
+                        crate::raw::RawOrientation::Rotate180 => 3,
+                        crate::raw::RawOrientation::VerticalFlip => 4,
+                        crate::raw::RawOrientation::Transpose => 5,
+                        crate::raw::RawOrientation::Rotate90 => 6,
+                        crate::raw::RawOrientation::Transverse => 7,
+                        crate::raw::RawOrientation::Rotate270 => 8,
+                        _ => 1,
+                    };
+                    if orient > 1 {
+                        decoded = crate::decode::apply_exif_orientation(decoded, orient);
+                    }
+                }
+            }
             let handle = open_decoded(decoded.rgba, decoded.width, decoded.height, max_dim);
             if let Some((depth_u8, dw, dh)) = crate::exif::extract_embedded_depth(&embedded) {
                 let _ = set_embedded_depth(handle, depth_u8, dw as u32, dh as u32);
@@ -1355,13 +1413,17 @@ fn bake_base(
         ));
     }
     if !blur_params.is_neutral() {
-        let depth_len = {
+        let (depth_ptr, depth_len) = {
             let store = lock_store();
             store
                 .images
                 .get(&handle)
-                .and_then(|r| r.depth_map.as_ref().map(|d| d.data.len()))
-                .unwrap_or(0)
+                .and_then(|r| {
+                    r.depth_map
+                        .as_ref()
+                        .map(|d| (Arc::as_ptr(d) as usize, d.data.len()))
+                })
+                .unwrap_or((0, 0))
         };
         let blur_key = BlurStageKey {
             turns: spec.turns,
@@ -1380,6 +1442,7 @@ fn bake_base(
             optics: optics_params,
             blur: blur_params,
             patches: patches.to_vec(),
+            depth_ptr,
             depth_len,
         };
 

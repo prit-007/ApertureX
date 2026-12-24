@@ -114,9 +114,12 @@ class GalleryController extends Notifier<GalleryState> {
         return;
       }
 
-      // Fast path: load page 0 of images first so the first photo appears
-      // in < 250 ms even on large libraries.
-      final assets = await source.listImages(albumId: state.selectedAlbumId);
+      // Fast path: load up to 2000 recent images so larger libraries show
+      // older photos without requiring pagination UI changes.
+      final assets = await source.listImages(
+        limit: 2000,
+        albumId: state.selectedAlbumId,
+      );
       if (!ref.mounted || assetGen != _assetGeneration) return;
       axLog(LogDomain.gallery, 'Loaded ${assets.length} photo(s)');
       state = state.copyWith(
@@ -176,7 +179,7 @@ class GalleryController extends Notifier<GalleryState> {
     try {
       final assets = await ref
           .read(gallerySourceProvider)
-          .listImages(albumId: albumId);
+          .listImages(limit: 2000, albumId: albumId);
       if (!ref.mounted || assetGen != _assetGeneration) return;
       state = state.copyWith(assets: assets, loading: false);
     } catch (e) {

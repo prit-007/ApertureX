@@ -295,11 +295,33 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   Future<void> _onExportPressed() async {
     final previewBytes = _bytes;
     final isRaw = previewBytes != null && isRawImage(previewBytes);
+    int srcW = _currentAsset?.width ?? 0;
+    int srcH = _currentAsset?.height ?? 0;
+    if ((srcW <= 0 || srcH <= 0) && previewBytes != null && previewBytes.isNotEmpty) {
+      try {
+        final dims = isRaw
+            ? await AxEngine.rawDimensions(previewBytes)
+            : await AxEngine.jpegDimensions(previewBytes);
+        srcW = dims.width;
+        srcH = dims.height;
+      } catch (e, st) {
+        axLog(
+          LogDomain.export,
+          'Could not read source dimensions before export screen',
+          level: LogLevel.debug,
+          error: e.toString(),
+          stack: st.toString(),
+        );
+      }
+    }
+    if (!mounted) return;
     final action = await ExportScreen.open(
       context,
       previewBytes: previewBytes,
       isRaw: isRaw,
       recipe: ref.read(recipeControllerProvider).recipe,
+      sourceWidth: srcW > 0 ? srcW : 4032,
+      sourceHeight: srcH > 0 ? srcH : 3024,
     );
     if (action == null || !mounted) return;
     await _handleExportAction(action);

@@ -177,7 +177,7 @@ pub fn dimensions(data: &[u8]) -> Result<(usize, usize), String> {
 
 /// Applies EXIF orientation (values 1..=8) to an RGBA8 image buffer so pixels
 /// are always in upright display orientation.
-fn apply_exif_orientation(img: DecodedImage, orientation: u16) -> DecodedImage {
+pub(crate) fn apply_exif_orientation(img: DecodedImage, orientation: u16) -> DecodedImage {
     let w = img.width;
     let h = img.height;
     if w == 0 || h == 0 || orientation <= 1 || orientation > 8 {

@@ -1,29 +1,21 @@
 <template>
-  <section id="pipeline" class="pipeline-section">
+  <section id="pipeline" class="section-block">
     <div class="wrap">
-      <div class="section-head center">
-        <span class="hud-tag">ZERO-COPY COMPILATION</span>
-        <h2>Under the hood: Pure Rust Core &amp; Flutter Viewport</h2>
+      <div class="section-header">
+        <h2>Built like a native darkroom engine.</h2>
         <p>
-          Decoded image data lives resident in Rust native heap memory. Edits
-          manipulate a lightweight Dart recipe object with 0ms sync latency.
+          Decoded images stay resident in Rust memory while edits mutate a tiny recipe
+          in Dart. Preview grading and full-resolution export share the exact same math.
         </p>
       </div>
 
-      <div class="flow-track">
-        <div v-for="step in steps" :key="step.id" class="flow-step">
-          <span class="num">{{ step.num }}</span>
-          <h4>{{ step.title }}</h4>
-          <p v-html="step.desc"></p>
-        </div>
-      </div>
-
-      <div class="trust-row">
-        <div v-for="(t, i) in trust" :key="i" class="trust-card glass-card">
-          <b :style="{ color: t.color }">{{ t.label }}</b>
-          <span>{{ t.desc }}</span>
-        </div>
-      </div>
+      <ol class="pipeline-list">
+        <li v-for="(step, i) in steps" :key="step.title" class="pipeline-step">
+          <span class="step-index">{{ i + 1 }}</span>
+          <h3>{{ step.title }}</h3>
+          <p>{{ step.desc }}</p>
+        </li>
+      </ol>
     </div>
   </section>
 </template>
@@ -31,131 +23,78 @@
 <script setup>
 const steps = [
   {
-    id: 'ingest',
-    num: '01 // INGEST',
-    title: 'Native Decode',
-    desc: 'TurboJPEG &amp; LibRaw demosaic to native resident heap; EXIF &amp; GDepth extraction.',
+    title: 'Decode',
+    desc: 'EXIF-oriented JPEG, HEIC, AVIF, JPEG XL, and RAW decoding straight into Rust memory with a disk-backed cache.',
   },
   {
-    id: 'translate',
-    num: '02 // TRANSLATE',
-    title: 'Universal Translation',
-    desc: 'Ingest/export Adobe XMP, 3D .cube LUTs, HALD CLUTs, and Look QR open standard.',
+    title: 'Translate',
+    desc: 'Read and write Adobe XMP sidecars, .lrtemplate presets, .dcp camera profiles, .cube LUTs, and Look QR cards.',
   },
   {
-    id: 'viewport',
-    num: '03 // VIEWPORT',
-    title: '120 FPS Impeller',
-    desc: '65³ 3D LUT atlas baked in &lt;1ms; live Wiper split curtain A/B compare.',
+    title: 'Preview',
+    desc: 'Bake a 17³ LUT while dragging and settle to 65³ on release, rendered smoothly on GPU with live split compare.',
   },
   {
-    id: 'scanner',
-    num: '04 // SCANNER',
-    title: 'Rust rxing Scanner',
-    desc: 'Pure-Rust ZXing barcode detection over camera YUV/RGBA frames with 0 Google blobs.',
+    title: 'Refine',
+    desc: 'Run Depth Anything V2 bokeh, guided edge refinement, and multi-core Rayon/SIMD spatial filters offline.',
   },
   {
-    id: 'library',
-    num: '05 // LIBRARY',
-    title: 'Smart Library',
-    desc: 'SQLite/Drift grid, smart collections, 64-bit dHash culling &amp; background batch export.',
+    title: 'Organize',
+    desc: 'Manage ratings, stacks, duplicate detection, smart collections, and offline GeoNames places in local SQLite.',
   },
   {
-    id: 'provenance',
-    num: '06 // PROVENANCE',
-    title: 'Banded &amp; C2PA',
-    desc: 'Full-res streaming export with C2PA Content Credentials manifests &amp; watermark branding.',
+    title: 'Export',
+    desc: 'Stream full-resolution JPEG, PNG, WebP, TIFF, or DNG with optional on-device C2PA Content Credentials.',
   },
-]
-
-const trust = [
-  { label: 'Offline Core', desc: 'Core editing runs offline; network is used only when you request updates, presets, or AI models.', color: 'var(--cyan)' },
-  { label: '0 Analytics', desc: 'Zero trackers, no analytics SDKs, no device identifiers.', color: 'var(--coral-soft)' },
-  { label: 'GPL-3.0 FOSS', desc: 'Free and open source forever. Auditable code.', color: 'var(--amber)' },
-  { label: 'F-Droid Clean', desc: 'Zero Google Play Services or closed vendor blobs.', color: 'var(--emerald)' },
 ]
 </script>
 
 <style scoped>
-.pipeline-section {
-  padding: 100px 0;
-  background: var(--bg-darkest);
-}
-.section-head.center {
-  text-align: center;
-  margin-bottom: 52px;
-}
-.flow-track {
+.pipeline-list {
+  list-style: none;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 48px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
 }
-.flow-step {
-  padding: 22px 18px;
-  background: var(--bg-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  position: relative;
+
+.pipeline-step {
+  padding: 28px 24px 32px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
 }
-.flow-step .num {
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  color: var(--cyan);
-  font-weight: 700;
-  display: block;
-  margin-bottom: 8px;
-}
-.flow-step h4 {
-  font-size: 1.08rem;
-  color: var(--text);
-  margin-bottom: 8px;
-}
-.flow-step p {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-.trust-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 40px;
-}
-@media (max-width: 1024px) {
-  .flow-track {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .trust-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-width: 720px;
-    margin-left: auto;
-    margin-right: auto;
-  }
-}
-@media (max-width: 620px) {
-  .flow-track {
-    grid-template-columns: 1fr;
-  }
-  .trust-row {
-    grid-template-columns: 1fr;
-    max-width: 420px;
-  }
-}
-.trust-card {
-  padding: 20px;
-  border-radius: var(--radius-m);
-  text-align: center;
-}
-.trust-card b {
-  display: block;
-  font-family: var(--display);
-  font-size: 1.15rem;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-.trust-card span {
+
+.step-index {
+  display: inline-block;
   font-size: 0.82rem;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--brass);
+  margin-bottom: 14px;
+}
+
+.pipeline-step h3 {
+  font-size: 1.28rem;
+  color: var(--ink);
+}
+
+.pipeline-step p {
+  margin-top: 8px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 900px) {
+  .pipeline-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .pipeline-list {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

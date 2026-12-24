@@ -2259,6 +2259,30 @@ class AppStrings {
         'zh': '编辑',
       }, 'Edits');
 
+  String get galleryImport => _t({
+        'es': 'Importar',
+        'de': 'Importieren',
+        'fr': 'Importer',
+        'ja': 'インポート',
+        'zh': '导入',
+      }, 'Import');
+
+  String get galleryPrint => _t({
+        'es': 'Imprimir',
+        'de': 'Drucken',
+        'fr': 'Imprimer',
+        'ja': '印刷',
+        'zh': '打印',
+      }, 'Print');
+
+  String get galleryTether => _t({
+        'es': 'Tether',
+        'de': 'Tethering',
+        'fr': 'Tether',
+        'ja': 'テザー',
+        'zh': '联机拍摄',
+      }, 'Tether');
+
   String get galleryTryTheEditor => _t({
         'es': 'Probar el editor',
         'de': 'Editor ausprobieren',

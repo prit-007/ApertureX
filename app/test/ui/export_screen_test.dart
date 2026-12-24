@@ -79,8 +79,12 @@ void main() {
     // Verify Image Sizing card
     expect(find.text('Image Sizing'), findsOneWidget);
 
-    // Verify Watermarking & Branding Studio card
-    expect(find.text('Watermarking & Branding Studio'), findsOneWidget);
+    // Verify Watermarking & Branding Studio card (collapsed by default for a calm Lightroom layout)
+    final watermarkHeader = find.text('Watermarking & Branding Studio');
+    expect(watermarkHeader, findsOneWidget);
+    await tester.ensureVisible(watermarkHeader);
+    await tester.tap(watermarkHeader);
+    await tester.pumpAndSettle();
     expect(find.text('Watermark Styles:'), findsOneWidget);
     expect(find.text('Minimal Clean (White)'), findsOneWidget);
     expect(find.text('Gold Fine Art'), findsOneWidget);
@@ -95,7 +99,12 @@ void main() {
     await tester.tap(find.text('Open Export Studio'));
     await tester.pumpAndSettle();
 
-    // Tap Gold Fine Art watermark preset
+    // Expand Watermarking & Branding Studio, then tap Gold Fine Art preset
+    final watermarkHeader = find.text('Watermarking & Branding Studio');
+    await tester.ensureVisible(watermarkHeader);
+    await tester.tap(watermarkHeader);
+    await tester.pumpAndSettle();
+
     final goldPreset = find.text('Gold Fine Art');
     await tester.ensureVisible(goldPreset);
     await tester.tap(goldPreset);

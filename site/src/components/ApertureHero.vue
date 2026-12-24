@@ -1,138 +1,181 @@
 <template>
-  <header class="hero pin" id="top" ref="heroRef">
-    <div class="stick" ref="stickRef">
-      <div class="hero-ambient"></div>
-      <div class="hero-grid-bg"></div>
+  <header class="hero-pin" id="top" ref="heroRef">
+    <div class="hero-stick" ref="stickRef">
+      <div class="hero-ambient" aria-hidden="true"></div>
+      <div class="hero-vignette" aria-hidden="true"></div>
 
-      <!-- Bokeh particle canvas -->
-      <canvas id="fx" class="hero-fx" aria-hidden="true" ref="fxRef"></canvas>
-
-      <!-- Scroll flash -->
-      <div class="flash" ref="flashRef"></div>
-
-      <!-- Orbiting capability pills -->
-      <div class="orb" aria-hidden="true">
-        <span v-for="pill in primaryOrb" :key="pill.label" :style="{ '--a': pill.angle + 'deg' }">
-          <b>{{ pill.label }}</b>
-        </span>
-      </div>
-      <div class="orb o2" aria-hidden="true">
-        <span v-for="pill in secondaryOrb" :key="pill.label" :style="{ '--a': pill.angle + 'deg' }">
-          <b>{{ pill.label }}</b>
-        </span>
-      </div>
-
-      <!-- Iris + aperture blades -->
-      <div class="iris" ref="irisRef">
-        <img
-          id="photo"
-          ref="photoRef"
-          :src="irisImageSrc"
-          alt="ApertureX high-dynamic-range portrait and color grading iris preview"
-          class="photo"
-          width="600"
-          height="600"
-          loading="eager"
-          decoding="async"
-          fetchpriority="high"
-          draggable="false"
-        />
-
-        <svg
-          class="aperture-svg"
-          viewBox="-200 -200 400 400"
-          preserveAspectRatio="xMidYMid slice"
-          aria-hidden="true"
-        >
+      <!-- Precision optical lens stage (strictly 1:1 circular) -->
+      <div class="aperture-stage" ref="stageRef" aria-hidden="true">
+        <!-- Fixed outer lens housing + engraved rotating f-stop dial -->
+        <svg class="lens-dial-svg" viewBox="-260 -260 520 520">
           <defs>
-            <linearGradient id="apertureGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#1b2438" />
-              <stop offset="1" stop-color="#0b0f1a" />
-            </linearGradient>
+            <radialGradient id="barrelGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="86%" stop-color="#191917" stop-opacity="0" />
+              <stop offset="93%" stop-color="#22211e" stop-opacity="0.92" />
+              <stop offset="100%" stop-color="#141412" stop-opacity="0.98" />
+            </radialGradient>
           </defs>
-          <g id="blades" ref="bladesRef">
-            <blade v-for="n in 8" :key="n" :angle="(n - 1) * 45" />
+
+          <!-- Machined outer barrel track -->
+          <circle cx="0" cy="0" r="250" fill="url(#barrelGlow)" />
+          <circle cx="0" cy="0" r="250" fill="none" stroke="rgba(236, 234, 228, 0.14)" stroke-width="1" />
+          <circle cx="0" cy="0" r="222" fill="none" stroke="rgba(226, 164, 79, 0.28)" stroke-width="1" />
+
+          <!-- Rotating f-stop ring -->
+          <g ref="dialRef" class="dial-rotor">
+            <!-- Fine knurled degree ticks -->
+            <line
+              v-for="t in dialTicks"
+              :key="t.deg"
+              x1="0"
+              :y1="t.major ? -224 : -227"
+              x2="0"
+              y2="-233"
+              :stroke="t.major ? 'rgba(236, 234, 228, 0.5)' : 'rgba(236, 234, 228, 0.16)'"
+              :stroke-width="t.major ? '1.2' : '0.8'"
+              :transform="`rotate(${t.deg})`"
+            />
+            <!-- Engraved f-stop numerals along top arc -->
+            <g
+              v-for="stop in stopMarks"
+              :key="stop.label"
+              :transform="`rotate(${stop.deg})`"
+            >
+              <line
+                x1="0"
+                y1="-222"
+                x2="0"
+                y2="-231"
+                stroke="#e2a44f"
+                stroke-width="1.4"
+              />
+              <text
+                x="0"
+                y="-236"
+                text-anchor="middle"
+                fill="rgba(236, 234, 228, 0.82)"
+                font-size="11.5"
+                font-weight="600"
+                letter-spacing="0.04em"
+                class="dial-text"
+              >
+                {{ stop.label }}
+              </text>
+            </g>
           </g>
-          <circle r="196" fill="none" stroke="#00E5FF" stroke-width="2" opacity="0.45" />
+
+          <!-- Fixed 12 o'clock brass optical index diamond -->
+          <polygon points="0,-257 4.5,-250 0,-245 -4.5,-250" fill="#e2a44f" />
         </svg>
+
+        <!-- Inner circular glass frame -->
+        <div class="aperture-frame">
+          <img
+            :src="irisImageSrc"
+            alt="Alpine lake rowboats framed inside the ApertureX circular lens aperture"
+            class="aperture-photo"
+            ref="photoRef"
+            loading="eager"
+            decoding="async"
+            fetchpriority="high"
+            draggable="false"
+          />
+
+          <!-- Soft inner exposure veil that opens to pure radiance -->
+          <div class="aperture-exposure-veil" ref="veilRef"></div>
+
+          <!-- Curved anodized iris blades -->
+          <svg class="aperture-blades-svg" viewBox="-200 -200 400 400">
+            <defs>
+              <linearGradient id="bladeMetal" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#2a2925" />
+                <stop offset="52%" stop-color="#171715" />
+                <stop offset="100%" stop-color="#0d0d0c" />
+              </linearGradient>
+              <linearGradient id="glassSheen" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="rgba(236, 234, 228, 0.2)" />
+                <stop offset="35%" stop-color="rgba(226, 164, 79, 0.08)" />
+                <stop offset="100%" stop-color="rgba(236, 234, 228, 0)" />
+              </linearGradient>
+            </defs>
+            <g ref="bladesRef">
+              <g v-for="n in 8" :key="n" :transform="`rotate(${(n - 1) * 45})`">
+                <path
+                  class="blade"
+                  d="M 88,-178 Q 52,0 92,190 L 258,190 L 258,-178 Z"
+                  fill="url(#bladeMetal)"
+                  stroke="rgba(226, 164, 79, 0.22)"
+                  stroke-width="1.15"
+                />
+              </g>
+            </g>
+            <!-- Subtle coated prime glass reflection arc -->
+            <path
+              ref="sheenRef"
+              d="M -148,-92 A 174 174 0 0 1 82,-154"
+              fill="none"
+              stroke="url(#glassSheen)"
+              stroke-width="14"
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
       </div>
 
-      <!-- Hero content -->
-      <div class="hcopy hero-content" ref="contentRef" id="hcopy">
-        <div class="hero-badge-wrap">
-          <span class="hud-tag">NEW {{ version }}</span>
-          <span class="hud-tag hud-tag-amber">GPL-3.0 FOSS</span>
-          <span class="hud-tag hud-tag-emerald">100% ON-DEVICE</span>
-          <span class="hud-tag hud-tag-cyan">F-DROID READY</span>
-        </div>
-
-        <h1 class="hero-title">
-          Pro Photo Editing.<br />
-          <span class="gradient-text">Zero Cloud. Zero Subscriptions.</span>
-        </h1>
-
-        <p class="lead">
-          The open-source alternative to Lightroom &amp; Snapseed. Two pro UI shells over one
-          non-destructive recipe, a multi-core <strong>Rust + SIMD engine</strong>,
-          <strong>AI Depth Anything V2 creamy bokeh</strong>,
-          <strong>65&sup3; GPU 3D LUTs</strong>, and <strong>C2PA provenance</strong> —
-          100% private, offline, and free forever.
+      <!-- Initial hero copy (lifts cleanly as the iris swings open) -->
+      <div class="hero-copy" ref="copyRef">
+        <p class="hero-eyebrow">
+          <span class="eyebrow-dot"></span>
+          <span>50mm · f/1.2 · On-device Rust engine</span>
+        </p>
+        <h1>A darkroom that fits in your pocket.</h1>
+        <p class="lede hero-lede">
+          Free, open-source photo editing built on a compiled Rust engine.
+          RAW curves, creamy optical lens blur, and 3D LUT color grading —
+          all kept on your device.
         </p>
 
-        <div class="hero-cta">
-          <a
-            :href="universalApkUrl"
-            class="btn btn-primary hero-cta-primary"
-            target="_blank"
-            rel="noopener"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-              <path d="M12 3v13m0 0-4-4m4 4 4-4M5 21h14" />
+        <div class="hero-actions">
+          <a :href="universalApkUrl" class="btn btn-primary" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
             </svg>
-            <span>Download Free APK ({{ version }})</span>
+            <span>Download {{ version }}</span>
           </a>
-          <a href="#compare" class="btn btn-ghost">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <polygon points="10 8 16 12 10 16 10 8" />
-            </svg>
-            Try Live Demo
-          </a>
-          <a
-            :href="repoUrl"
-            class="btn btn-ghost"
-            target="_blank"
-            rel="noopener"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z" />
-            </svg>
-            Source Code
+          <a :href="repoUrl" class="text-link" target="_blank" rel="noopener">
+            View source on GitHub
           </a>
         </div>
 
-        <ul class="hero-proof-strip" aria-label="Key highlights">
-          <li><strong>Android 8.0+</strong> &amp; Desktop builds</li>
-          <li><strong>0</strong> trackers or sign-ups</li>
-          <li><strong>55+</strong> pro film presets</li>
-          <li><strong>6</strong> UI languages</li>
-        </ul>
+        <p class="hero-meta">
+          GPL-3.0 for Android 8.0+, iOS, Linux, macOS, and Windows.
+          No accounts, no cloud, no trackers.
+        </p>
       </div>
 
-      <!-- Every pixel stays yours -->
-      <div class="rev2" ref="rev2Ref" aria-hidden="true">
-        <p class="big">Every pixel stays yours.</p>
-        <div class="ch">
+      <!-- Second editorial reveal inside the wide-open aperture -->
+      <div class="hero-reveal" ref="revealRef" aria-hidden="true">
+        <span class="reveal-rule"></span>
+        <p class="reveal-line">Every pixel stays yours.</p>
+        <div class="reveal-specs">
           <span>200 MP tiles</span>
+          <span class="spec-sep">·</span>
           <span>16-bit TIFF</span>
-          <span>Creamy AI bokeh</span>
+          <span class="spec-sep">·</span>
+          <span>Zero trackers</span>
         </div>
+        <span class="reveal-rule"></span>
       </div>
 
-      <!-- Aperture f-stop readout -->
-      <div class="fstop" aria-hidden="true">
-        <span>Aperture <b ref="fvalRef" id="fval">f/16</b></span>
-        <span>Scroll to open</span>
+      <!-- Bottom engraved f-stop readout + focus throw progress bar -->
+      <div class="fstop-bar" aria-hidden="true">
+        <span class="fstop-readout">
+          Aperture <strong ref="fvalRef">f/16</strong>
+        </span>
+        <div class="focus-throw">
+          <span class="focus-throw-fill" ref="progressRef"></span>
+        </div>
+        <span class="scroll-cue" ref="cueRef">Scroll to open</span>
       </div>
     </div>
   </header>
@@ -140,71 +183,56 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
-import Blade from './Blade.vue'
 import irisImg from '../assets/stock/iris.webp'
 import { APP_VERSION, REPO_URL, UNIVERSAL_APK_URL } from '../config/release'
-
-const heroRef = ref(null)
-const stickRef = ref(null)
-const irisRef = ref(null)
-const photoRef = ref(null)
-const contentRef = ref(null)
-const rev2Ref = ref(null)
-const fvalRef = ref(null)
-const bladesRef = ref(null)
-const fxRef = ref(null)
-const flashRef = ref(null)
 
 const version = APP_VERSION
 const repoUrl = REPO_URL
 const universalApkUrl = UNIVERSAL_APK_URL
 const irisImageSrc = irisImg
 
-const primaryOrb = [
-  { label: 'Rust + SIMD', angle: 0 },
-  { label: 'AI Bokeh', angle: 90 },
-  { label: 'C2PA', angle: 180 },
-  { label: 'Look QR', angle: 270 },
-]
-
-const secondaryOrb = [
-  { label: 'Broadcast Scopes', angle: 0 },
-  { label: 'Steal Look', angle: 60 },
-  { label: 'Ruby Peeks', angle: 120 },
-  { label: 'LaMa Eraser', angle: 180 },
-  { label: '0 trackers', angle: 240 },
-  { label: 'GPL-3.0', angle: 300 },
-]
+const heroRef = ref(null)
+const stickRef = ref(null)
+const stageRef = ref(null)
+const photoRef = ref(null)
+const veilRef = ref(null)
+const bladesRef = ref(null)
+const dialRef = ref(null)
+const sheenRef = ref(null)
+const copyRef = ref(null)
+const revealRef = ref(null)
+const fvalRef = ref(null)
+const progressRef = ref(null)
+const cueRef = ref(null)
 
 const apertureStops = [16, 11, 8, 5.6, 4, 2.8, 2, 1.4, 1.2]
+const stopMarks = apertureStops.map((s, i) => ({
+  label: String(s),
+  deg: -56 + i * 14,
+}))
 
-let heroEl, stickEl, contentEl, rev2El, fvalEl, photoEl, flashEl
+// 72 knurled barrel ticks skipping the main engraved f-stop arc labels
+const dialTicks = Array.from({ length: 72 }, (_, idx) => {
+  const deg = idx * 5
+  const signed = deg > 180 ? deg - 360 : deg
+  return { deg, major: deg % 15 === 0, signed }
+}).filter((t) => Math.abs(t.signed) > 62)
+
 let bladeEls = []
 let scrollRaf = null
 let targetP = 0
 let currentP = 0
-let flashWas = false
 let lastFStopIdx = -1
 let reducedMotion = false
-let pageHidden = false
-
-// Canvas bokeh state
-let fxEl, fxCtx, fxW = 0, fxH = 0, fxD = 1
-let fxPx = 0, fxPy = 0, fxTx = 0, fxTy = 0
-let fxRaf = null, fxVis = true
-let lastY = 0, fxVel = 0, fxSkew = 0
-let mqEl = null
-const FX_COL = ['0,229,255', '255,179,0', '255,42,85', '255,255,255']
-const FX_P = []
-let fxObserver = null
 
 const smoothstep = (p) => p * p * (3 - 2 * p)
 
-function applyApertureFrame(p) {
+function applyFrame(p) {
   const e = smoothstep(p)
-  const translateX = (e * 210).toFixed(2)
-  const rotateDeg = (e * -24).toFixed(2)
 
+  // Move curved blades completely past r=200 at f/1.2 (zero dark tips inside frame)
+  const translateX = (24 + e * 212).toFixed(2)
+  const rotateDeg = (-8 - e * 24).toFixed(2)
   for (let i = 0; i < bladeEls.length; i++) {
     bladeEls[i].setAttribute(
       'transform',
@@ -212,279 +240,445 @@ function applyApertureFrame(p) {
     )
   }
 
-  if (photoEl) {
-    photoEl.style.transform = `scale(${Math.min(1.45, 0.62 + e * 0.83).toFixed(4)})`
+  // Rotate engraved f-stop barrel so the active stop locks under the 12 o'clock brass index
+  if (dialRef.value) {
+    const dialAngle = (56 - e * 112).toFixed(2)
+    dialRef.value.setAttribute('transform', `rotate(${dialAngle})`)
   }
 
-  const hp = Math.min(1, p * 2.2)
-  const ho = Math.max(0, Math.min(1, 1 - Math.max(0, (p - 0.25) * 3)))
-  if (contentEl) {
-    contentEl.style.opacity = ho.toFixed(3)
-    contentEl.style.pointerEvents = ho < 0.15 ? 'none' : ''
-    contentEl.style.transform = `translate3d(0,${(-hp * 60).toFixed(2)}px,0) scale(${(1 - hp * 0.08).toFixed(4)})`
+  // Subtle coated glass highlight shift
+  if (sheenRef.value) {
+    sheenRef.value.setAttribute('opacity', (0.45 + e * 0.4).toFixed(2))
   }
 
-  const q = Math.max(0, Math.min(1, (p - 0.5) * 3))
-  if (rev2El) {
-    rev2El.style.opacity = q.toFixed(3)
-    rev2El.style.transform = `translate3d(0,${((1 - q) * 40).toFixed(2)}px,0)`
+  // Strictly circular edge-to-edge fill with gentle optical zoom settle
+  if (photoRef.value) {
+    const sc = (1.12 - e * 0.12).toFixed(4)
+    photoRef.value.style.transform = `scale(${sc})`
   }
 
-  if (fvalEl) {
-    const idx = Math.min(8, Math.round(p * 8))
+  // Open the soft veil so the photograph blooms into natural light
+  if (veilRef.value) {
+    const veilAlpha = (0.34 * (1 - e)).toFixed(3)
+    veilRef.value.style.opacity = veilAlpha
+  }
+
+  // Gently scale the entire lens barrel from 0.88 → 1.0 as it opens
+  if (stageRef.value) {
+    const lensScale = (0.88 + e * 0.12).toFixed(4)
+    stageRef.value.style.transform = `translate3d(-50%, -50%, 0) scale(${lensScale})`
+  }
+
+  // Foreground copy lifts smoothly out in the first half
+  const copyOut = Math.max(0, Math.min(1, 1 - Math.max(0, (p - 0.1) * 2.6)))
+  const copyLift = (Math.min(1, p * 1.9) * 56).toFixed(2)
+  if (copyRef.value) {
+    copyRef.value.style.opacity = copyOut.toFixed(3)
+    copyRef.value.style.pointerEvents = copyOut < 0.15 ? 'none' : ''
+    copyRef.value.style.transform = `translate3d(-50%, calc(-50% - ${copyLift}px), 0)`
+  }
+
+  // Second editorial reveal enters softly once the iris opens wide
+  const q = Math.max(0, Math.min(1, (p - 0.56) * 2.8))
+  if (revealRef.value) {
+    revealRef.value.style.opacity = q.toFixed(3)
+    revealRef.value.style.transform = `translate3d(-50%, calc(-50% + ${((1 - q) * 24).toFixed(2)}px), 0)`
+  }
+
+  if (progressRef.value) {
+    progressRef.value.style.transform = `scaleX(${Math.max(0.03, p).toFixed(3)})`
+  }
+
+  if (cueRef.value) {
+    cueRef.value.textContent = p > 0.86 ? 'Wide open' : 'Scroll to open'
+  }
+
+  if (fvalRef.value) {
+    const idx = Math.min(apertureStops.length - 1, Math.round(p * (apertureStops.length - 1)))
     if (idx !== lastFStopIdx) {
       lastFStopIdx = idx
-      fvalEl.textContent = `f/${apertureStops[idx]}`
-    }
-  }
-
-  if (flashEl) {
-    const on = p > 0.5
-    if (on !== flashWas) {
-      flashWas = on
-      flashEl.classList.remove('go')
-      requestAnimationFrame(() => flashEl?.classList.add('go'))
+      fvalRef.value.textContent = `f/${apertureStops[idx]}`
     }
   }
 }
 
-function tickAperture() {
+function tick() {
   scrollRaf = null
   const delta = targetP - currentP
   if (reducedMotion || Math.abs(delta) < 0.0008) {
     currentP = targetP
-    applyApertureFrame(currentP)
+    applyFrame(currentP)
     return
   }
-  currentP += delta * 0.18
-  applyApertureFrame(currentP)
-  scrollRaf = requestAnimationFrame(tickAperture)
+  currentP += delta * 0.14
+  applyFrame(currentP)
+  scrollRaf = requestAnimationFrame(tick)
 }
 
-function readScrollTarget() {
-  if (!heroEl) return
-  const r = heroEl.getBoundingClientRect()
+function readScroll() {
+  const el = heroRef.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
   const travel = Math.max(1, r.height - window.innerHeight)
-  targetP = reducedMotion ? 0 : Math.max(0, Math.min(1, -r.top / travel))
-  if (!scrollRaf) scrollRaf = requestAnimationFrame(tickAperture)
-}
-
-// Canvas bokeh
-function fxSize() {
-  if (!fxEl) return
-  const r = fxEl.getBoundingClientRect()
-  fxD = Math.min(2, window.devicePixelRatio || 1)
-  fxW = fxEl.width = Math.max(1, Math.round(r.width * fxD))
-  fxH = fxEl.height = Math.max(1, Math.round(r.height * fxD))
-  fxEl.style.width = r.width + 'px'
-  fxEl.style.height = r.height + 'px'
-}
-
-function fxMk() {
-  return {
-    x: Math.random() * fxW,
-    y: Math.random() * fxH,
-    r: (2 + Math.random() * 8) * fxD,
-    vy: -(0.08 + Math.random() * 0.32) * fxD,
-    vx: (Math.random() - 0.5) * 0.18 * fxD,
-    a: 0.08 + Math.random() * 0.32,
-    c: FX_COL[Math.floor(Math.random() * FX_COL.length)],
-    z: 0.3 + Math.random() * 1.15,
-    ph: Math.random() * 6.28,
-    ring: Math.random() < 0.42,
-  }
-}
-
-function fxStart() {
-  if (fxRaf || reducedMotion || pageHidden || !fxVis || !fxCtx) return
-  lastY = window.scrollY
-  fxRaf = requestAnimationFrame(fxLoop)
-}
-
-function fxStop() {
-  if (!fxRaf) return
-  cancelAnimationFrame(fxRaf)
-  fxRaf = null
-}
-
-function fxLoop(t) {
-  fxRaf = null
-  if (!fxCtx || !fxVis || pageHidden) return
-
-  const dy = window.scrollY - lastY
-  lastY = window.scrollY
-  fxVel += (dy - fxVel) * 0.12
-
-  if (mqEl && Math.abs(fxVel) > 0.02) {
-    fxSkew += (Math.max(-6, Math.min(6, fxVel * 0.2)) - fxSkew) * 0.15
-    mqEl.style.transform = `rotate(-1.2deg) skewX(${fxSkew.toFixed(2)}deg)`
-  }
-
-  fxPx += (fxTx - fxPx) * 0.08
-  fxPy += (fxTy - fxPy) * 0.08
-  if (stickEl) {
-    stickEl.style.setProperty('--px', fxPx.toFixed(4))
-    stickEl.style.setProperty('--py', fxPy.toFixed(4))
-  }
-
-  fxCtx.clearRect(0, 0, fxW, fxH)
-  const boost = 1 + Math.min(12, Math.abs(fxVel) * 0.55)
-
-  for (let i = 0; i < FX_P.length; i++) {
-    const p = FX_P[i]
-    p.y += p.vy * boost * p.z
-    p.x += p.vx + Math.sin(t / 1600 + p.ph) * 0.22 * fxD
-    if (p.y < -20 * fxD) {
-      p.y = fxH + 20 * fxD
-      p.x = Math.random() * fxW
-    }
-    if (p.x < -20 * fxD) p.x = fxW + 10 * fxD
-    if (p.x > fxW + 20 * fxD) p.x = -10 * fxD
-
-    const ox = fxPx * -56 * p.z * fxD
-    const oy = fxPy * -56 * p.z * fxD
-    const al = p.a * (0.72 + 0.28 * Math.sin(t / 950 + p.ph))
-
-    fxCtx.beginPath()
-    fxCtx.arc(p.x + ox, p.y + oy, p.r * p.z, 0, 6.283)
-    if (p.ring) {
-      fxCtx.strokeStyle = `rgba(${p.c},${al.toFixed(3)})`
-      fxCtx.lineWidth = 1.2 * fxD
-      fxCtx.stroke()
-    } else {
-      fxCtx.fillStyle = `rgba(${p.c},${(al * 0.7).toFixed(3)})`
-      fxCtx.fill()
-    }
-  }
-
-  fxRaf = requestAnimationFrame(fxLoop)
-}
-
-function onPointerMove(e) {
-  if (!stickEl) return
-  const r = stickEl.getBoundingClientRect()
-  fxTx = (e.clientX - r.left) / r.width - 0.5
-  fxTy = (e.clientY - r.top) / r.height - 0.5
-}
-
-function onPointerLeave() {
-  fxTx = 0
-  fxTy = 0
-}
-
-function onVisibilityChange() {
-  pageHidden = document.hidden
-  if (pageHidden) fxStop()
-  else fxStart()
+  targetP = reducedMotion ? 1 : Math.max(0, Math.min(1, -r.top / travel))
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(tick)
 }
 
 onMounted(async () => {
   await nextTick()
-
-  heroEl = heroRef.value
-  stickEl = stickRef.value
-  photoEl = photoRef.value
-  contentEl = contentRef.value
-  rev2El = rev2Ref.value
-  fvalEl = fvalRef.value
-  flashEl = flashRef.value
-  fxEl = fxRef.value
-  mqEl = document.querySelector('.mq')
-
-  if (bladesRef.value) {
-    bladeEls = Array.from(bladesRef.value.querySelectorAll('polygon.blade'))
-  }
-
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  readScrollTarget()
-  currentP = targetP
-  applyApertureFrame(currentP)
-
-  window.addEventListener('scroll', readScrollTarget, { passive: true })
-  window.addEventListener('resize', readScrollTarget, { passive: true })
-  document.addEventListener('visibilitychange', onVisibilityChange)
-
-  if (reducedMotion) {
-    if (fxEl) fxEl.style.display = 'none'
-    return
+  if (bladesRef.value) {
+    bladeEls = Array.from(bladesRef.value.querySelectorAll('path.blade'))
   }
 
-  if (stickEl) {
-    stickEl.addEventListener('pointermove', onPointerMove, { passive: true })
-    stickEl.addEventListener('pointerleave', onPointerLeave, { passive: true })
+  readScroll()
+  if (!reducedMotion && targetP === 0) {
+    // Graceful architectural entrance settling into f/16
+    currentP = 0.22
+    targetP = 0.0
+    applyFrame(0.0)
+  } else {
+    currentP = targetP
+    applyFrame(currentP)
   }
 
-  fxSize()
-  if (fxEl) {
-    fxCtx = fxEl.getContext('2d', { alpha: true })
-    const count = window.innerWidth < 760 ? 14 : 30
-    FX_P.length = 0
-    for (let i = 0; i < count; i++) FX_P.push(fxMk())
-    window.addEventListener('resize', fxSize, { passive: true })
-    fxStart()
-  }
-
-  if (stickEl && 'IntersectionObserver' in window) {
-    fxObserver = new IntersectionObserver((entries) => {
-      fxVis = entries[0].isIntersecting
-      if (fxVis) fxStart()
-      else fxStop()
-    })
-    fxObserver.observe(stickEl)
-  }
+  window.addEventListener('scroll', readScroll, { passive: true })
+  window.addEventListener('resize', readScroll, { passive: true })
 })
 
 onUnmounted(() => {
-  window.removeEventListener('scroll', readScrollTarget)
-  window.removeEventListener('resize', readScrollTarget)
-  window.removeEventListener('resize', fxSize)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-  if (stickEl) {
-    stickEl.removeEventListener('pointermove', onPointerMove)
-    stickEl.removeEventListener('pointerleave', onPointerLeave)
-  }
+  window.removeEventListener('scroll', readScroll)
+  window.removeEventListener('resize', readScroll)
   if (scrollRaf) cancelAnimationFrame(scrollRaf)
-  fxStop()
-  if (fxObserver) fxObserver.disconnect()
 })
 </script>
 
 <style scoped>
-.aperture-svg {
+.hero-pin {
+  position: relative;
+  height: 235vh;
+  background: var(--bg);
+}
+
+.hero-stick {
+  position: sticky;
+  top: 64px;
+  height: calc(100vh - 64px);
+  min-height: 560px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-ambient {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(226, 164, 79, 0.1) 0%,
+    rgba(226, 164, 79, 0.03) 34%,
+    transparent 64%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hero-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 64% 64% at 50% 48%,
+    transparent 24%,
+    rgba(17, 17, 16, 0.42) 62%,
+    rgba(17, 17, 16, 0.94) 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Mathematically locked 1:1 circular prime lens */
+.aperture-stage {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate3d(-50%, -50%, 0);
+  width: min(86vmin, 720px);
+  aspect-ratio: 1 / 1;
+  z-index: 1;
+  will-change: transform;
+}
+
+.lens-dial-svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 28px 80px rgba(0, 0, 0, 0.72));
 }
-.hero-cta-primary {
-  box-shadow: 0 12px 32px -10px rgba(0, 229, 255, 0.55);
+
+.dial-text {
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
 }
-.hero-proof-strip {
+
+.aperture-frame {
+  position: absolute;
+  inset: 7.31%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface);
+  clip-path: circle(50% at 50% 50%);
+  box-shadow:
+    inset 0 0 0 1px rgba(236, 234, 228, 0.16),
+    inset 0 0 42px rgba(0, 0, 0, 0.55);
+}
+
+.aperture-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 50%;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.aperture-exposure-veil {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #111110;
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.aperture-blades-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Foreground typography */
+.hero-copy {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate3d(-50%, -50%, 0);
+  z-index: 4;
+  width: min(92vw, 640px);
+  text-align: center;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 20px;
-  margin-top: 14px;
-  padding: 0;
-  list-style: none;
-  font-size: 0.8rem;
-  color: var(--text-muted);
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 28px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(17, 17, 16, 0.86) 0%,
+    rgba(17, 17, 16, 0.45) 58%,
+    transparent 82%
+  );
+  will-change: transform, opacity;
 }
-.hero-proof-strip li {
+
+.hero-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 164, 79, 0.32);
+  background: rgba(17, 17, 16, 0.65);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass);
 }
-.hero-proof-strip strong {
-  color: var(--text);
-  font-family: var(--mono);
-  font-weight: 700;
+
+.eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brass);
 }
-.hcopy,
-.rev2,
-.photo {
+
+.hero-copy h1 {
+  text-shadow: 0 4px 32px rgba(0, 0, 0, 0.72);
+}
+
+.hero-lede {
+  margin-top: 18px;
+  color: rgba(236, 234, 228, 0.9);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.78);
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+  margin-top: 28px;
+}
+
+.hero-meta {
+  margin-top: 18px;
+  font-size: 0.84rem;
+  color: rgba(236, 234, 228, 0.74);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* Second reveal inside the open prime glass — hairline darkroom rule */
+.hero-reveal {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate3d(-50%, -50%, 0);
+  z-index: 3;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(88vw, 560px);
+  padding: 20px 18px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(17, 17, 16, 0.56) 0%,
+    rgba(17, 17, 16, 0.18) 65%,
+    transparent 90%
+  );
   will-change: transform, opacity;
+}
+
+.reveal-rule {
+  width: 68px;
+  height: 1px;
+  background: rgba(226, 164, 79, 0.7);
+}
+
+.reveal-line {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: clamp(2.1rem, 4.6vw, 3.4rem);
+  font-weight: 500;
+  line-height: 1.08;
+  color: var(--ink);
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.75);
+}
+
+.reveal-specs {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brass);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+}
+
+.spec-sep {
+  opacity: 0.5;
+}
+
+/* Bottom engraved f-stop readout + focus throw bar */
+.fstop-bar {
+  position: absolute;
+  bottom: 24px;
+  left: var(--gutter);
+  right: var(--gutter);
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.fstop-readout {
+  white-space: nowrap;
+}
+
+.fstop-readout strong {
+  color: var(--brass);
+  font-weight: 600;
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-throw {
+  flex: 1;
+  max-width: 240px;
+  height: 1.5px;
+  background: rgba(236, 234, 228, 0.14);
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.focus-throw-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--brass);
+  transform-origin: left center;
+  transform: scaleX(0.03);
+}
+
+.scroll-cue {
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 720px) {
+  .hero-pin {
+    height: 190vh;
+  }
+
+  .aperture-stage {
+    width: min(90vw, 410px);
+  }
+
+  .focus-throw {
+    max-width: 96px;
+  }
+
+  .fstop-bar {
+    bottom: 16px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-pin {
+    height: auto;
+  }
+
+  .hero-stick {
+    position: relative;
+    top: 0;
+    height: 92vh;
+  }
+
+  .hero-reveal,
+  .focus-throw,
+  .scroll-cue {
+    display: none;
+  }
 }
 </style>

@@ -1,18 +1,13 @@
 package com.devparadise.aperturex
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.view.Surface
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -39,19 +34,24 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val producers = mutableMapOf<Long, TextureRegistry.SurfaceProducer>()
     private val roiExecutor = Executors.newSingleThreadExecutor()
+    private val intentExecutor = Executors.newSingleThreadExecutor()
     private var intentChannel: MethodChannel? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val bytes = readImageBytesFromIntent(intent)
-        if (bytes != null) {
-            intentChannel?.invokeMethod("onImageReceived", bytes)
+        readImageBytesFromIntentAsync(intent) { bytes ->
+            if (bytes != null) {
+                intentChannel?.invokeMethod("onImageReceived", bytes)
+            }
         }
     }
 
-    private fun readImageBytesFromIntent(intent: Intent?): ByteArray? {
-        if (intent == null) return null
+    private fun readImageBytesFromIntentAsync(intent: Intent?, onResult: (ByteArray?) -> Unit) {
+        if (intent == null) {
+            onResult(null)
+            return
+        }
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
             Intent.ACTION_SEND -> {
@@ -64,12 +64,18 @@ class MainActivity : FlutterActivity() {
             }
             else -> null
         }
-        if (uri == null) return null
-        return try {
-            contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (t: Throwable) {
-            NativeLog.record("Failed to read image bytes from intent URI: $uri", t, level = "warning")
-            null
+        if (uri == null) {
+            onResult(null)
+            return
+        }
+        intentExecutor.execute {
+            val bytes = try {
+                contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            } catch (t: Throwable) {
+                NativeLog.record("Failed to read image bytes from intent URI: $uri", t, level = "warning")
+                null
+            }
+            runOnUiThread { onResult(bytes) }
         }
     }
 
@@ -114,40 +120,6 @@ class MainActivity : FlutterActivity() {
             }
         } catch (t: Throwable) {
             NativeLog.record("enableHighRefreshRate failed", t, level = "warning")
-        }
-    }
-
-    /// Requests READ_EXTERNAL_STORAGE on Android 10 (API 29) through Android 12L (API 32),
-    // where scoped storage is not yet the default and the photo_manager plugin needs
-    // this permission to read the media store. On Android 13+ (API 33),
-    // READ_MEDIA_IMAGES is requested by the photo_manager plugin via
-    // requestPermissionExtend().
-    private fun requestStoragePermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT <= 32) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_EXTERNAL_STORAGE
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
-                    REQUEST_STORAGE_PERMISSION
-                )
-            }
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_STORAGE_PERMISSION) {
-            if (grantResults.isEmpty() || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
-                NativeLog.record("Storage permission denied", level = "warning")
-            }
         }
     }
 
@@ -218,8 +190,9 @@ class MainActivity : FlutterActivity() {
         inChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getInitialImage" -> {
-                    val bytes = readImageBytesFromIntent(intent)
-                    result.success(bytes)
+                    readImageBytesFromIntentAsync(intent) { bytes ->
+                        result.success(bytes)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -396,6 +369,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         intentChannel = null
         roiExecutor.shutdown()
+        intentExecutor.shutdown()
         for (producer in producers.values) producer.release()
         producers.clear()
         super.onDestroy()
@@ -411,7 +385,6 @@ class MainActivity : FlutterActivity() {
         private const val NATIVE_CHANNEL = "aperturex/native_log"
         private const val INTENT_CHANNEL = "aperturex/incoming_intent"
         private const val EXPORT_CHANNEL = "aperturex/background_export"
-        private const val REQUEST_STORAGE_PERMISSION = 1001
 
         init {
             System.loadLibrary("rust_lib_aperturex")

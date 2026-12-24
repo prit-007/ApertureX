@@ -11,22 +11,29 @@ import 'package:aperturex/src/rust/frb_generated.dart';
 /// Mocks the blur API so [AiPluginNotifier] can sync plugins to the engine
 /// without a native Rust library in unit tests.
 class _AiPluginBlurApi extends Fake implements RustLibApi {
+  final List<(String, String)> syncCalls = [];
+
   @override
   Future<bool> crateApiBlurSetActiveMlModel({
     required String task,
     required String path,
-  }) async =>
-      true;
+  }) async {
+    syncCalls.add((task, path));
+    return true;
+  }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late _AiPluginBlurApi mockApi;
 
   setUpAll(() {
-    RustLib.initMock(api: _AiPluginBlurApi());
+    mockApi = _AiPluginBlurApi();
+    RustLib.initMock(api: mockApi);
   });
 
   setUp(() {
+    mockApi.syncCalls.clear();
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -253,6 +260,38 @@ void main() {
       addTearDown(container.dispose);
       final available = container.read(aiDenoiseAvailableProvider);
       expect(available, isFalse);
+    });
+
+    test('drops stale active plugin IDs on launch and clears engine slot', () async {
+      const builtin = AiPluginModel(
+        id: 'builtin-saliency',
+        name: 'ApertureX On-Device Saliency',
+        description: 'Default saliency model.',
+        author: 'ApertureX Core',
+        task: AiTask.subjectSegmentation,
+        sourceUrl: 'https://github.com/prit-007/ApertureX',
+        inputWidth: 512,
+        inputHeight: 512,
+        isBuiltIn: true,
+        isInstalled: true,
+        isEnabled: true,
+      );
+      SharedPreferences.setMockInitialValues({
+        'aperturex_installed_ai_plugins': jsonEncode([
+          builtin.toJson(),
+        ]),
+        'aperturex_active_ai_plugin_per_task':
+            '${AiTask.depthEstimation.index}:missing-depth-plugin',
+      });
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(aiPluginProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final state = container.read(aiPluginProvider);
+      expect(state.activePluginPerTask.containsKey(AiTask.depthEstimation), isFalse);
+      expect(mockApi.syncCalls, contains(('depth', '')));
     });
   });
 }

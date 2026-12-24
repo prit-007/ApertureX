@@ -143,10 +143,9 @@ pub fn decode_jpeg_level(jpeg: Vec<u8>, target_long: u32) -> Result<DecodedLevel
 /// Decodes a JPEG and returns the RGBA pixels inside the given region of
 /// interest (ROI).
 ///
-/// Current implementation decodes with `zune-jpeg` and crops the requested region,
-/// immediately dropping the full-frame buffer before returning so only the ROI
-/// buffer is retained. Native platform decoders (`BitmapRegionDecoder` on Android /
-/// `CGImageSource` on iOS) can replace this decode+crop path in future iterations.
+/// Caches the most recently decoded full-frame JPEG (keyed by length + head/tail
+/// FNV-1a hash) so multi-tile zoom fetches on desktop crop instantaneously
+/// instead of re-decoding the entire JPEG once per tile.
 pub fn decode_jpeg_roi(
     jpeg: Vec<u8>,
     x: u32,
@@ -154,9 +153,48 @@ pub fn decode_jpeg_roi(
     width: u32,
     height: u32,
 ) -> Result<RgbaImage, String> {
-    let img = decode::decode_rgba(&jpeg)?;
-    let cropped =
-        decode::crop_rgba_owned(img, x as usize, y as usize, width as usize, height as usize)?;
+    use std::hash::{Hash, Hasher};
+    use std::sync::{Arc, LazyLock, Mutex};
+
+    type CachedJpeg = (u64, usize, Arc<decode::DecodedImage>);
+    static LAST_JPEG: LazyLock<Mutex<Option<CachedJpeg>>> = LazyLock::new(|| Mutex::new(None));
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    jpeg.len().hash(&mut hasher);
+    let head_len = jpeg.len().min(4096);
+    jpeg[..head_len].hash(&mut hasher);
+    if jpeg.len() > 4096 {
+        let tail_start = jpeg.len().saturating_sub(4096);
+        jpeg[tail_start..].hash(&mut hasher);
+    }
+    let key = hasher.finish();
+    let len = jpeg.len();
+
+    let img = {
+        let cached = LAST_JPEG.lock().ok().and_then(|guard| {
+            guard
+                .as_ref()
+                .filter(|(k, l, _)| *k == key && *l == len)
+                .map(|(_, _, img)| Arc::clone(img))
+        });
+        if let Some(hit) = cached {
+            hit
+        } else {
+            let decoded = Arc::new(decode::decode_rgba(&jpeg)?);
+            if let Ok(mut guard) = LAST_JPEG.lock() {
+                *guard = Some((key, len, Arc::clone(&decoded)));
+            }
+            decoded
+        }
+    };
+
+    let cropped = decode::crop_rgba(
+        &img,
+        x as usize,
+        y as usize,
+        width as usize,
+        height as usize,
+    )?;
     Ok(RgbaImage {
         width: cropped.width as u32,
         height: cropped.height as u32,

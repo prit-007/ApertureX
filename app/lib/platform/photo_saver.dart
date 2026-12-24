@@ -179,12 +179,35 @@ class PhotoSaver {
       return file == null ? null : SavedToFile(file);
     }
 
-    if (!await sink.hasAccess()) await sink.requestAccess();
+    if (!await sink.hasAccess()) {
+      final granted = await sink.requestAccess();
+      if (!granted) {
+        axLog(
+          LogDomain.export,
+          'Gallery write access denied; attempting platform save',
+          level: LogLevel.warning,
+        );
+      }
+    }
     if (viaTemp) {
       final dir = await getTemporaryDirectory();
       final tempFile = File('${dir.path}/$suggestedFileName');
       await tempFile.writeAsBytes(bytes, flush: true);
-      await sink.putImage(tempFile.path);
+      try {
+        await sink.putImage(tempFile.path);
+      } finally {
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (e, st) {
+          axLog(
+            LogDomain.export,
+            'Failed to delete staged export temp file: $e',
+            level: LogLevel.warning,
+            error: '$e',
+            stack: '$st',
+          );
+        }
+      }
     } else {
       await sink.putImageBytes(bytes, name: name);
     }
