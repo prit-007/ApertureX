@@ -4,6 +4,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
@@ -107,8 +109,14 @@ class PluginUiSlot extends ConsumerWidget {
     ];
     try {
       await AxEngine.setActivePluginFormulas(jsonEncode(active));
-    } catch (_) {
-      // Ignored in pure widget tests when FRB is mocked without this endpoint.
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Sync active plugin formulas skipped: $e',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
     }
   }
 }

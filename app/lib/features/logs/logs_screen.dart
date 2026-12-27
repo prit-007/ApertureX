@@ -1,6 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:universal_io/io.dart';
 import 'dart:ui' show ImageFilter;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,7 +64,23 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
   static const _helpSeenKey = 'logs_help_seen';
 
   String? _domain; // null = all
+  String _query = '';
   bool _showGuide = false;
+
+  List<LogEntry> _filteredEntries(ActivityLog log) {
+    final q = _query.trim().toLowerCase();
+    return log.entries
+        .where((e) {
+          if (_domain != null && e.domain != _domain) return false;
+          if (q.isEmpty) return true;
+          return e.message.toLowerCase().contains(q) ||
+              e.domain.toLowerCase().contains(q) ||
+              (e.error?.toLowerCase().contains(q) ?? false);
+        })
+        .toList()
+        .reversed
+        .toList();
+  }
 
   @override
   void initState() {
@@ -83,27 +102,73 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
 
   void _copy() {
     final log = ref.read(activityLogProvider);
-    Clipboard.setData(ClipboardData(text: activityLogReport(log.entries)));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Log copied')));
+    final entries = _filteredEntries(log);
+    Clipboard.setData(ClipboardData(text: activityLogReport(entries)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Copied ${entries.length} log entries')),
+    );
   }
 
-  Future<void> _export() async {
+  Future<void> _exportToFile() async {
     final log = ref.read(activityLogProvider);
+    final entries = _filteredEntries(log);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final report = activityLogReport(entries);
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: 'Export Activity Log',
+        fileName: 'aperturex-activity-log.txt',
+        type: FileType.custom,
+        allowedExtensions: const ['txt', 'log'],
+        bytes: Uint8List.fromList(utf8.encode(report)),
+      );
+      if (savedUri != null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Exported to ${savedUri.path}')),
+        );
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final fallback = File('${dir.path}/aperturex-activity-log.txt');
+      await fallback.writeAsString(report, flush: true);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Exported to ${fallback.path}')),
+      );
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Log export failed: $e',
+        level: LogLevel.error,
+        error: '$e',
+        stack: '$st',
+      );
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> _share() async {
+    final log = ref.read(activityLogProvider);
+    final entries = _filteredEntries(log);
     final messenger = ScaffoldMessenger.of(context);
     try {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/aperturex-activity-log.txt');
-      await file.writeAsString(activityLogReport(log.entries), flush: true);
+      await file.writeAsString(activityLogReport(entries), flush: true);
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'text/plain')],
           subject: 'ApertureX activity log',
         ),
       );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Log share failed: $e',
+        level: LogLevel.error,
+        error: '$e',
+        stack: '$st',
+      );
+      messenger.showSnackBar(SnackBar(content: Text('Share failed: $e')));
     }
   }
 
@@ -124,7 +189,8 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
           ListenableBuilder(
             listenable: log,
             builder: (context, _) => IconButton(
-              tooltip: 'Copy log',
+              key: const Key('logs-copy-all-btn'),
+              tooltip: 'Copy filtered logs',
               onPressed: log.isEmpty ? null : _copy,
               icon: const Icon(Icons.copy_all),
             ),
@@ -132,8 +198,18 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
           ListenableBuilder(
             listenable: log,
             builder: (context, _) => IconButton(
-              tooltip: 'Export log',
-              onPressed: log.isEmpty ? null : _export,
+              key: const Key('logs-export-btn'),
+              tooltip: 'Export log file',
+              onPressed: log.isEmpty ? null : _exportToFile,
+              icon: const Icon(Icons.save_alt_outlined),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: log,
+            builder: (context, _) => IconButton(
+              key: const Key('logs-share-btn'),
+              tooltip: 'Share log',
+              onPressed: log.isEmpty ? null : _share,
               icon: const Icon(Icons.ios_share),
             ),
           ),
@@ -160,6 +236,18 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
   Widget _feed(BuildContext context, ActivityLog log, ColorScheme scheme) {
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Insets.sm, Insets.xs, Insets.sm, 0),
+          child: TextField(
+            key: const Key('logs-search-field'),
+            onChanged: (v) => setState(() => _query = v),
+            decoration: const InputDecoration(
+              hintText: 'Search logs…',
+              prefixIcon: Icon(Icons.search, size: 18),
+              isDense: true,
+            ),
+          ),
+        ),
         SizedBox(
           height: 48,
           child: ListView(
@@ -177,12 +265,7 @@ class _LogsScreenState extends ConsumerState<LogsScreen> {
           child: ListenableBuilder(
             listenable: log,
             builder: (context, _) {
-              final all = log.entries;
-              final entries = all
-                  .where((e) => _domain == null || e.domain == _domain)
-                  .toList()
-                  .reversed
-                  .toList();
+              final entries = _filteredEntries(log);
               if (entries.isEmpty) {
                 return const EmptyState(
                   icon: Icons.receipt_long_outlined,
@@ -258,18 +341,48 @@ class _EntryTileState extends State<_EntryTile> {
           onTap: _hasDetail
               ? () => setState(() => _expanded = !_expanded)
               : null,
+          onLongPress: () {
+            Clipboard.setData(
+              ClipboardData(text: activityLogReport([entry])),
+            );
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Entry copied')),
+            );
+          },
           leading: Icon(
             _levelIcon(entry.level),
             color: _levelColor(entry.level, scheme),
             size: 20,
           ),
-          trailing: _hasDetail
-              ? Icon(
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                key: Key('log-copy-entry-${entry.time.microsecondsSinceEpoch}'),
+                tooltip: 'Copy this log',
+                visualDensity: VisualDensity.compact,
+                iconSize: 16,
+                icon: Icon(
+                  Icons.content_copy_outlined,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onPressed: () {
+                  Clipboard.setData(
+                    ClipboardData(text: activityLogReport([entry])),
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Entry copied')),
+                  );
+                },
+              ),
+              if (_hasDetail)
+                Icon(
                   _expanded ? Icons.unfold_less : Icons.unfold_more,
                   size: 18,
                   color: scheme.onSurfaceVariant,
-                )
-              : null,
+                ),
+            ],
+          ),
           title: Text(entry.message, style: theme.textTheme.bodyMedium),
           subtitle: Row(
             children: [
