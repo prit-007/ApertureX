@@ -6,6 +6,7 @@ import '../../core/haptics.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/muted_parameters.dart';
 import '../../edit/parameter.dart';
+import '../../edit/pinned_tools_provider.dart';
 import '../../edit/recipe_controller.dart';
 import '../../features/ai_plugins/ai_plugin_model.dart';
 import '../../features/ai_plugins/ai_plugin_store.dart';
@@ -48,6 +49,9 @@ class ParameterControl extends ConsumerWidget {
     // Precision gear (#71): while two fingers are on screen every readout
     // gains a decimal and the track shows its fine-mode badge.
     final precise = ref.watch(precisionGearProvider.select(precisionEngaged));
+    final isPinned = ref.watch(
+      pinnedToolsProvider.select((list) => list.contains(parameter)),
+    );
 
     final isAiDenoise = parameter == Parameter.aiDenoise;
     final aiDenoiseModelAvailable = isAiDenoise
@@ -197,6 +201,32 @@ class ParameterControl extends ConsumerWidget {
                   }
                   notifier.update(parameter, v);
                 },
+              ),
+              IconButton(
+                key: Key('param-pin-${parameter.name}'),
+                tooltip: isPinned ? 'Unpin from My Dock' : 'Pin to My Dock',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(28, 28),
+                ),
+                onPressed: aiGated
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        ref
+                            .read(pinnedToolsProvider.notifier)
+                            .togglePin(parameter);
+                      },
+                icon: Icon(
+                  isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  size: 13,
+                  color: isPinned
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant.withValues(alpha: 0.45),
+                ),
               ),
               IconButton(
                 key: Key('param-jog-dial-${parameter.name}'),
@@ -774,6 +804,14 @@ class _TrackPainter extends CustomPainter {
             Color(0xFFFF5E73),
           ],
         ),
+      Parameter.exposure ||
+      Parameter.shadows ||
+      Parameter.highlights ||
+      Parameter.whites ||
+      Parameter.blacks =>
+        const LinearGradient(
+          colors: [Color(0xFF232327), Color(0xFF56565E), Color(0xFFDAD7CE)],
+        ),
       _ => null,
     };
   }
@@ -784,7 +822,7 @@ class _TrackPainter extends CustomPainter {
     const trackH = 3.0;
     final railRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(0, cy - trackH / 2, size.width, trackH),
-      const Radius.circular(trackH / 2),
+      const Radius.circular(1.5),
     );
 
     final gradient = _semanticGradient();
@@ -800,20 +838,42 @@ class _TrackPainter extends CustomPainter {
       );
     }
 
+    // Graduated darkroom tick ruler along the lower edge of the rail
+    const tickCount = 20;
+    final tickPaint = Paint()
+      ..color = scheme.onSurfaceVariant.withValues(alpha: 0.28)
+      ..strokeWidth = 1.0;
+    for (var i = 0; i <= tickCount; i++) {
+      final tx = (i / tickCount) * size.width;
+      final isMajor = i % 5 == 0;
+      canvas.drawLine(
+        Offset(tx, cy + 4.5),
+        Offset(tx, cy + (isMajor ? 9.5 : 7.0)),
+        tickPaint,
+      );
+    }
+
     // Neutral graduation notch / center detent marker
     final nx = math.neutralFraction * size.width;
     canvas.drawLine(
-      Offset(nx, cy - 6.5),
-      Offset(nx, cy + 6.5),
+      Offset(nx, cy - 7.0),
+      Offset(nx, cy + 9.5),
       Paint()
-        ..color = scheme.onSurfaceVariant.withValues(alpha: 0.65)
-        ..strokeWidth = 1.5
+        ..color = scheme.onSurfaceVariant.withValues(alpha: 0.72)
+        ..strokeWidth = 1.4
         ..strokeCap = StrokeCap.round,
     );
 
-    // Active fill between neutral and the current value (dimmed while muted)
+    // Active fill between neutral and the current value (dimmed while muted).
+    // Hue-spectrum controls (temperature, tint, vibrance, saturation) rely on
+    // their full-spectrum gradient rail + playhead needle instead of an overlay fill.
     final accent = muted ? scheme.surfaceContainerHighest : scheme.primary;
-    if (gradient == null) {
+    final isSpectrumControl = !muted &&
+        (parameter == Parameter.temperature ||
+            parameter == Parameter.tint ||
+            parameter == Parameter.vibrance ||
+            parameter == Parameter.saturation);
+    if (!isSpectrumControl) {
       final (start, end) = math.fillRange(value);
       canvas.drawLine(
         Offset(start * size.width, cy),
@@ -825,46 +885,50 @@ class _TrackPainter extends CustomPainter {
       );
     }
 
-    // Thumb position & dimensions
+    // Precision vertical darkroom playhead needle
     final thumbX = (math.fractionOf(value) * size.width)
-        .clamp(7.0, size.width - 7.0);
-    final thumbRadius = isDragging ? 9.0 : 7.0;
+        .clamp(4.0, size.width - 4.0);
     final isModified = value != math.spec.neutral;
+    final needleW = isDragging ? 4.5 : 3.5;
+    final needleH = isDragging ? 20.0 : 16.0;
 
-    // Touch feedback glow halo while scrubbing
     if (isDragging && !muted) {
-      canvas.drawCircle(
-        Offset(thumbX, cy),
-        15.0,
-        Paint()..color = accent.withValues(alpha: 0.18),
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(thumbX, cy), width: 12, height: 24),
+          const Radius.circular(4),
+        ),
+        Paint()..color = accent.withValues(alpha: 0.16),
       );
     }
 
-    // Crisp studio thumb (zero MaskFilter.blur per-frame overhead)
-    canvas.drawCircle(
-      Offset(thumbX, cy),
-      thumbRadius,
+    // Dark casing behind playhead needle for contrast over tonal gradients
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(thumbX, cy),
+          width: needleW + 3,
+          height: needleH + 2,
+        ),
+        const Radius.circular(2.5),
+      ),
       Paint()..color = scheme.surfaceContainerLowest,
     );
-    canvas.drawCircle(
-      Offset(thumbX, cy),
-      thumbRadius,
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(thumbX, cy),
+          width: needleW,
+          height: needleH,
+        ),
+        const Radius.circular(2),
+      ),
       Paint()
         ..color = muted
             ? scheme.outline
-            : (isModified ? accent : scheme.onSurface)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = isDragging ? 2.2 : 1.75,
+            : (isModified || isDragging ? accent : scheme.onSurface),
     );
-
-    // Inner indicator dot if modified
-    if (isModified && !muted) {
-      canvas.drawCircle(
-        Offset(thumbX, cy),
-        2.3,
-        Paint()..color = accent,
-      );
-    }
   }
 
   @override

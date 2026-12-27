@@ -19,6 +19,7 @@ import '../../features/video/video_editor_screen.dart';
 import '../../l10n/app_strings.dart';
 import '../../viewport/split_compare.dart';
 import '../../viewport/wiper_compare.dart';
+import 'desktop_workspace_home.dart' show recordDesktopRecentFile;
 
 /// Wraps [child] with native macOS/desktop [PlatformMenuBar] when running on
 /// desktop targets (macOS, Linux, Windows).
@@ -70,6 +71,10 @@ class DesktopMenuBar extends ConsumerWidget {
                 try {
                   final picked = await FilePicker.pickFile(type: FileType.image);
                   if (picked != null) {
+                    final path = picked.path;
+                    if (path != null && path.isNotEmpty) {
+                      await recordDesktopRecentFile(path);
+                    }
                     final bytes = await picked.readAsBytes();
                     rootNavigatorKey.currentState?.push(
                       MaterialPageRoute<void>(builder: (_) => EditorScreen(imageBytes: bytes)),

@@ -12,11 +12,16 @@ import 'design_tokens.dart';
 class AppTheme {
   const AppTheme._();
 
-  static const Color seed = Color(0xFF3898FF);
+  static const Color seed = Color(0xFFE2A44F);
 
   static ThemeData light([ColorScheme? dynamic]) => _build(
     _neutralize(
-      dynamic ?? ColorScheme.fromSeed(seedColor: seed),
+      dynamic ??
+          ColorScheme.fromSeed(
+            seedColor: seed,
+            primary: const Color(0xFFA66D1B),
+            onPrimary: const Color(0xFFFFFFFF),
+          ),
       Brightness.light,
     ),
     Brightness.light,
@@ -25,7 +30,12 @@ class AppTheme {
   static ThemeData dark([ColorScheme? dynamic]) => _build(
     _neutralize(
       dynamic ??
-          ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
+          ColorScheme.fromSeed(
+            seedColor: seed,
+            brightness: Brightness.dark,
+            primary: seed,
+            onPrimary: const Color(0xFF17120A),
+          ),
       Brightness.dark,
     ),
     Brightness.dark,
@@ -228,28 +238,28 @@ class AppTheme {
   static ColorScheme _neutralize(ColorScheme s, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return s.copyWith(
-      surface: dark ? const Color(0xFF0A0A0B) : const Color(0xFFF6F6F7),
-      onSurface: dark ? const Color(0xFFF0F0F2) : const Color(0xFF18181B),
+      surface: dark ? const Color(0xFF0E0E0F) : const Color(0xFFF4F2ED),
+      onSurface: dark ? const Color(0xFFECEAE4) : const Color(0xFF181715),
       onSurfaceVariant: dark
-          ? const Color(0xFFA6A6AD)
-          : const Color(0xFF52525B),
+          ? const Color(0xFFA19D94)
+          : const Color(0xFF5A5750),
       surfaceContainerLowest: dark
-          ? const Color(0xFF050506)
+          ? const Color(0xFF080809)
           : const Color(0xFFFFFFFF),
       surfaceContainerLow: dark
-          ? const Color(0xFF111113)
-          : const Color(0xFFF0F0F2),
+          ? const Color(0xFF151517)
+          : const Color(0xFFECE9E2),
       surfaceContainer: dark
-          ? const Color(0xFF17171A)
-          : const Color(0xFFE9E9EC),
+          ? const Color(0xFF19191B)
+          : const Color(0xFFE4E0D8),
       surfaceContainerHigh: dark
-          ? const Color(0xFF1F1F23)
-          : const Color(0xFFE2E2E6),
+          ? const Color(0xFF212124)
+          : const Color(0xFFDDD8CF),
       surfaceContainerHighest: dark
-          ? const Color(0xFF28282D)
-          : const Color(0xFFD9D9DF),
-      outline: dark ? const Color(0xFF3E3E46) : const Color(0xFFB8B8C2),
-      outlineVariant: dark ? const Color(0xFF2B2B31) : const Color(0xFFD2D2DA),
+          ? const Color(0xFF2A2A2E)
+          : const Color(0xFFD4CFC5),
+      outline: dark ? const Color(0xFF3E3E44) : const Color(0xFFB5B0A6),
+      outlineVariant: dark ? const Color(0xFF2C2C32) : const Color(0xFFCCC7BD),
     );
   }
 }
