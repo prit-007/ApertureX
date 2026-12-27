@@ -650,9 +650,11 @@ class _AppShellState extends ConsumerState<AppShell> {
               final isLandscape = size.width > size.height;
               final widthClass = windowSizeClassFor(constraints.maxWidth);
               final hinge = hingeBoundsOf(context);
-              final wide = hinge != null ||
-                  widthClass != WindowSizeClass.compact ||
-                  (isLandscape && size.width >= 560);
+              final hHinge = horizontalHingeBoundsOf(context);
+              final wide = hHinge == null &&
+                  (hinge != null ||
+                      widthClass != WindowSizeClass.compact ||
+                      (isLandscape && size.width >= 560));
               final canvas = Stack(
                 children: [
                   Positioned.fill(child: _canvas()),
@@ -857,6 +859,41 @@ class _AppShellState extends ConsumerState<AppShell> {
                       Expanded(child: canvas),
                       if (hinge != null) SizedBox(width: hinge.width),
                       if (!placeLeft) sidebarPane,
+                    ],
+                  ),
+                );
+              }
+
+              // Flip / horizontal-fold tabletop flex mode: canvas above the fold,
+              // Lightroom controls below the fold seam.
+              if (hHinge != null) {
+                final topHeight = (hHinge.top - (size.height - constraints.maxHeight))
+                    .clamp(120.0, constraints.maxHeight * 0.65);
+                return Material(
+                  color: scheme.surface,
+                  child: Column(
+                    children: [
+                      SizedBox(height: topHeight, child: canvas),
+                      SizedBox(height: hHinge.height),
+                      Expanded(
+                        child: SafeArea(
+                          top: false,
+                          bottom: true,
+                          child: Column(
+                            children: [
+                              if (hasHistogram)
+                                _HistogramDrawer(
+                                  open: _histogramOpen,
+                                  setOpen: (v) =>
+                                      setState(() => _histogramOpen = v),
+                                ),
+                              const Expanded(
+                                child: RepaintBoundary(child: LightroomShell()),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 );
