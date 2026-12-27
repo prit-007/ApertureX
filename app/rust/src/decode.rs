@@ -569,4 +569,30 @@ mod tests {
             "expected red at bottom-right"
         );
     }
+
+    #[test]
+    fn sony_ilce6000_orientation_8_decodes_upright_if_present() {
+        let p = "/mnt/e/Images/Avenger_16_10_2025_(Lalpari)/DSC04848.JPG";
+        if !std::path::Path::new(p).exists() {
+            return;
+        }
+        let bytes = std::fs::read(p).unwrap();
+        let orient = crate::exif::parse_orientation(&bytes);
+        let dims = crate::api::decode::jpeg_dimensions(bytes.clone()).unwrap();
+        let dec = decode_rgba(&bytes).unwrap();
+        assert_eq!(orient, Some(8));
+        assert_eq!((dims.width, dims.height), (4000, 6000));
+        assert_eq!((dec.width, dec.height), (4000, 6000));
+
+        let handle = crate::preview::open_jpeg(bytes, 1024).unwrap();
+        let base = crate::api::preview::preview_base(
+            handle,
+            crate::api::preview::PreviewBaseSpec::default(),
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        assert_eq!((base.width, base.height), (683, 1024));
+        crate::preview::close(handle);
+    }
 }

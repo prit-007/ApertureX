@@ -883,4 +883,31 @@ mod tests {
         .unwrap();
         assert_ne!(buf, before);
     }
+
+    #[test]
+    fn finish_export_frame_applies_active_formulas_matching_preview() {
+        let src = vec![100u8, 120, 140, 255, 80, 90, 100, 255];
+        crate::formula::set_active_formulas(
+            r#"[{"expr":"clamp(luma + 0.2, 0.0, 1.0)","params":{}}]"#,
+        )
+        .unwrap();
+
+        let mut expected = src.clone();
+        crate::formula::apply_active_formulas(&mut expected, 2, 1).unwrap();
+
+        let exported = finish_export_frame(
+            ExportFrame {
+                rgba: src,
+                width: 2,
+                height: 1,
+            },
+            crate::export_options::SharpenFor::None,
+            crate::export_options::SharpenAmount::Low,
+            0,
+            [0, 0, 0, 255],
+        );
+        crate::formula::set_active_formulas("[]").unwrap();
+
+        assert_eq!(exported.rgba, expected);
+    }
 }

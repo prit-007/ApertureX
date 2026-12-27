@@ -570,4 +570,21 @@ void main() {
       expect(find.byKey(const Key('plugin-ctrl-plugin_b-strength')), findsOneWidget);
     },
   );
+
+  test('Community AI models #1, #2, #3, #5, #6 have direct FOSS .onnx URLs and SHA-256', () {
+    expect(kCommunityAiPlugins.any((p) => p.id == 'rmbg-1.4'), isFalse);
+    for (final id in const [
+      'depth-anything-v2-small',
+      'isnet-general-use',
+      'mobilesam',
+      'nafnet-denoise',
+      'scunet-color',
+    ]) {
+      final model = kCommunityAiPlugins.firstWhere((p) => p.id == id);
+      expect(model.downloadUrl, isNotNull);
+      expect(model.downloadUrl, endsWith('.onnx'));
+      expect(model.sha256, isNotNull);
+      expect(model.sha256!.length, 64);
+    }
+  });
 }
