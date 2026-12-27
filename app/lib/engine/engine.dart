@@ -1226,6 +1226,11 @@ class AxEngine {
         paramsJson: paramsJson,
       );
 
+  /// Registers active `PluginKind.formula` entries for automatic live preview
+  /// and full-res export evaluation in Rust.
+  static Future<int> setActivePluginFormulas(String formulasJson) =>
+      rust_plugin_exec.pluginSetActiveFormulas(formulasJson: formulasJson);
+
   /// Computes a depth-map confidence score in `[0.0, 1.0]`.
   ///
   /// Higher values indicate the depth map is reliable (textured scene).

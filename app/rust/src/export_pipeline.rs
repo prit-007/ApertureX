@@ -326,8 +326,14 @@ pub fn finish_export_frame(
     border_px: u32,
     border_rgba: [u8; 4],
 ) -> ExportFrame {
+    let mut rgba_in = frame.rgba;
+    let _ = crate::formula::apply_active_formulas(
+        &mut rgba_in,
+        frame.width as usize,
+        frame.height as usize,
+    );
     let (rgba, nw, nh) = crate::export_options::finish_8bit(
-        frame.rgba,
+        rgba_in,
         frame.width as usize,
         frame.height as usize,
         sharpen,

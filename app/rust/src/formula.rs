@@ -2,7 +2,61 @@
 //! modular `PluginKind.formula` plugins.
 
 use rayon::prelude::*;
+use serde::Deserialize;
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+#[derive(Debug, Clone, Deserialize)]
+struct ActiveFormulaEntry {
+    expr: String,
+    #[serde(default)]
+    params: HashMap<String, f32>,
+}
+
+static ACTIVE_FORMULAS: LazyLock<Mutex<Vec<ActiveFormulaEntry>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
+
+/// Replaces the active plugin math formulas evaluated during live preview & export.
+pub fn set_active_formulas(formulas_json: &str) -> Result<usize, String> {
+    let entries: Vec<ActiveFormulaEntry> = if formulas_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(formulas_json)
+            .map_err(|e| format!("Invalid active formulas JSON: {e}"))?
+    };
+    for entry in &entries {
+        CompiledFormula::compile(&entry.expr)?;
+    }
+    let count = entries.len();
+    if let Ok(mut guard) = ACTIVE_FORMULAS.lock() {
+        *guard = entries;
+    }
+    Ok(count)
+}
+
+pub fn has_active_formulas() -> bool {
+    ACTIVE_FORMULAS
+        .lock()
+        .map(|g| !g.is_empty())
+        .unwrap_or(false)
+}
+
+/// Applies all currently active plugin math formulas to an RGBA8 frame.
+pub fn apply_active_formulas(rgba: &mut [u8], width: usize, height: usize) -> Result<(), String> {
+    let snapshot: Vec<ActiveFormulaEntry> = match ACTIVE_FORMULAS.lock() {
+        Ok(guard) => {
+            if guard.is_empty() {
+                return Ok(());
+            }
+            guard.clone()
+        }
+        Err(_) => return Ok(()),
+    };
+    for entry in &snapshot {
+        apply_formula_rgba(rgba, width, height, &entry.expr, &entry.params)?;
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone)]
 enum Expr {
@@ -459,5 +513,22 @@ mod tests {
             corner < center,
             "Corner ({corner}) must be darker than center ({center})"
         );
+    }
+
+    #[test]
+    fn active_formulas_registry_applies_and_clears() {
+        let count = set_active_formulas(
+            r#"[{"expr":"clamp(luma + boost, 0.0, 1.0)","params":{"boost":0.25}}]"#,
+        )
+        .unwrap();
+        assert_eq!(count, 1);
+        assert!(has_active_formulas());
+
+        let mut buf = vec![100, 100, 100, 255];
+        apply_active_formulas(&mut buf, 1, 1).unwrap();
+        assert!(buf[0] > 150, "Expected lifted luma, got {}", buf[0]);
+
+        assert_eq!(set_active_formulas("[]").unwrap(), 0);
+        assert!(!has_active_formulas());
     }
 }

@@ -89,3 +89,10 @@ pub fn plugin_run_pipeline(
         height: out_h,
     })
 }
+
+/// Registers active `PluginKind.formula` entries for automatic live preview
+/// and full-res export evaluation.
+pub fn plugin_set_active_formulas(formulas_json: String) -> Result<u32, String> {
+    let count = crate::formula::set_active_formulas(&formulas_json)?;
+    Ok(count as u32)
+}

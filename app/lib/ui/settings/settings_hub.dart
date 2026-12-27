@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
+import '../../features/ai_plugins/plugin_builder_screen.dart';
 import '../../l10n/app_strings.dart';
+import 'workspace_customizer_screen.dart';
 import 'settings_about_sheet.dart';
 import 'settings_ai_sheet.dart';
 import 'settings_export_defaults_sheet.dart';
@@ -75,6 +77,32 @@ class SettingsHub extends ConsumerWidget {
             title: s.workspaceAndShell,
             subtitle: s.workspaceAndShellDesc,
             onTap: () => SettingsShellSheet.show(context),
+          ),
+          _categoryTile(
+            context,
+            icon: Icons.tune_outlined,
+            title: 'Customize Workspace Controls',
+            subtitle: 'Show, hide, or pin any slider or plugin control',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const WorkspaceCustomizerScreen(),
+                ),
+              );
+            },
+          ),
+          _categoryTile(
+            context,
+            icon: Icons.extension_outlined,
+            title: 'Plugin & Control Studio',
+            subtitle: 'Build custom math formulas or AI .onnx plugins',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PluginBuilderScreen(),
+                ),
+              );
+            },
           ),
           _categoryTile(
             context,

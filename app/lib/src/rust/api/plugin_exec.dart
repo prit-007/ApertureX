@@ -66,6 +66,13 @@ Future<PluginImageResult> pluginRunPipeline({
   paramsJson: paramsJson,
 );
 
+/// Registers active `PluginKind.formula` entries for automatic live preview
+/// and full-res export evaluation.
+Future<int> pluginSetActiveFormulas({required String formulasJson}) => RustLib
+    .instance
+    .api
+    .crateApiPluginExecPluginSetActiveFormulas(formulasJson: formulasJson);
+
 /// Returned image buffer with potentially updated dimensions (e.g. from
 /// `upscale` or `expand` canvas plugins).
 class PluginImageResult {
