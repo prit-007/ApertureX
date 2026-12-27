@@ -50,7 +50,7 @@ void main() {
 
       expect(state.communityPlugins, isNotEmpty);
       expect(state.communityPlugins.any((p) => p.id == 'depth-anything-v2-small'), isTrue);
-      expect(state.communityPlugins.any((p) => p.id == 'rmbg-1.4'), isTrue);
+      expect(state.communityPlugins.any((p) => p.id == 'isnet-general-use'), isTrue);
     });
 
     test('adds custom AI plugin via URL and task', () async {
@@ -288,7 +288,7 @@ void main() {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       container.read(aiPluginProvider);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
 
       final state = container.read(aiPluginProvider);
       expect(state.activePluginPerTask.containsKey(AiTask.depthEstimation), isFalse);

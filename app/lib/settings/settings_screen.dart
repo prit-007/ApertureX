@@ -78,6 +78,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final s = AppStrings.of(context);
     final themeMode = ref.watch(themeModeProvider);
     final glassmorphic = ref.watch(glassmorphicUiProvider);
     final shell = ref.watch(shellPreferenceProvider);
@@ -486,8 +487,8 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 key: const Key('settings-workspace-customizer-tile'),
                 leading: const Icon(Icons.dashboard_customize_outlined),
-                title: const Text('Workspace & Controls'),
-                subtitle: const Text('Show, hide, or pin any built-in or plugin slider'),
+                title: Text(s.workspaceAndControls),
+                subtitle: Text(s.workspaceAndControlsDesc),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
@@ -501,8 +502,8 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 key: const Key('settings-plugin-builder-tile'),
                 leading: const Icon(Icons.build_circle_outlined),
-                title: const Text('Plugin & Control Studio'),
-                subtitle: const Text('Create custom AI, formula, or automation controls'),
+                title: Text(s.pluginAndControlStudio),
+                subtitle: Text(s.pluginAndControlStudioDesc),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.of(context).push(
