@@ -1,6 +1,6 @@
 [package]
 name = "rust_lib_aperturex"
-version = "4.5.2"
+version = "0.5.5"
 edition = "2021"
 
 [lib]

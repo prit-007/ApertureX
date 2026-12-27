@@ -4,7 +4,7 @@ All notable changes to ApertureX are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [4.5.2] - 2026-12-23
+## [0.5.5] - 2026-12-27
 
 Bug-fix release addressing upside-down camera images, Before/After alignment, stale preview/vignette/AI cache keys, crisp zoom, live export preview, ONNX plugin session caching, desktop gallery/export layout, and promotional site heroes.
 
@@ -17,7 +17,7 @@ Bug-fix release addressing upside-down camera images, Before/After alignment, st
 ### Changed
 - **Desktop Gallery & Calm Lightroom Export:** Added desktop `NavigationRail` and 7-column grid layout in `gallery_screen.dart` / `staggered_photo_grid.dart`, and streamlined `export_screen.dart` into a calmer Lightroom-style desktop split layout.
 - **Promotional Site Darkroom Redesign & Heroes:** Redesigned `site/` with warm charcoal/brass editorial typography, a strictly circular 1:1 rotating f-stop aperture dial (`f/16 → f/1.2`, zero blade clipping), parallel counter-scrolling marquee ribbons, and warm darkroom styling in `ScreensDemo.vue`.
-- Bumped application version to `4.5.2+13` and Rust crate `rust_lib_aperturex` to `4.5.2`.
+- Bumped application version to `0.5.5+13` and Rust crate `rust_lib_aperturex` to `0.5.5`.
 
 ## [4.5.1] - 2026-12-23
 
