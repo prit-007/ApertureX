@@ -44,6 +44,8 @@ class SnapseedDockSidebar extends ConsumerWidget {
     required this.hasHistogram,
     required this.histogramOpen,
     required this.onToggleHistogram,
+    this.onAutoTone,
+    this.autoToneBusy = false,
   });
 
   final GradeTool tool;
@@ -63,6 +65,8 @@ class SnapseedDockSidebar extends ConsumerWidget {
   final bool hasHistogram;
   final bool histogramOpen;
   final VoidCallback? onToggleHistogram;
+  final VoidCallback? onAutoTone;
+  final bool autoToneBusy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -104,6 +108,16 @@ class SnapseedDockSidebar extends ConsumerWidget {
                       Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
                       const SizedBox(height: 6),
                       // Tool Actions
+                      if (onAutoTone != null)
+                        _buildActionItem(
+                          key: const Key('snapseed-auto-tone-btn'),
+                          icon: Icons.auto_fix_high,
+                          label: autoToneBusy ? 'Balancing…' : 'Auto Tone',
+                          tooltip: '1-Tap Face-Aware Auto Tone',
+                          isSelected: autoToneBusy,
+                          onTap: autoToneBusy ? () {} : onAutoTone!,
+                          scheme: scheme,
+                        ),
                       _buildActionItem(
                         key: const Key('snapseed-tools-sheet-toggle'),
                         icon: Icons.grid_view,
