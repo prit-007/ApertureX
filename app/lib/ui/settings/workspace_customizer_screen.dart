@@ -127,19 +127,76 @@ class _WorkspaceCustomizerScreenState
             ),
             const SizedBox(height: Insets.xs),
             for (final plugin in pluginsWithControls)
-              for (final ctrl in plugin.controls)
-                SwitchListTile.adaptive(
-                  key: Key('customizer-plugin-${plugin.id}-${ctrl.id}'),
-                  title: Text('${plugin.name} · ${ctrl.label}'),
-                  subtitle: Text(
-                    'Section: ${plugin.uiPlacement?.lightroomSection ?? 'effects'}',
-                  ),
-                  value: uiState.isPluginControlVisible(plugin.id, ctrl.id),
-                  onChanged: (_) {
-                    HapticFeedback.selectionClick();
-                    uiNotifier.togglePluginControl(plugin.id, ctrl.id);
-                  },
+              Container(
+                key: Key('customizer-plugin-group-${plugin.id}'),
+                margin: const EdgeInsets.only(bottom: Insets.sm),
+                padding: const EdgeInsets.all(Insets.sm),
+                decoration: ProSurface.panel(
+                  scheme,
+                  borderRadius: Radii.smAll,
+                  color: scheme.surfaceContainerLow,
                 ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: ProSurface.pill(scheme, selected: true),
+                          child: Text(
+                            plugin.kind.name.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            plugin.name,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          plugin.uiPlacement?.lightroomSection ?? 'effects',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Insets.xs),
+                    for (final ctrl in plugin.controls)
+                      SwitchListTile.adaptive(
+                        key: Key('customizer-plugin-${plugin.id}-${ctrl.id}'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(ctrl.label),
+                        subtitle: Text(
+                          'Range [${ctrl.min}..${ctrl.max}]${ctrl.targetParameter != null ? ' → ${ctrl.targetParameter}' : ''}',
+                        ),
+                        value: uiState.isPluginControlVisible(
+                          plugin.id,
+                          ctrl.id,
+                        ),
+                        onChanged: (_) {
+                          HapticFeedback.selectionClick();
+                          uiNotifier.togglePluginControl(plugin.id, ctrl.id);
+                        },
+                      ),
+                  ],
+                ),
+              ),
             const Divider(height: Insets.xl),
           ],
 

@@ -29,6 +29,12 @@ class _MockPluginApi extends Fake implements RustLibApi {
     required String paramsJson,
   }) async =>
       '{}';
+
+  @override
+  Future<int> crateApiPluginExecPluginSetActiveFormulas({
+    required String formulasJson,
+  }) async =>
+      1;
 }
 
 void main() {
@@ -458,6 +464,110 @@ void main() {
         installed.any((p) => p.id == 'community-orton-glow' && p.isEnabled),
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    'Two plugins with identical controller IDs/labels stay isolated in scoped cards',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: ParameterPanel(section: RecipeSection.effects)),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      const pluginA = AiPluginModel(
+        id: 'plugin_a',
+        name: 'Plugin Alpha',
+        description: 'First',
+        author: 'User',
+        task: AiTask.neuralFilter,
+        sourceUrl: '',
+        kind: PluginKind.formula,
+        rustOutputType: RustOutputType.none,
+        formulaExpression: 'clamp(luma + strength * 0.1, 0.0, 1.0)',
+        uiPlacement: PluginUiPlacement(lightroomSection: 'effects'),
+        controls: [
+          AiPluginControl(
+            id: 'strength',
+            label: 'Strength',
+            min: 0,
+            max: 1,
+            defaultValue: 0.2,
+          ),
+        ],
+      );
+      const pluginB = AiPluginModel(
+        id: 'plugin_b',
+        name: 'Plugin Beta',
+        description: 'Second',
+        author: 'User',
+        task: AiTask.neuralFilter,
+        sourceUrl: '',
+        kind: PluginKind.formula,
+        rustOutputType: RustOutputType.none,
+        formulaExpression: 'clamp(luma - strength * 0.1, 0.0, 1.0)',
+        uiPlacement: PluginUiPlacement(lightroomSection: 'effects'),
+        controls: [
+          AiPluginControl(
+            id: 'strength',
+            label: 'Strength',
+            min: 0,
+            max: 1,
+            defaultValue: 0.8,
+          ),
+        ],
+      );
+
+      final notifier = container.read(aiPluginProvider.notifier);
+      await notifier.installManifestPlugin(pluginA);
+      await notifier.installManifestPlugin(pluginB);
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('plugin-ui-slot-plugin_b')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      expect(find.byKey(const Key('plugin-ui-slot-plugin_a')), findsOneWidget);
+      expect(find.byKey(const Key('plugin-ui-slot-plugin_b')), findsOneWidget);
+      expect(find.byKey(const Key('plugin-ctrl-plugin_a-strength')), findsOneWidget);
+      expect(find.byKey(const Key('plugin-ctrl-plugin_b-strength')), findsOneWidget);
+
+      // Update plugin_a strength -> plugin_b stays untouched
+      container.read(recipeControllerProvider.notifier).updatePluginParam(
+            'plugin_a',
+            'strength',
+            0.95,
+          );
+      await tester.pump();
+      expect(
+        container.read(recipeControllerProvider).recipe.pluginParams['plugin_a']?['strength'],
+        0.95,
+      );
+      expect(
+        container.read(recipeControllerProvider).recipe.pluginParams['plugin_b']?['strength'],
+        isNull,
+      );
+
+      // Collapse plugin_a -> only plugin_a's control hides; plugin_b remains open
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('plugin-collapse-plugin_a')),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('plugin-collapse-plugin_a')));
+      await tester.pump();
+      expect(find.byKey(const Key('plugin-ctrl-plugin_a-strength')), findsNothing);
+      expect(find.byKey(const Key('plugin-ctrl-plugin_b-strength')), findsOneWidget);
     },
   );
 }

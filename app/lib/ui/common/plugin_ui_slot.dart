@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
+import '../../engine/engine.dart';
 import '../../features/ai_plugins/ai_plugin_model.dart';
 import '../../features/ai_plugins/ai_plugin_store.dart';
 import '../../settings/workspace_ui_settings.dart';
@@ -49,7 +52,6 @@ class PluginUiSlot extends ConsumerWidget {
       recipeControllerProvider.select((s) => s.recipe.pluginParams),
     );
     final notifier = ref.read(recipeControllerProvider.notifier);
-    final scheme = Theme.of(context).colorScheme;
 
     final matching = [
       for (final p in installed)
@@ -68,123 +70,250 @@ class PluginUiSlot extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final plugin in matching) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Insets.lg,
-              Insets.sm,
-              Insets.lg,
-              Insets.xs,
-            ),
-            child: Container(
-              key: Key('plugin-ui-slot-${plugin.id}'),
-              padding: const EdgeInsets.all(Insets.md),
-              decoration: ProSurface.panel(
-                scheme,
-                borderRadius: Radii.smAll,
-                color: scheme.surfaceContainerLow,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        switch (plugin.kind) {
-                          PluginKind.onnx => Icons.memory_outlined,
-                          PluginKind.formula => Icons.functions_outlined,
-                          PluginKind.automation => Icons.bolt_outlined,
-                        },
-                        size: 14,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          plugin.name,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      if (plugin.uiPlacement?.actionLabel case final action?)
-                        TextButton(
-                          key: Key('plugin-action-${plugin.id}'),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                          ),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            for (final ctrl in plugin.controls) {
-                              final current =
-                                  pluginParams[plugin.id]?[ctrl.id] ??
-                                  ctrl.defaultValue;
-                              if (pluginParams[plugin.id]?[ctrl.id] == null) {
-                                notifier.updatePluginParam(
-                                  plugin.id,
-                                  ctrl.id,
-                                  ctrl.defaultValue,
-                                );
-                              }
-                              if (ctrl.targetParameter case final target?) {
-                                final param = Parameter.values
-                                    .where((p) => p.name == target)
-                                    .firstOrNull;
-                                if (param != null) {
-                                  notifier.update(param, current);
-                                }
-                              }
-                            }
-                            notifier.commit(label: action);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('$action applied')),
-                            );
-                          },
-                          child: Text(action),
-                        ),
-                    ],
-                  ),
-                  for (final ctrl in plugin.controls)
-                    if (uiSettings.isPluginControlVisible(plugin.id, ctrl.id))
-                      _DynamicPluginControlRow(
-                        plugin: plugin,
-                        control: ctrl,
-                        value:
-                            pluginParams[plugin.id]?[ctrl.id] ??
-                            ctrl.defaultValue,
-                        onChanged: (v) {
-                          notifier.updatePluginParam(plugin.id, ctrl.id, v);
-                          if (ctrl.targetParameter case final target?) {
-                            final param = Parameter.values
-                                .where((p) => p.name == target)
-                                .firstOrNull;
-                            if (param != null) {
-                              notifier.update(param, v);
-                            }
-                          }
-                        },
-                        onCommit: () => notifier.commit(
-                          label: '${plugin.name} · ${ctrl.label}',
-                        ),
-                        onReset: () {
-                          notifier.resetPluginParam(plugin.id, ctrl.id);
-                          notifier.commit(
-                            label: 'Reset ${ctrl.label}',
-                          );
-                        },
-                      ),
-                ],
-              ),
-            ),
+        for (final plugin in matching)
+          _PluginScopedCard(
+            key: Key('plugin-ui-slot-${plugin.id}'),
+            plugin: plugin,
+            showSectionTag: includeAllSections,
+            visibleControls: [
+              for (final ctrl in plugin.controls)
+                if (uiSettings.isPluginControlVisible(plugin.id, ctrl.id)) ctrl,
+            ],
+            paramValues: pluginParams[plugin.id] ?? const {},
+            onSyncFormulas: () => _syncActiveFormulas(installed, pluginParams),
+            notifier: notifier,
           ),
-        ],
       ],
+    );
+  }
+
+  Future<void> _syncActiveFormulas(
+    List<AiPluginModel> installed,
+    Map<String, Map<String, double>> pluginParams,
+  ) async {
+    final active = [
+      for (final p in installed)
+        if (p.isInstalled &&
+            p.isEnabled &&
+            p.kind == PluginKind.formula &&
+            (p.formulaExpression?.trim().isNotEmpty ?? false))
+          {
+            'expr': p.formulaExpression,
+            'params': {
+              for (final c in p.controls)
+                c.id: pluginParams[p.id]?[c.id] ?? c.defaultValue,
+            },
+          },
+    ];
+    try {
+      await AxEngine.setActivePluginFormulas(jsonEncode(active));
+    } catch (_) {
+      // Ignored in pure widget tests when FRB is mocked without this endpoint.
+    }
+  }
+}
+
+class _PluginScopedCard extends StatefulWidget {
+  const _PluginScopedCard({
+    super.key,
+    required this.plugin,
+    required this.showSectionTag,
+    required this.visibleControls,
+    required this.paramValues,
+    required this.onSyncFormulas,
+    required this.notifier,
+  });
+
+  final AiPluginModel plugin;
+  final bool showSectionTag;
+  final List<AiPluginControl> visibleControls;
+  final Map<String, double> paramValues;
+  final VoidCallback onSyncFormulas;
+  final RecipeController notifier;
+
+  @override
+  State<_PluginScopedCard> createState() => _PluginScopedCardState();
+}
+
+class _PluginScopedCardState extends State<_PluginScopedCard> {
+  bool _expanded = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final plugin = widget.plugin;
+    final isModified = widget.visibleControls.any((c) {
+      final v = widget.paramValues[c.id] ?? c.defaultValue;
+      return (v - c.defaultValue).abs() > 1e-4;
+    });
+
+    final kindLabel = switch (plugin.kind) {
+      PluginKind.onnx => 'AI',
+      PluginKind.formula => 'MATH',
+      PluginKind.automation => 'MACRO',
+    };
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Insets.lg,
+        Insets.sm,
+        Insets.lg,
+        Insets.xs,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(Insets.md),
+        decoration: ProSurface.panel(
+          scheme,
+          borderRadius: Radii.smAll,
+          color: scheme.surfaceContainerLow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: ProSurface.pill(scheme, selected: true),
+                  child: Text(
+                    kindLabel,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    plugin.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                if (widget.showSectionTag &&
+                    plugin.uiPlacement?.lightroomSection != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      plugin.uiPlacement!.lightroomSection.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                if (isModified)
+                  IconButton(
+                    key: Key('plugin-reset-${plugin.id}'),
+                    tooltip: 'Reset ${plugin.name}',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 16,
+                    icon: const Icon(Icons.restart_alt_rounded),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      for (final ctrl in widget.visibleControls) {
+                        widget.notifier.resetPluginParam(plugin.id, ctrl.id);
+                      }
+                      widget.notifier.commit(label: 'Reset ${plugin.name}');
+                      widget.onSyncFormulas();
+                    },
+                  ),
+                if (plugin.uiPlacement?.actionLabel case final action?)
+                  TextButton(
+                    key: Key('plugin-action-${plugin.id}'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      for (final ctrl in plugin.controls) {
+                        final current =
+                            widget.paramValues[ctrl.id] ?? ctrl.defaultValue;
+                        if (widget.paramValues[ctrl.id] == null) {
+                          widget.notifier.updatePluginParam(
+                            plugin.id,
+                            ctrl.id,
+                            ctrl.defaultValue,
+                          );
+                        }
+                        if (ctrl.targetParameter case final target?) {
+                          final param = Parameter.values
+                              .where((p) => p.name == target)
+                              .firstOrNull;
+                          if (param != null) {
+                            widget.notifier.update(param, current);
+                          }
+                        }
+                      }
+                      widget.notifier.commit(label: action);
+                      widget.onSyncFormulas();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('$action applied')),
+                      );
+                    },
+                    child: Text(action),
+                  ),
+                if (widget.visibleControls.isNotEmpty)
+                  IconButton(
+                    key: Key('plugin-collapse-${plugin.id}'),
+                    tooltip: _expanded ? 'Collapse' : 'Expand',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    icon: Icon(
+                      _expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                    ),
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                  ),
+              ],
+            ),
+            if (_expanded)
+              for (final ctrl in widget.visibleControls)
+                _DynamicPluginControlRow(
+                  plugin: plugin,
+                  control: ctrl,
+                  value: widget.paramValues[ctrl.id] ?? ctrl.defaultValue,
+                  onChanged: (v) {
+                    widget.notifier.updatePluginParam(plugin.id, ctrl.id, v);
+                    if (ctrl.targetParameter case final target?) {
+                      final param = Parameter.values
+                          .where((p) => p.name == target)
+                          .firstOrNull;
+                      if (param != null) {
+                        widget.notifier.update(param, v);
+                      }
+                    }
+                    widget.onSyncFormulas();
+                  },
+                  onCommit: () => widget.notifier.commit(
+                    label: '${plugin.name} · ${ctrl.label}',
+                  ),
+                  onReset: () {
+                    widget.notifier.resetPluginParam(plugin.id, ctrl.id);
+                    widget.notifier.commit(label: 'Reset ${ctrl.label}');
+                    widget.onSyncFormulas();
+                  },
+                ),
+          ],
+        ),
+      ),
     );
   }
 }
