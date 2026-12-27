@@ -396,6 +396,77 @@ class AiPluginNotifier extends Notifier<AiPluginState> {
     await _saveToPrefs();
   }
 
+  /// Plug-and-play import for a local `.onnx` model file on disk.
+  ///
+  /// Copies the file into the app's `ai_plugins` directory, registers it under
+  /// [task], activates it immediately, and syncs it to the Rust ONNX runtime.
+  Future<AiPluginModel> installLocalOnnxFile({
+    required String filePath,
+    required String name,
+    required AiTask task,
+    int width = 512,
+    int height = 512,
+    String author = 'Local Model',
+  }) async {
+    final src = File(filePath);
+    if (!await src.exists()) {
+      throw Exception('Model file not found at $filePath');
+    }
+    final len = await src.length();
+    if (len < 64) {
+      throw Exception('File is too small to be a valid ONNX model ($len bytes)');
+    }
+
+    final id =
+        'local_${DateTime.now().millisecondsSinceEpoch}_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+    String destPath = filePath;
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final modelDir = Directory('${dir.path}/ai_plugins');
+      if (!await modelDir.exists()) {
+        await modelDir.create(recursive: true);
+      }
+      final dest = File('${modelDir.path}/$id.onnx');
+      await src.copy(dest.path);
+      destPath = dest.path;
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Using original local ONNX path ($e)',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
+    }
+
+    final plugin = AiPluginModel(
+      id: id,
+      name: name.trim().isEmpty ? 'Local ONNX Model' : name.trim(),
+      description: 'Imported from $filePath',
+      author: author,
+      task: task,
+      sourceUrl: filePath,
+      inputWidth: width,
+      inputHeight: height,
+      fileSizeBytes: len,
+      isInstalled: true,
+      isEnabled: true,
+      localPath: destPath,
+    );
+
+    final updated = [...state.installedPlugins, plugin];
+    final activeMap = Map<AiTask, String>.from(state.activePluginPerTask);
+    activeMap[task] = id;
+
+    state = state.copyWith(
+      installedPlugins: updated,
+      activePluginPerTask: activeMap,
+    );
+    await _syncActivePluginToEngine(task, plugin);
+    await _saveToPrefs();
+    return plugin;
+  }
+
   /// Installs a community plugin, downloads the real ONNX model, verifies SHA-256,
   /// marks it ready, and immediately activates it for its task.
   Future<void> installCommunityPlugin(AiPluginModel plugin) async {

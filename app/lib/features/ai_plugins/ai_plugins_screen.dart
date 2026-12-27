@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +30,12 @@ class AiPluginsScreen extends ConsumerWidget {
           ),
           actions: [
             IconButton(
+              key: const Key('ai-import-local-onnx-btn'),
+              tooltip: 'Import local .onnx file',
+              icon: const Icon(Icons.file_open_outlined),
+              onPressed: () => _importLocalOnnx(context, notifier),
+            ),
+            IconButton(
               tooltip: 'Add custom model',
               icon: const Icon(Icons.add_link_rounded),
               onPressed: () => _showAddPluginSheet(context, notifier),
@@ -58,6 +65,39 @@ class AiPluginsScreen extends ConsumerWidget {
       context,
       _AddPluginSheet(notifier: notifier),
     );
+  }
+
+  Future<void> _importLocalOnnx(
+    BuildContext context,
+    AiPluginNotifier notifier,
+  ) async {
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['onnx'],
+      );
+      if (picked == null || picked.path == null || !context.mounted) return;
+      final path = picked.path!;
+      final baseName = path
+          .replaceAll('\\', '/')
+          .split('/')
+          .last
+          .replaceAll(RegExp(r'\.onnx$', caseSensitive: false), '');
+      await showAppSheet<void>(
+        context,
+        _AddPluginSheet(
+          notifier: notifier,
+          initialLocalPath: path,
+          initialName: baseName,
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick .onnx file: $e')),
+        );
+      }
+    }
   }
 }
 
@@ -490,9 +530,15 @@ class _BannerCard extends StatelessWidget {
 }
 
 class _AddPluginSheet extends StatefulWidget {
-  const _AddPluginSheet({required this.notifier});
+  const _AddPluginSheet({
+    required this.notifier,
+    this.initialLocalPath,
+    this.initialName,
+  });
 
   final AiPluginNotifier notifier;
+  final String? initialLocalPath;
+  final String? initialName;
 
   @override
   State<_AddPluginSheet> createState() => _AddPluginSheetState();
@@ -505,6 +551,19 @@ class _AddPluginSheetState extends State<_AddPluginSheet> {
   final _authorController = TextEditingController(text: 'Community');
   AiTask _task = AiTask.subjectSegmentation;
   int _dim = 512;
+  String? _localPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _localPath = widget.initialLocalPath;
+    if (widget.initialName != null) {
+      _nameController.text = widget.initialName!;
+    }
+    if (_localPath != null) {
+      _urlController.text = _localPath!;
+    }
+  }
 
   @override
   void dispose() {
@@ -514,19 +573,32 @@ class _AddPluginSheetState extends State<_AddPluginSheet> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    widget.notifier.addCustomPlugin(
-      name: _nameController.text.trim(),
-      url: _urlController.text.trim(),
-      task: _task,
-      width: _dim,
-      height: _dim,
-      author: _authorController.text.trim(),
-    );
+    final name = _nameController.text.trim();
+    if (_localPath != null) {
+      await widget.notifier.installLocalOnnxFile(
+        filePath: _localPath!,
+        name: name,
+        task: _task,
+        width: _dim,
+        height: _dim,
+        author: _authorController.text.trim(),
+      );
+    } else {
+      await widget.notifier.addCustomPlugin(
+        name: name,
+        url: _urlController.text.trim(),
+        task: _task,
+        width: _dim,
+        height: _dim,
+        author: _authorController.text.trim(),
+      );
+    }
+    if (!mounted) return;
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Installed AI plugin: ${_nameController.text.trim()}')),
+      SnackBar(content: Text('Installed AI plugin: $name')),
     );
   }
 
@@ -536,10 +608,10 @@ class _AddPluginSheetState extends State<_AddPluginSheet> {
 
     return Material(
       color: theme.colorScheme.surface,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(Insets.md),
           child: Form(
             key: _formKey,

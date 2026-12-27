@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -292,6 +293,34 @@ void main() {
       final state = container.read(aiPluginProvider);
       expect(state.activePluginPerTask.containsKey(AiTask.depthEstimation), isFalse);
       expect(mockApi.syncCalls, contains(('depth', '')));
+    });
+
+    test('installLocalOnnxFile imports, activates, and syncs local .onnx model', () async {
+      final tmp = await Directory.systemTemp.createTemp('onnx_local_test_');
+      addTearDown(() => tmp.delete(recursive: true));
+      final fakeOnnx = File('${tmp.path}/custom_sky.onnx');
+      await fakeOnnx.writeAsBytes(List<int>.filled(128, 7));
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(aiPluginProvider.notifier);
+
+      final installed = await notifier.installLocalOnnxFile(
+        filePath: fakeOnnx.path,
+        name: 'Custom Sky ONNX',
+        task: AiTask.skySegmentation,
+        width: 384,
+        height: 384,
+      );
+
+      expect(installed.task, AiTask.skySegmentation);
+      expect(installed.isInstalled, isTrue);
+      expect(installed.inputWidth, 384);
+      expect(
+        container.read(aiPluginProvider).activePluginPerTask[AiTask.skySegmentation],
+        installed.id,
+      );
+      expect(mockApi.syncCalls.any((c) => c.$1 == 'sky' && c.$2.isNotEmpty), isTrue);
     });
   });
 }
