@@ -112,6 +112,31 @@ class RecipeController extends Notifier<RecipeState> {
   void reset(Parameter parameter) =>
       update(parameter, specOf(parameter).neutral);
 
+  /// Updates a dynamic control value for an installed modular plugin.
+  void updatePluginParam(String pluginId, String controlId, double value) {
+    final next = <String, Map<String, double>>{
+      for (final e in state.recipe.pluginParams.entries)
+        e.key: Map<String, double>.from(e.value),
+    };
+    final map = next.putIfAbsent(pluginId, () => <String, double>{});
+    map[controlId] = value;
+    state = state.copyWith(recipe: state.recipe.copyWith(pluginParams: next));
+  }
+
+  /// Resets a dynamic plugin control back to its default value (removing the
+  /// override from [EditRecipe.pluginParams]).
+  void resetPluginParam(String pluginId, String controlId) {
+    final existing = state.recipe.pluginParams[pluginId];
+    if (existing == null || !existing.containsKey(controlId)) return;
+    final next = <String, Map<String, double>>{
+      for (final e in state.recipe.pluginParams.entries)
+        e.key: Map<String, double>.from(e.value),
+    };
+    next[pluginId]!.remove(controlId);
+    if (next[pluginId]!.isEmpty) next.remove(pluginId);
+    state = state.copyWith(recipe: state.recipe.copyWith(pluginParams: next));
+  }
+
   static Map<String, Object?> _gradingPayload(EditRecipe r) => <String, Object?>{
     'shadowHue': r.gradeShadowHue,
     'shadowSat': r.gradeShadowSat,

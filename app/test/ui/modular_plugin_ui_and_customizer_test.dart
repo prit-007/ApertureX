@@ -1,0 +1,265 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:aperturex/edit/parameter.dart';
+import 'package:aperturex/edit/recipe.dart';
+import 'package:aperturex/edit/recipe_controller.dart';
+import 'package:aperturex/features/ai_plugins/ai_plugin_model.dart';
+import 'package:aperturex/features/ai_plugins/ai_plugin_store.dart';
+import 'package:aperturex/features/ai_plugins/plugin_builder_screen.dart';
+import 'package:aperturex/settings/workspace_ui_settings.dart';
+import 'package:aperturex/src/rust/frb_generated.dart';
+import 'package:aperturex/ui/common/parameter_panel.dart';
+import 'package:aperturex/ui/settings/workspace_customizer_screen.dart';
+
+class _MockPluginApi extends Fake implements RustLibApi {
+  @override
+  Future<bool> crateApiBlurSetActiveMlModel({
+    required String task,
+    required String path,
+  }) async =>
+      true;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    RustLib.initMock(api: _MockPluginApi());
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('EditRecipe.pluginParams round-trips JSON and perturbs settingsHash', () {
+    const base = EditRecipe.neutral;
+    final edited = base.copyWith(
+      pluginParams: const {
+        'custom_orton': {'amount': 0.72},
+      },
+    );
+    expect(edited.settingsHash, isNot(base.settingsHash));
+    final restored = EditRecipe.fromJson(edited.toJson());
+    expect(restored.pluginParams['custom_orton']?['amount'], 0.72);
+    expect(restored, edited);
+  });
+
+  testWidgets(
+    'Plugin install immediately pops up UI controls & hides targets; delete removes them',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: ParameterPanel(section: RecipeSection.effects)),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Clarity is visible by default; plugin slot is absent.
+      expect(find.byKey(const Key('param-track-clarity')), findsOneWidget);
+      expect(find.byKey(const Key('plugin-ui-slot-orton_test')), findsNothing);
+
+      // Install a modular formula plugin targeting `effects` and hiding `clarity`.
+      await container.read(aiPluginProvider.notifier).installManifestPlugin(
+            const AiPluginModel(
+              id: 'orton_test',
+              name: 'Orton Formula',
+              description: 'Custom glow',
+              author: 'User',
+              task: AiTask.neuralFilter,
+              sourceUrl: '',
+              kind: PluginKind.formula,
+              formulaExpression: 'pow(luma, 0.85)',
+              uiPlacement: PluginUiPlacement(
+                lightroomSection: 'effects',
+                actionLabel: 'Apply Orton',
+                hideParameters: ['clarity'],
+              ),
+              controls: [
+                AiPluginControl(
+                  id: 'glow',
+                  label: 'Dreamy Glow',
+                  min: 0,
+                  max: 1,
+                  defaultValue: 0.4,
+                ),
+              ],
+            ),
+          );
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('plugin-ui-slot-orton_test')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('plugin-ui-slot-orton_test')), findsOneWidget);
+      expect(find.text('Dreamy Glow'), findsOneWidget);
+      expect(find.byKey(const Key('param-track-clarity')), findsNothing);
+
+      // Tap the 1-tap plugin action button → updates EditRecipe.pluginParams.
+      await tester.tap(find.byKey(const Key('plugin-action-orton_test')));
+      await tester.pump();
+      expect(
+        container.read(recipeControllerProvider).recipe.pluginParams['orton_test']?['glow'],
+        0.4,
+      );
+
+      // Delete plugin → added controls vanish and clarity returns.
+      await container.read(aiPluginProvider.notifier).deletePlugin('orton_test');
+      await tester.pump();
+      expect(find.byKey(const Key('plugin-ui-slot-orton_test')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('param-track-clarity')),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('param-track-clarity')), findsOneWidget);
+    },
+  );
+
+  testWidgets('WorkspaceCustomizerScreen toggles parameter visibility & presets', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: WorkspaceCustomizerScreen()),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('workspace-preset-minimal')));
+    await tester.pump();
+    expect(
+      container.read(workspaceUiSettingsProvider).isParameterVisible(Parameter.dehaze),
+      isFalse,
+    );
+    expect(
+      container.read(workspaceUiSettingsProvider).isParameterVisible(Parameter.exposure),
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(const Key('workspace-preset-pro')));
+    await tester.pump();
+    expect(
+      container.read(workspaceUiSettingsProvider).isParameterVisible(Parameter.dehaze),
+      isTrue,
+    );
+  });
+
+  testWidgets('PluginBuilderScreen builds & installs a custom plugin via form fields', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: PluginBuilderScreen()),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const Key('plugin-builder-name')),
+      'My Custom Glow',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Math Expression (optional)'),
+      'pow(luma, 1.0 - amount * 0.25)',
+    );
+    await tester.enterText(
+      find.byKey(const Key('plugin-builder-action-label')),
+      'Run Glow',
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('plugin-builder-install-btn')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('plugin-builder-install-btn')));
+    await tester.pumpAndSettle();
+
+    final installed = container.read(aiPluginProvider).installedPlugins;
+    final custom = installed.where((p) => p.name == 'My Custom Glow').toList();
+    expect(custom, hasLength(1));
+    expect(custom.first.uiPlacement?.lightroomSection, 'effects');
+    expect(custom.first.uiPlacement?.actionLabel, 'Run Glow');
+  });
+
+  test('Validator accepts pure math formula without AI model and rejects dirty plugins', () async {
+    // 1. Valid pure math formula for contrast/vignette (no AI model needed)
+    const mathOnly = AiPluginModel(
+      id: 'filmic_contrast_math',
+      name: 'Filmic Contrast Math',
+      description: 'Custom S-curve',
+      author: 'User',
+      task: AiTask.neuralFilter,
+      sourceUrl: '',
+      kind: PluginKind.formula,
+      rustOutputType: RustOutputType.none,
+      formulaExpression: 'clamp((luma - 0.5) * gain + 0.5, 0.0, 1.0)',
+      uiPlacement: PluginUiPlacement(lightroomSection: 'light'),
+      controls: [
+        AiPluginControl(
+          id: 'gain',
+          label: 'S-Curve Gain',
+          min: 0.5,
+          max: 2.0,
+          defaultValue: 1.0,
+          targetParameter: 'contrast',
+        ),
+      ],
+    );
+    expect(
+      validatePluginManifest(
+        mathOnly,
+        validParameters: Parameter.values.map((p) => p.name).toSet(),
+      ).isValid,
+      isTrue,
+    );
+
+    // 2. Dirty ONNX plugin: missing .onnx path, missing controls, bad limits
+    const dirtyOnnx = AiPluginModel(
+      id: 'dirty_onnx',
+      name: 'Broken AI',
+      description: 'No model',
+      author: 'User',
+      task: AiTask.subjectSegmentation,
+      sourceUrl: '',
+      kind: PluginKind.onnx,
+      rustOutputType: RustOutputType.none,
+      controls: [
+        AiPluginControl(
+          id: 'bad',
+          label: 'Bad Range',
+          min: 10,
+          max: 5,
+          defaultValue: 20,
+        ),
+      ],
+    );
+    final dirtyResult = validatePluginManifest(dirtyOnnx);
+    expect(dirtyResult.isValid, isFalse);
+    expect(dirtyResult.errors.length, greaterThanOrEqualTo(3));
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await expectLater(
+      container.read(aiPluginProvider.notifier).installManifestPlugin(dirtyOnnx),
+      throwsArgumentError,
+    );
+  });
+}

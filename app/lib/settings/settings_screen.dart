@@ -9,6 +9,7 @@ import '../core/updater/update_dialog.dart';
 import '../engine/engine.dart';
 import '../features/ai_plugins/ai_plugin_store.dart';
 import '../features/ai_plugins/ai_plugins_screen.dart';
+import '../features/ai_plugins/plugin_builder_screen.dart';
 import '../features/denoise/denoise_manager_sheet.dart';
 import '../features/guide/app_guide_screen.dart';
 import '../features/logs/logs_screen.dart';
@@ -21,6 +22,7 @@ import '../ui/common/editor_guide_sheet.dart';
 import '../ui/common/pro_controls.dart';
 import '../ui/settings/settings_about_sheet.dart' show kOfflineClaim;
 import '../ui/settings/settings_hub.dart';
+import '../ui/settings/workspace_customizer_screen.dart';
 import 'about_screen.dart';
 import 'ai_consent.dart';
 import 'app_settings.dart';
@@ -476,6 +478,36 @@ class SettingsScreen extends ConsumerWidget {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const AiPluginsScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const Key('settings-workspace-customizer-tile'),
+                leading: const Icon(Icons.dashboard_customize_outlined),
+                title: const Text('Workspace & Controls'),
+                subtitle: const Text('Show, hide, or pin any built-in or plugin slider'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WorkspaceCustomizerScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const Key('settings-plugin-builder-tile'),
+                leading: const Icon(Icons.build_circle_outlined),
+                title: const Text('Plugin & Control Studio'),
+                subtitle: const Text('Create custom AI, formula, or automation controls'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PluginBuilderScreen(),
                     ),
                   );
                 },

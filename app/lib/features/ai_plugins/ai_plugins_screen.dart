@@ -7,6 +7,7 @@ import '../../ui/common/app_sheet.dart';
 import '../../ui/common/pro_controls.dart';
 import 'ai_plugin_model.dart';
 import 'ai_plugin_store.dart';
+import 'plugin_builder_screen.dart';
 
 /// Neural Forge screen for managing on-device AI models and installing plugins via GitHub/URLs.
 class AiPluginsScreen extends ConsumerWidget {
@@ -29,6 +30,18 @@ class AiPluginsScreen extends ConsumerWidget {
             ],
           ),
           actions: [
+            IconButton(
+              key: const Key('ai-open-plugin-builder-btn'),
+              tooltip: 'Plugin & Control Studio',
+              icon: const Icon(Icons.build_circle_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PluginBuilderScreen(),
+                  ),
+                );
+              },
+            ),
             IconButton(
               key: const Key('ai-import-local-onnx-btn'),
               tooltip: 'Import local .onnx file',

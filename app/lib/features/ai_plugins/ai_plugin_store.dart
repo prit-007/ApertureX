@@ -467,6 +467,35 @@ class AiPluginNotifier extends Notifier<AiPluginState> {
     return plugin;
   }
 
+  /// Installs a modular plugin built via `PluginBuilderScreen` or imported from
+  /// a JSON manifest (`onnx`, `formula`, or `automation`) in 1 tap.
+  ///
+  /// Rejects invalid ("dirty") manifests via [validatePluginManifest] before
+  /// mutating state or persisting to prefs.
+  Future<void> installManifestPlugin(AiPluginModel plugin) async {
+    final validation = validatePluginManifest(
+      plugin,
+      validParameters: Parameter.values.map((p) => p.name).toSet(),
+    );
+    if (!validation.isValid) {
+      throw ArgumentError(validation.errors.join(' '));
+    }
+    final ready = plugin.copyWith(isInstalled: true, isEnabled: true);
+    final updated = [
+      ...state.installedPlugins.where((p) => p.id != ready.id),
+      ready,
+    ];
+    final activeMap = Map<AiTask, String>.from(state.activePluginPerTask);
+    activeMap[ready.task] = ready.id;
+
+    state = state.copyWith(
+      installedPlugins: updated,
+      activePluginPerTask: activeMap,
+    );
+    await _syncActivePluginToEngine(ready.task, ready);
+    await _saveToPrefs();
+  }
+
   /// Installs a community plugin, downloads the real ONNX model, verifies SHA-256,
   /// marks it ready, and immediately activates it for its task.
   Future<void> installCommunityPlugin(AiPluginModel plugin) async {
