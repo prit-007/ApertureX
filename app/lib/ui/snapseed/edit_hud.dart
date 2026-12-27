@@ -2,14 +2,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/design_tokens.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
 
 /// A persistent, minimalist HUD for the gesture shell: lists **only** the
 /// parameters whose value is non-neutral, so you always see what you've changed
 /// without losing the invisible canvas (ADR 0011).
+///
+/// Long-pressing any badge resets that parameter; tapping [onSelectParameter]
+/// jumps straight to that tool when provided.
 class EditHud extends ConsumerStatefulWidget {
-  const EditHud({super.key});
+  const EditHud({super.key, this.onSelectParameter});
+
+  final ValueChanged<Parameter>? onSelectParameter;
 
   /// Half the two-decimal display resolution: a value below this renders as
   /// `±0.00` and counts as neutral (issue #42 — float noise from fractional
@@ -91,21 +97,37 @@ class _EditHudState extends ConsumerState<EditHud> {
             alignment: WrapAlignment.end,
             children: [
               for (final item in itemsToDisplay)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    item.text,
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 11,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                GestureDetector(
+                  key: Key('hud-param-${item.param.name}'),
+                  onTap: widget.onSelectParameter == null
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          widget.onSelectParameter!(item.param);
+                        },
+                  onLongPress: () {
+                    HapticFeedback.mediumImpact();
+                    ref
+                        .read(recipeControllerProvider.notifier)
+                        .reset(item.param);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: ProSurface.panel(
+                      scheme,
+                      borderRadius: Radii.xsAll,
+                      color: scheme.surfaceContainerLow.withValues(alpha: 0.88),
+                    ),
+                    child: Text(
+                      item.text,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 11,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),

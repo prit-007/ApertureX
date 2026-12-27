@@ -339,7 +339,20 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
         Positioned(
           top: widget.histogramOpen ? 140 : 56,
           right: isLargeScreen ? 280 : 0,
-          child: const SafeArea(left: false, bottom: false, child: EditHud()),
+          child: SafeArea(
+            left: false,
+            bottom: false,
+            child: EditHud(
+              onSelectParameter: (param) {
+                for (final t in GradeTool.values) {
+                  if (primaryParameterForTool(t) == param) {
+                    widget.onPickTool(t);
+                    return;
+                  }
+                }
+              },
+            ),
+          ),
         ),
 
         // Ansel Adams Haptic Zone Masking targeting overlay

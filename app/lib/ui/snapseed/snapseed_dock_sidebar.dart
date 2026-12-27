@@ -74,23 +74,14 @@ class SnapseedDockSidebar extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(Insets.sm, Insets.sm, Insets.xl, Insets.sm),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: Radii.mdAll,
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.90),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.onSurface.withValues(alpha: 0.16),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+            decoration: ProSurface.panel(
+              scheme,
+              borderRadius: Radii.mdAll,
+              color: scheme.surfaceContainerLow.withValues(alpha: 0.90),
             ),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
