@@ -419,4 +419,45 @@ mod tests {
         assert!(CompiledFormula::compile("eval_evil(luma)").is_err());
         assert!(CompiledFormula::compile("").is_err());
     }
+
+    #[test]
+    fn curated_community_math_plugins_transform_pixels_as_designed() {
+        // 1. Orton Dreamy Glow lifts midtone luminance
+        let mut orton_buf = vec![120, 120, 120, 255];
+        let mut orton_params = HashMap::new();
+        orton_params.insert("glow".to_string(), 0.8);
+        apply_formula_rgba(
+            &mut orton_buf,
+            1,
+            1,
+            "clamp(mix(luma, pow(luma, 0.72), glow * 0.65), 0.0, 1.0)",
+            &orton_params,
+        )
+        .unwrap();
+        assert!(
+            orton_buf[0] > 120,
+            "Orton should lift midtones: {}",
+            orton_buf[0]
+        );
+
+        // 2. Optical Edge Vignette darkens corners (0,0) while preserving center (1,1)
+        let mut vig_buf = vec![200u8; 3 * 3 * 4];
+        let mut vig_params = HashMap::new();
+        vig_params.insert("strength".to_string(), 0.8);
+        apply_formula_rgba(
+            &mut vig_buf,
+            3,
+            3,
+            "clamp(luma * (1.0 - strength * ((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5)) * 2.5), 0.0, 1.0)",
+            &vig_params,
+        )
+        .unwrap();
+        let corner = vig_buf[0];
+        let center = vig_buf[4 * 4];
+        assert_eq!(center, 200, "Center pixel should stay untouched");
+        assert!(
+            corner < center,
+            "Corner ({corner}) must be darker than center ({center})"
+        );
+    }
 }

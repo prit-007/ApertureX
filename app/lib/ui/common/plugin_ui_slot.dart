@@ -122,13 +122,23 @@ class PluginUiSlot extends ConsumerWidget {
                           onPressed: () {
                             HapticFeedback.selectionClick();
                             for (final ctrl in plugin.controls) {
-                              final current = pluginParams[plugin.id]?[ctrl.id];
-                              if (current == null) {
+                              final current =
+                                  pluginParams[plugin.id]?[ctrl.id] ??
+                                  ctrl.defaultValue;
+                              if (pluginParams[plugin.id]?[ctrl.id] == null) {
                                 notifier.updatePluginParam(
                                   plugin.id,
                                   ctrl.id,
                                   ctrl.defaultValue,
                                 );
+                              }
+                              if (ctrl.targetParameter case final target?) {
+                                final param = Parameter.values
+                                    .where((p) => p.name == target)
+                                    .firstOrNull;
+                                if (param != null) {
+                                  notifier.update(param, current);
+                                }
                               }
                             }
                             notifier.commit(label: action);

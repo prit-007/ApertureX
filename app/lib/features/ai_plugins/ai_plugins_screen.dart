@@ -320,6 +320,58 @@ class _CommunityTab extends StatelessWidget {
         children: [
         _BannerCard(
           theme: theme,
+          title: 'Community Math & Pipeline Recipes',
+          description:
+              '1-tap modular plugins (custom math & RustPipelineSpec workflows) that inject sliders straight into the Editor.',
+          icon: Icons.auto_fix_high_outlined,
+        ),
+        const SizedBox(height: Insets.sm),
+        for (final modPlugin in kCommunityModularPlugins) ...[
+          Builder(
+            builder: (context) {
+              final isInstalled =
+                  state.installedPlugins.any((p) => p.id == modPlugin.id);
+              return Card.outlined(
+                margin: const EdgeInsets.only(bottom: Insets.sm),
+                child: ListTile(
+                  key: Key('community-modular-${modPlugin.id}'),
+                  leading: Icon(
+                    modPlugin.kind == PluginKind.formula
+                        ? Icons.functions_outlined
+                        : Icons.memory_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: Text(
+                    modPlugin.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(modPlugin.description),
+                  trailing: FilledButton.tonal(
+                    key: Key('community-install-${modPlugin.id}'),
+                    onPressed: isInstalled
+                        ? null
+                        : () async {
+                            await notifier.installManifestPlugin(modPlugin);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '${modPlugin.name} installed → controls added to Editor',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                    child: Text(isInstalled ? 'Installed' : 'Install'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: Insets.md),
+        _BannerCard(
+          theme: theme,
           title: 'Verified Open-Source Models',
           description:
               'Curated state-of-the-art vision models from GitHub & HuggingFace with verified offline architectures.',

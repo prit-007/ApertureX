@@ -7,6 +7,7 @@ import 'package:aperturex/edit/recipe.dart';
 import 'package:aperturex/edit/recipe_controller.dart';
 import 'package:aperturex/features/ai_plugins/ai_plugin_model.dart';
 import 'package:aperturex/features/ai_plugins/ai_plugin_store.dart';
+import 'package:aperturex/features/ai_plugins/ai_plugins_screen.dart';
 import 'package:aperturex/features/ai_plugins/plugin_builder_screen.dart';
 import 'package:aperturex/settings/workspace_ui_settings.dart';
 import 'package:aperturex/src/rust/frb_generated.dart';
@@ -21,6 +22,13 @@ class _MockPluginApi extends Fake implements RustLibApi {
     required String path,
   }) async =>
       true;
+
+  @override
+  Future<String> crateApiEngineEngineExecute({
+    required String command,
+    required String paramsJson,
+  }) async =>
+      '{}';
 }
 
 void main() {
@@ -371,4 +379,85 @@ void main() {
     );
     expect(validatePluginManifest(dirtyPipeline).isValid, isFalse);
   });
+
+  test('All curated kCommunityModularPlugins pass strict validation (zero dirty plugins)', () {
+    final validParams = Parameter.values.map((p) => p.name).toSet();
+    expect(kCommunityModularPlugins.length, greaterThanOrEqualTo(4));
+    for (final plugin in kCommunityModularPlugins) {
+      final result = validatePluginManifest(plugin, validParameters: validParams);
+      expect(
+        result.isValid,
+        isTrue,
+        reason: 'Community plugin ${plugin.id} failed validation: ${result.errors}',
+      );
+    }
+  });
+
+  testWidgets(
+    'Installing community-filmic-contrast drives Parameter.contrast via 1-tap action',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: ParameterPanel(section: RecipeSection.light)),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final filmic = kCommunityModularPlugins
+          .firstWhere((p) => p.id == 'community-filmic-contrast');
+      await container.read(aiPluginProvider.notifier).installManifestPlugin(filmic);
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('plugin-action-community-filmic-contrast')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(
+        find.byKey(const Key('plugin-action-community-filmic-contrast')),
+      );
+      await tester.pump();
+
+      final recipe = container.read(recipeControllerProvider).recipe;
+      expect(recipe.pluginParams['community-filmic-contrast']?['gain'], 0.35);
+      expect(recipe.contrast, 0.35);
+    },
+  );
+
+  testWidgets(
+    'AiPluginsScreen Community tab installs kCommunityModularPlugins in 1 tap',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: AiPluginsScreen()),
+        ),
+      );
+      await tester.pump();
+
+      // Switch to Community tab
+      await tester.tap(find.textContaining('Community').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('community-install-community-orton-glow')),
+      );
+      await tester.pumpAndSettle();
+
+      final installed = container.read(aiPluginProvider).installedPlugins;
+      expect(
+        installed.any((p) => p.id == 'community-orton-glow' && p.isEnabled),
+        isTrue,
+      );
+    },
+  );
 }

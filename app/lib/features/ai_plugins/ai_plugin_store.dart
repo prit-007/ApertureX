@@ -69,11 +69,33 @@ const List<AiPluginModel> kCommunityAiPlugins = [
     description: 'On-device neural 2x super-resolution with real-world noise suppression.',
     author: 'Xintao Wang et al.',
     task: AiTask.superResolution,
+    rustOutputType: RustOutputType.upscaledRgba,
     sourceUrl: 'https://github.com/xinntao/Real-ESRGAN',
     inputWidth: 256,
     inputHeight: 256,
     fileSizeBytes: 16000000,
     version: '0.2.5',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'detail',
+      actionLabel: 'Upscale 2×',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'scale',
+        label: 'Upscale Factor',
+        min: 1,
+        max: 4,
+        defaultValue: 2,
+      ),
+    ],
+    rustPipeline: RustPipelineSpec(
+      preOp: 'tile',
+      inputs: [
+        {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'zero_one'},
+      ],
+      outputKind: 'rgba_image',
+      composite: 'replace',
+    ),
   ),
   AiPluginModel(
     id: 'nafnet-denoise',
@@ -106,12 +128,145 @@ const List<AiPluginModel> kCommunityAiPlugins = [
         'Resolution-robust Large Mask Inpainting with Fast Fourier Convolutions for seamless object removal.',
     author: 'Samsung AI / Advimman',
     task: AiTask.inpainting,
+    rustOutputType: RustOutputType.inpaintedRgba,
     sourceUrl: 'https://github.com/advimman/lama',
     inputWidth: 512,
     inputHeight: 512,
     fileSizeBytes: 198000000,
     version: '1.0.0',
     license: 'Apache-2.0',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'retouch',
+      actionLabel: 'Neural Heal',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'feather',
+        label: 'Blend Feather',
+        min: 0,
+        max: 1,
+        defaultValue: 0.35,
+      ),
+    ],
+  ),
+];
+
+/// Curated 1-tap modular community plugins (pure math formulas + pro
+/// declarative Rust pipelines) that install instantly without external
+/// downloads or manual JSON editing.
+const List<AiPluginModel> kCommunityModularPlugins = [
+  AiPluginModel(
+    id: 'community-orton-glow',
+    name: 'Orton Dreamy Glow',
+    description:
+        'Classic landscape dreamy highlight bloom via pure Rust luminance math — no AI model required.',
+    author: 'ApertureX Community',
+    task: AiTask.neuralFilter,
+    kind: PluginKind.formula,
+    rustOutputType: RustOutputType.none,
+    sourceUrl: '',
+    formulaExpression: 'clamp(mix(luma, pow(luma, 0.72), glow * 0.65), 0.0, 1.0)',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'effects',
+      actionLabel: 'Apply Orton Glow',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'glow',
+        label: 'Dreamy Glow',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.45,
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-filmic-contrast',
+    name: 'Filmic S-Curve Contrast',
+    description:
+        'Custom midtone S-curve contrast math bound directly to Contrast with live scrubbing.',
+    author: 'ApertureX Community',
+    task: AiTask.neuralFilter,
+    kind: PluginKind.formula,
+    rustOutputType: RustOutputType.none,
+    sourceUrl: '',
+    formulaExpression: 'clamp((luma - 0.5) * gain + 0.5, 0.0, 1.0)',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'light',
+      actionLabel: 'Apply Filmic Curve',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'gain',
+        label: 'S-Curve Gain',
+        min: -0.5,
+        max: 0.8,
+        defaultValue: 0.35,
+        targetParameter: 'contrast',
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-edge-vignette',
+    name: 'Optical Edge Vignette',
+    description:
+        'Radial falloff vignette formula using normalized (x, y) pixel coordinates.',
+    author: 'ApertureX Community',
+    task: AiTask.neuralFilter,
+    kind: PluginKind.formula,
+    rustOutputType: RustOutputType.none,
+    sourceUrl: '',
+    formulaExpression:
+        'clamp(luma * (1.0 - strength * ((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5)) * 2.5), 0.0, 1.0)',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'effects',
+      actionLabel: 'Apply Optical Vignette',
+      hideParameters: ['vignette'],
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'strength',
+        label: 'Falloff Strength',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.35,
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-ai-canvas-expand',
+    name: 'AI Image Expansion (Outpaint)',
+    description:
+        'Pro RustPipelineSpec plugin: pads canvas borders, builds an outpaint mask, and runs any compatible outpainting ONNX model.',
+    author: 'ApertureX Community',
+    task: AiTask.inpainting,
+    kind: PluginKind.onnx,
+    rustOutputType: RustOutputType.inpaintedRgba,
+    sourceUrl: 'https://huggingface.co/aperturex-community/outpaint-512.onnx',
+    downloadUrl: 'https://huggingface.co/aperturex-community/outpaint-512.onnx',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'effects',
+      actionLabel: 'Expand Canvas',
+    ),
+    rustPipeline: RustPipelineSpec(
+      preOp: 'pad_canvas',
+      padControlId: 'expand_px',
+      inputs: [
+        {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'minus_one_one'},
+        {'source': 'outpaint_mask', 'layout': 'nchw', 'norm': 'zero_one'},
+      ],
+      outputKind: 'rgba_image',
+      composite: 'expand_canvas',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'expand_px',
+        label: 'Expand Border (px)',
+        min: 16,
+        max: 256,
+        defaultValue: 64,
+      ),
+    ],
   ),
 ];
 

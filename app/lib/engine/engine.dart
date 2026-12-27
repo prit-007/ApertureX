@@ -43,6 +43,7 @@ import '../src/rust/api/optics.dart' as rust_optics;
 import '../src/rust/api/output.dart' as rust_output;
 import '../src/rust/api/panorama.dart' as rust_panorama;
 import '../src/rust/api/place.dart' as rust_place;
+import '../src/rust/api/plugin_exec.dart' as rust_plugin_exec;
 import '../src/rust/api/preview.dart' as rust_preview;
 import '../src/rust/api/preview.dart' show PreviewBaseSpec;
 import '../src/rust/api/query.dart' as rust_query;
@@ -1162,6 +1163,68 @@ class AxEngine {
     required String path,
   }) =>
       rust_blur.setActiveMlModel(task: task, path: path);
+
+  /// Evaluates a `PluginKind.formula` math expression across [rgba] in Rust.
+  static Future<Uint8List> evalPluginFormula({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required String expr,
+    String paramsJson = '{}',
+  }) =>
+      rust_plugin_exec.pluginEvalFormula(
+        rgba: rgba,
+        width: width,
+        height: height,
+        expr: expr,
+        paramsJson: paramsJson,
+      );
+
+  /// Runs the active `"upscale"` ONNX plugin (e.g. Real-ESRGAN Compact).
+  static Future<rust_plugin_exec.PluginImageResult> upscaleWithPlugin({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    int scale = 2,
+  }) =>
+      rust_plugin_exec.pluginUpscale(
+        rgba: rgba,
+        width: width,
+        height: height,
+        scale: scale,
+      );
+
+  /// Runs the active `"inpaint"` ONNX plugin over [mask] (or PatchMatch fallback).
+  static Future<Uint8List> inpaintWithPlugin({
+    required Uint8List rgba,
+    required Uint8List mask,
+    required int width,
+    required int height,
+  }) =>
+      rust_plugin_exec.pluginInpaint(
+        rgba: rgba,
+        mask: mask,
+        width: width,
+        height: height,
+      );
+
+  /// Executes a declarative `RustPipelineSpec` JSON against an ONNX model path.
+  static Future<rust_plugin_exec.PluginImageResult> runPluginPipeline({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required String modelPath,
+    required String specJson,
+    String paramsJson = '{}',
+  }) =>
+      rust_plugin_exec.pluginRunPipeline(
+        rgba: rgba,
+        width: width,
+        height: height,
+        modelPath: modelPath,
+        specJson: specJson,
+        paramsJson: paramsJson,
+      );
 
   /// Computes a depth-map confidence score in `[0.0, 1.0]`.
   ///
