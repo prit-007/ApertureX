@@ -119,5 +119,13 @@ int gradeKeyOf(EditRecipe r) => Object.hash(
     r.sdrShadows,
     r.sdrWhites,
     r.sdrClarity,
+    Object.hashAll(
+      r.pluginParams.entries.map(
+        (e) => Object.hash(
+          e.key,
+          Object.hashAll(e.value.entries.map((p) => Object.hash(p.key, p.value))),
+        ),
+      ),
+    ),
   ),
 );

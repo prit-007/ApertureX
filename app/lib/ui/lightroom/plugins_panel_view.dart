@@ -9,7 +9,10 @@ import '../../edit/recipe_controller.dart';
 import '../../features/ai_plugins/ai_plugin_model.dart';
 import '../../features/ai_plugins/ai_plugin_store.dart';
 import '../../features/ai_plugins/ai_plugins_screen.dart';
+import '../../features/ai_plugins/plugin_builder_screen.dart';
 import '../common/app_primitives.dart';
+import '../common/plugin_ui_slot.dart';
+import '../settings/workspace_customizer_screen.dart';
 import 'lightroom_shell.dart' show autoToneProvider;
 
 class PluginsPanelView extends ConsumerWidget {
@@ -56,10 +59,72 @@ class PluginsPanelView extends ConsumerWidget {
                       MaterialPageRoute<void>(builder: (_) => const AiPluginsScreen()),
                     );
                   },
-                  child: const Text('Manage'),
+                  child: const Text('Hub'),
                 ),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: Insets.xs),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('plugins-panel-builder-btn'),
+                icon: const Icon(Icons.add_box_outlined, size: 16),
+                label: const Text('Build Plugin'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PluginBuilderScreen(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: Insets.xs),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('plugins-panel-customizer-btn'),
+                icon: const Icon(Icons.tune_outlined, size: 16),
+                label: const Text('Customize UI'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WorkspaceCustomizerScreen(),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const PluginUiSlot(includeAllSections: true),
+        const SizedBox(height: Insets.sm),
+        const SectionHeader('1-Tap Community Recipes'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: Insets.sm),
+          child: Wrap(
+            spacing: Insets.xs,
+            runSpacing: Insets.xs,
+            children: [
+              for (final mod in kCommunityModularPlugins)
+                ActionChip(
+                  key: Key('plugins-panel-recipe-${mod.id}'),
+                  avatar: Icon(
+                    installed.any((p) => p.id == mod.id)
+                        ? Icons.check_circle_outline
+                        : Icons.auto_fix_high_outlined,
+                    size: 16,
+                  ),
+                  label: Text(mod.name),
+                  onPressed: () async {
+                    if (!installed.any((p) => p.id == mod.id)) {
+                      await notifier.installManifestPlugin(mod);
+                    }
+                  },
+                ),
+            ],
           ),
         ),
         const SizedBox(height: Insets.sm),

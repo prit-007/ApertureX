@@ -12,8 +12,10 @@ import 'package:aperturex/features/ai_plugins/plugin_builder_screen.dart';
 import 'package:aperturex/settings/workspace_ui_settings.dart';
 import 'package:aperturex/src/rust/frb_generated.dart';
 import 'package:aperturex/ui/common/parameter_panel.dart';
+import 'package:aperturex/ui/lightroom/plugins_panel_view.dart';
 import 'package:aperturex/ui/settings/workspace_customizer_screen.dart';
 import 'package:aperturex/ui/snapseed/snapseed_tools_sheet.dart';
+import 'package:aperturex/viewport/change_keys.dart';
 
 class _MockPluginApi extends Fake implements RustLibApi {
   @override
@@ -587,4 +589,43 @@ void main() {
       expect(model.sha256!.length, 64);
     }
   });
+
+  test('gradeKeyOf perturbs when pluginParams change so ImageCanvas rebakes live', () {
+    const base = EditRecipe.neutral;
+    final edited = base.copyWith(
+      pluginParams: const {
+        'community-orton-glow': {'glow': 0.75},
+      },
+    );
+    expect(gradeKeyOf(edited), isNot(gradeKeyOf(base)));
+  });
+
+  testWidgets(
+    'PluginsPanelView exposes Build/Customize buttons and 1-tap community recipes',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: PluginsPanelView())),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('plugins-panel-builder-btn')), findsOneWidget);
+      expect(find.byKey(const Key('plugins-panel-customizer-btn')), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const Key('plugins-panel-recipe-community-orton-glow')),
+      );
+      await tester.pump();
+
+      expect(
+        find.byKey(const Key('plugin-ui-slot-community-orton-glow')),
+        findsOneWidget,
+      );
+    },
+  );
 }
