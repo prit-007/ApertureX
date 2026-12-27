@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/error/error_dialog.dart' show rootNavigatorKey;
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
+import '../../core/theme/aperture_transition.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/settings_clipboard.dart';
 import '../../features/editor/editor_screen.dart';
@@ -77,7 +78,7 @@ class DesktopMenuBar extends ConsumerWidget {
                     }
                     final bytes = await picked.readAsBytes();
                     rootNavigatorKey.currentState?.push(
-                      MaterialPageRoute<void>(builder: (_) => EditorScreen(imageBytes: bytes)),
+                      AperturePageRoute<void>(builder: (_) => EditorScreen(imageBytes: bytes)),
                     );
                   }
                 } catch (e, st) {

@@ -30,9 +30,9 @@ class SubTabs<T> extends StatelessWidget {
     Widget tab(String label, T value, String keyName, bool isModified) {
       final selected = current == value;
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: Radii.xsAll,
           onTap: () {
             HapticFeedback.selectionClick();
             if (hasTabChanges) {
@@ -40,11 +40,16 @@ class SubTabs<T> extends StatelessWidget {
             }
             onSelect(value);
           },
-          child: AnimatedContainer(
-            duration: AppMotion.responsive(context, Durations.short2),
-            curve: Easing.standard,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: ProSurface.pill(scheme, selected: selected),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: selected ? scheme.primary : Colors.transparent,
+                  width: 2.0,
+                ),
+              ),
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -52,22 +57,20 @@ class SubTabs<T> extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: 12,
-                    letterSpacing: 0.4,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    letterSpacing: 0.25,
+                    color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
                 if (isModified) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 5),
                   Container(
                     key: Key('applied-dot-$keyName'),
-                    width: 5,
-                    height: 5,
+                    width: 4,
+                    height: 4,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: selected
-                          ? scheme.primary
-                          : scheme.primary.withValues(alpha: 0.85),
+                      color: scheme.primary,
                     ),
                   ),
                 ],

@@ -10,6 +10,7 @@ import 'package:universal_io/io.dart';
 
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
+import '../../core/theme/aperture_transition.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../features/editor/editor_screen.dart';
 import '../../gallery/gallery_screen.dart';
@@ -116,7 +117,7 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
       }
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        AperturePageRoute<void>(
           builder: (_) => EditorScreen(imageBytes: res.bytes),
         ),
       );
@@ -160,7 +161,7 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
       await _loadRecent();
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        AperturePageRoute<void>(
           builder: (_) => EditorScreen(imageBytes: bytes),
         ),
       );
@@ -182,7 +183,7 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
     setState(() => _opening = true);
     try {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        AperturePageRoute<void>(
           builder: (_) => const EditorScreen(),
         ),
       );
@@ -299,21 +300,24 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 64,
-                                height: 64,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: scheme.surfaceContainer,
-                                  border: Border.all(
-                                    color: scheme.primary.withValues(alpha: 0.55),
-                                    width: 1,
+                              Hero(
+                                tag: 'aperture-studio-emblem',
+                                child: Container(
+                                  width: 64,
+                                  height: 64,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: scheme.surfaceContainer,
+                                    border: Border.all(
+                                      color: scheme.primary.withValues(alpha: 0.55),
+                                      width: 1,
+                                    ),
                                   ),
-                                ),
-                                child: Icon(
-                                  Icons.add_photo_alternate_outlined,
-                                  size: 28,
-                                  color: scheme.primary,
+                                  child: Icon(
+                                    Icons.camera_outlined,
+                                    size: 28,
+                                    color: scheme.primary,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: Insets.lg),
