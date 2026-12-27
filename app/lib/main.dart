@@ -35,6 +35,7 @@ import 'platform/intent_handler.dart';
 import 'settings/app_settings.dart';
 import 'settings/shared_preferences_provider.dart';
 import 'ui/desktop/desktop_menu_bar.dart';
+import 'ui/desktop/desktop_workspace_home.dart';
 import 'ui/precision_gear.dart';
 import 'viewport/shader_warmup.dart';
 
@@ -163,7 +164,9 @@ class _ApertureXAppState extends ConsumerState<ApertureXApp> {
           ],
           supportedLocales: AppStrings.supportedLocales,
           builder: (context, child) => DesktopMenuBar(child: child ?? const SizedBox.shrink()),
-          home: const GalleryScreen(),
+          home: shouldUseDesktopWorkspaceHome()
+              ? const DesktopWorkspaceHome()
+              : const GalleryScreen(),
         );
       },
     );

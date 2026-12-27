@@ -42,23 +42,23 @@ class Radii {
   );
 }
 
-/// Bespoke pro-darkroom surface and border helpers (Lightroom / Capture One feel).
+/// Bespoke pro-darkroom surface and border helpers (Capture One / darkroom feel).
 class ProSurface {
   const ProSurface._();
 
   static BoxDecoration panel(
     ColorScheme scheme, {
-    BorderRadius borderRadius = Radii.mdAll,
+    BorderRadius borderRadius = Radii.smAll,
     Color? color,
     bool highlighted = false,
-    double borderAlpha = 0.45,
+    double borderAlpha = 0.55,
   }) {
     return BoxDecoration(
-      color: color ?? scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+      color: color ?? scheme.surfaceContainerLow.withValues(alpha: 0.92),
       borderRadius: borderRadius,
       border: Border.all(
         color: highlighted
-            ? scheme.primary.withValues(alpha: 0.85)
+            ? scheme.primary.withValues(alpha: 0.9)
             : scheme.outlineVariant.withValues(alpha: borderAlpha),
         width: highlighted ? 1.0 : 0.75,
       ),
@@ -74,12 +74,12 @@ class ProSurface {
     return BoxDecoration(
       color: selected
           ? c.withValues(alpha: 0.16)
-          : scheme.surfaceContainerHigh.withValues(alpha: 0.55),
-      borderRadius: Radii.pillAll,
+          : scheme.surfaceContainerHigh.withValues(alpha: 0.65),
+      borderRadius: Radii.smAll,
       border: Border.all(
         color: selected
             ? c.withValues(alpha: 0.85)
-            : scheme.outlineVariant.withValues(alpha: 0.4),
+            : scheme.outlineVariant.withValues(alpha: 0.45),
         width: selected ? 1.0 : 0.75,
       ),
     );

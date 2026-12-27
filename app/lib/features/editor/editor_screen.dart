@@ -44,6 +44,7 @@ import 'export_screen.dart';
 import '../../engine/engine.dart';
 import '../../engine/image_format.dart';
 import '../../settings/app_settings.dart';
+import '../../settings/shell_preference.dart';
 import '../../settings/export_branding_settings.dart';
 import '../../settings/export_settings.dart';
 import '../../src/rust/api/export.dart' as rust_export;
@@ -1499,6 +1500,27 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         icon: const Icon(Icons.more_vert),
       ),
     );
+    final shellKind = ref.watch(shellPreferenceProvider);
+    final shellSwitch = IconButton(
+      key: const Key('editor-shell-switch-btn'),
+      tooltip: shellKind == AppShellKind.lightroom
+          ? 'Switch to Gesture HUD'
+          : 'Switch to Lightroom Inspector',
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        ref.read(shellPreferenceProvider.notifier).select(
+              shellKind == AppShellKind.lightroom
+                  ? AppShellKind.snapseed
+                  : AppShellKind.lightroom,
+            );
+      },
+      icon: Icon(
+        shellKind == AppShellKind.lightroom
+            ? Icons.gesture_outlined
+            : Icons.tune_outlined,
+        size: 20,
+      ),
+    );
     final export = Semantics(
       label: _exporting ? 'Cancel export' : '${strings.export} photo',
       hint: _exporting
@@ -1544,12 +1566,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   title: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Hero(
+                        tag: 'aperture-studio-emblem',
+                        child: Icon(
+                          Icons.camera_outlined,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       undo,
                       const SizedBox(width: 8),
                       redo,
                     ],
                   ),
                   actions: [
+                    shellSwitch,
                     export,
                     const SizedBox(width: 4),
                     more,

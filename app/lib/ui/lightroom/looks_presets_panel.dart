@@ -17,6 +17,7 @@ import '../../engine/engine.dart';
 import '../../features/presets/community_preset_model.dart';
 import '../../features/presets/community_presets_provider.dart';
 import '../../features/presets/preset_catalog.dart';
+import '../../features/presets/user_presets_provider.dart';
 import '../common/app_sheet.dart';
 import '../common/looks_sheet.dart';
 import '../common/lut_export_sheet.dart';
@@ -41,6 +42,7 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
 
   static const List<String> _categories = [
     'All',
+    'My Looks',
     'Cinema',
     'Anime',
     'Film',
@@ -89,10 +91,33 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
     final scheme = Theme.of(context).colorScheme;
     final notifier = ref.read(recipeControllerProvider.notifier);
     final communityState = ref.watch(communityPresetsProvider);
+    final userPresets = ref.watch(userPresetsProvider);
 
-    // ---- Unified preset list: Catalog (All Looks) + Community + Builtins ----
+    // ---- Unified preset list: My Looks + Catalog + Community + Builtins ----
     final allItems = <_PresetItem>[];
     final seenNames = <String>{};
+
+    // 0. User-saved custom presets ("My Looks")
+    for (final tool in userPresets) {
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        if (!tool.name.toLowerCase().contains(q) &&
+            !tool.description.toLowerCase().contains(q)) {
+          continue;
+        }
+      }
+      if (!_matchesCategory('My Looks', _selectedCategory)) continue;
+      seenNames.add(tool.name.toLowerCase());
+      allItems.add(_PresetItem.builtin(tool, 'My Looks', () {
+        HapticFeedback.lightImpact();
+        setState(() {
+          _activePresetTool = tool;
+          _activePresetAmount = 1.0;
+        });
+        notifier.applyTool(tool);
+        notifier.commit(label: 'Applied ${tool.name}');
+      }));
+    }
 
     // 1. All rich catalog presets from LooksSheet (Movie looks, anime styles, nature, portrait, indian, film)
     for (final p in PresetCatalog.allPresets) {
@@ -208,6 +233,13 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                key: const Key('preset-save-custom-btn'),
+                icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                tooltip: 'Save Current Look',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _saveCurrentLook(context, ref),
+              ),
               IconButton(
                 key: const Key('preset-search-toggle'),
                 icon: Icon(_searchOpen ? Icons.close : Icons.search, size: 18),
@@ -441,6 +473,46 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
           },
         ),
       ),
+    );
+  }
+
+  Future<void> _saveCurrentLook(BuildContext context, WidgetRef ref) async {
+    final recipe = ref.read(recipeControllerProvider).recipe;
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save Look'),
+        content: TextField(
+          key: const Key('save-look-name-field'),
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'e.g. Evening Film, Warm Portrait',
+          ),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('save-look-confirm-btn'),
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || !mounted) return;
+    final tool = toolFromRecipe(name: name, recipe: recipe);
+    await ref.read(userPresetsProvider.notifier).savePreset(tool);
+    if (!mounted) return;
+    setState(() => _selectedCategory = 'My Looks');
+    ScaffoldMessenger.of(this.context).showSnackBar(
+      SnackBar(content: Text('Saved "${tool.name}" to My Looks')),
     );
   }
 }

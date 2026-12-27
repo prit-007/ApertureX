@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
+import '../../core/theme/design_tokens.dart';
 import '../../edit/parameter.dart';
+import '../../edit/pinned_tools_provider.dart';
 import '../../edit/recipe.dart';
 import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
@@ -22,6 +24,7 @@ import '../common/hsl_mixer.dart';
 import '../common/lab_controls.dart';
 import '../common/mask_controls.dart';
 import '../common/optics_controls.dart';
+import '../common/parameter_control.dart';
 import '../common/parameter_panel.dart';
 import '../common/pro_controls.dart';
 import '../common/retouch_controls.dart';
@@ -132,6 +135,7 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
 
   late final ScrollController _tabScrollController;
   EditRecipe? _tabEntryRecipe;
+  bool _pinnedOpen = false;
 
   @override
   void initState() {
@@ -334,9 +338,82 @@ class _LightroomShellState extends ConsumerState<LightroomShell> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final pinnedParams = ref.watch(pinnedToolsProvider);
         final content = Column(
           children: [
-            // Master Tabs Bar (top): scrollable row of 6 consolidated Master Tabs
+            // Personalized "My Dock" quick-access pinned tools drawer
+            InkWell(
+              key: const Key('lightroom-my-dock-toggle'),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _pinnedOpen = !_pinnedOpen);
+              },
+              child: Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.35),
+                      width: 0.75,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _pinnedOpen ? Icons.push_pin : Icons.push_pin_outlined,
+                      size: 13,
+                      color: _pinnedOpen
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'My Dock (${pinnedParams.length})',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _pinnedOpen
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(
+                      _pinnedOpen
+                          ? Icons.expand_less
+                          : Icons.expand_more,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_pinnedOpen)
+              Container(
+                constraints: const BoxConstraints(maxHeight: 220),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow.withValues(alpha: 0.6),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: scheme.primary.withValues(alpha: 0.35),
+                      width: 0.75,
+                    ),
+                  ),
+                ),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: Insets.xs),
+                  children: [
+                    for (final p in pinnedParams)
+                      ParameterControl(parameter: p),
+                  ],
+                ),
+              ),
+            // Master Tabs Bar (top): scrollable row of consolidated Master Tabs
             MasterTabsBar(
               activeTab: _activeTab,
               tabEntryRecipe: _tabEntryRecipe,

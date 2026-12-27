@@ -1,4 +1,4 @@
-v4.5.2:
+v0.5.5:
 - Fixed upside-down camera/RAW portrait opening and aligned Before/After compare.
 - Closed stale preview/vignette/grade/AI cache keys (plan_geo_hash, depth_ptr, gradeGlobal*, shaderLabPreset, settingsHash).
 - Cached ONNX AI plugin sessions with square output support and cleared stale plugin slots on launch.

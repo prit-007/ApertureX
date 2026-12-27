@@ -2,7 +2,7 @@
 
 All notable changes to **ApertureX** are documented in this file.
 
-## [4.5.2] - 2026-12-23
+## [0.5.5] - 2026-12-27
 
 ### Fixed
 - **EXIF Orientation & Before/After Alignment:** Applied `raw::apply_orientation` in `api/raw.rs` with RAW embedded preview orientation fallback in `preview.rs`/`decode.rs` so camera-captured portraits open upright instead of upside down, and aligned Before/After `_drawCompareImage` transforms in `canvas_painter.dart` / `image_canvas.dart`.
@@ -13,7 +13,7 @@ All notable changes to **ApertureX** are documented in this file.
 ### Changed
 - **Desktop Gallery & Calm Lightroom Export:** Added desktop `NavigationRail` and 7-column grid layout in `gallery_screen.dart` / `staggered_photo_grid.dart`, and streamlined `export_screen.dart` into a calmer Lightroom-style desktop split layout.
 - **Promotional Site Darkroom Redesign & Heroes:** Redesigned `site/` around charcoal (`#111110`), archival white (`#ECEAE4`), and optical brass (`#E2A44F`), upgraded `ApertureHero.vue` with a strictly circular 1:1 machined rotating f-stop dial (`f/16 → f/1.2`, curved iris blades with zero clipping), upgraded `Marquee.vue` to parallel counter-scrolling brass/charcoal ribbons, removed legacy cyan glows in `ScreensDemo.vue`, and cleaned up unused components.
-- Bumped application version to `4.5.2+13` and Rust crate `rust_lib_aperturex` to `4.5.2`.
+- Bumped application version to `0.5.5+13` and Rust crate `rust_lib_aperturex` to `0.5.5`.
 
 ## [4.5.1] - 2026-12-23
 

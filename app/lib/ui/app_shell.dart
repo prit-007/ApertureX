@@ -828,10 +828,31 @@ class _AppShellState extends ConsumerState<AppShell> {
                     ),
                   ),
                 );
+                final showToolStrip = constraints.maxWidth >= 840 && hinge == null;
                 return Material(
                   color: scheme.surface,
                   child: Row(
                     children: [
+                      if (showToolStrip)
+                        _DesktopToolStrip(
+                          isMaskMode: nodeMode,
+                          isRetouchMode: isRetouch,
+                          onSelectInspect: () {
+                            ref
+                                .read(activeSectionProvider.notifier)
+                                .select(RecipeSection.light);
+                          },
+                          onSelectMask: () {
+                            ref
+                                .read(activeSectionProvider.notifier)
+                                .select(RecipeSection.masking);
+                          },
+                          onSelectRetouch: () {
+                            ref
+                                .read(activeSectionProvider.notifier)
+                                .select(RecipeSection.retouch);
+                          },
+                        ),
                       if (placeLeft) sidebarPane,
                       Expanded(child: canvas),
                       if (hinge != null) SizedBox(width: hinge.width),
@@ -1870,6 +1891,146 @@ class _LiveScrubHudPill extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact Photoshop/Capture-One-style vertical left darkroom tool strip
+/// rendered on expanded desktop/tablet viewports (width >= 840).
+class _DesktopToolStrip extends ConsumerWidget {
+  const _DesktopToolStrip({
+    required this.isMaskMode,
+    required this.isRetouchMode,
+    required this.onSelectInspect,
+    required this.onSelectMask,
+    required this.onSelectRetouch,
+  });
+
+  final bool isMaskMode;
+  final bool isRetouchMode;
+  final VoidCallback onSelectInspect;
+  final VoidCallback onSelectMask;
+  final VoidCallback onSelectRetouch;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final splitActive = ref.watch(splitCompareProvider.select((s) => s.isEnabled));
+    final wiperActive = ref.watch(wiperCompareProvider.select((s) => s.isActive));
+    final assistMode = ref.watch(exposureAssistProvider.select((s) => s.mode));
+
+    Widget toolBtn({
+      required Key key,
+      required IconData icon,
+      required String tooltip,
+      required bool active,
+      required VoidCallback onTap,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Tooltip(
+          message: tooltip,
+          child: InkWell(
+            key: key,
+            borderRadius: Radii.xsAll,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: active
+                    ? scheme.primary.withValues(alpha: 0.16)
+                    : Colors.transparent,
+                borderRadius: Radii.xsAll,
+                border: active
+                    ? Border.all(
+                        color: scheme.primary.withValues(alpha: 0.75),
+                        width: 0.85,
+                      )
+                    : null,
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: active ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: 44,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border(
+          right: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.55),
+            width: 0.75,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        right: false,
+        child: Column(
+          children: [
+            const SizedBox(height: Insets.sm),
+            toolBtn(
+              key: const Key('desktop-tool-inspect'),
+              icon: Icons.near_me_outlined,
+              tooltip: 'Inspect / Pan',
+              active: !isMaskMode && !isRetouchMode,
+              onTap: onSelectInspect,
+            ),
+            toolBtn(
+              key: const Key('desktop-tool-mask'),
+              icon: Icons.brush_outlined,
+              tooltip: 'Masking Brush',
+              active: isMaskMode,
+              onTap: onSelectMask,
+            ),
+            toolBtn(
+              key: const Key('desktop-tool-retouch'),
+              icon: Icons.healing_outlined,
+              tooltip: 'Spot Heal & Clone',
+              active: isRetouchMode,
+              onTap: onSelectRetouch,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Divider(
+                height: 1,
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+            toolBtn(
+              key: const Key('desktop-tool-split'),
+              icon: Icons.splitscreen_outlined,
+              tooltip: 'Split Compare',
+              active: splitActive,
+              onTap: () => ref.read(splitCompareProvider.notifier).toggle(),
+            ),
+            toolBtn(
+              key: const Key('desktop-tool-wiper'),
+              icon: Icons.compare_outlined,
+              tooltip: 'Wiper Compare',
+              active: wiperActive,
+              onTap: () => ref.read(wiperCompareProvider.notifier).toggle(),
+            ),
+            toolBtn(
+              key: const Key('desktop-tool-assist'),
+              icon: Icons.exposure_outlined,
+              tooltip: 'Exposure & Clipping Alerts',
+              active: assistMode != ExposureAssistMode.off,
+              onTap: () => ref.read(exposureAssistProvider.notifier).cycleMode(),
+            ),
+          ],
         ),
       ),
     );
