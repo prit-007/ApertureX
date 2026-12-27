@@ -30,9 +30,14 @@ Set<String> pluginHiddenParameterNames(List<AiPluginModel> installedPlugins) {
 /// Installing a plugin immediately reveals its controls here; disabling or
 /// deleting the plugin removes them immediately.
 class PluginUiSlot extends ConsumerWidget {
-  const PluginUiSlot({super.key, required this.section});
+  const PluginUiSlot({
+    super.key,
+    this.section,
+    this.includeAllSections = false,
+  });
 
-  final RecipeSection section;
+  final RecipeSection? section;
+  final bool includeAllSections;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,7 +55,8 @@ class PluginUiSlot extends ConsumerWidget {
       for (final p in installed)
         if (p.isInstalled &&
             p.isEnabled &&
-            p.uiPlacement?.lightroomSection == section.name &&
+            (includeAllSections ||
+                p.uiPlacement?.lightroomSection == section?.name) &&
             (p.controls.isNotEmpty ||
                 (p.uiPlacement?.actionLabel?.isNotEmpty ?? false)))
           p,

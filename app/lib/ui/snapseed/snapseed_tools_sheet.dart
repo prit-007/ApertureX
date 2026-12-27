@@ -24,6 +24,7 @@ import '../common/hsl_mixer.dart';
 import '../common/lab_controls.dart';
 import '../common/mask_controls.dart';
 import '../common/optics_controls.dart';
+import '../common/plugin_ui_slot.dart';
 import '../common/retouch_controls.dart';
 import '../common/tone_curve_editor.dart';
 import '../common/double_exposure_sheet.dart';
@@ -614,27 +615,42 @@ class SnapseedToolsSheet extends ConsumerWidget {
                 },
               ),
               Expanded(
-                child: GridView.builder(
+                child: CustomScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: Insets.xs),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: Insets.sm,
-                    crossAxisSpacing: Insets.xs,
-                    childAspectRatio: 0.88,
-                  ),
-                  itemCount: snapseedToolsList.length,
-                  itemBuilder: (context, index) {
-                    final tool = snapseedToolsList[index];
-                    return _SnapseedToolTile(
-                      tool: tool,
-                      onTap: () => _handleToolTap(context, ref, tool),
-                      onLongPress: () {
-                        HapticFeedback.mediumImpact();
-                        ref.read(snapseedFavoriteToolsProvider.notifier).toggle(tool.id);
-                      },
-                    );
-                  },
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: Insets.xs,
+                      ),
+                      sliver: SliverGrid.builder(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: Insets.sm,
+                          crossAxisSpacing: Insets.xs,
+                          childAspectRatio: 0.88,
+                        ),
+                        itemCount: snapseedToolsList.length,
+                        itemBuilder: (context, index) {
+                          final tool = snapseedToolsList[index];
+                          return _SnapseedToolTile(
+                            tool: tool,
+                            onTap: () => _handleToolTap(context, ref, tool),
+                            onLongPress: () {
+                              HapticFeedback.mediumImpact();
+                              ref
+                                  .read(snapseedFavoriteToolsProvider.notifier)
+                                  .toggle(tool.id);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: PluginUiSlot(includeAllSections: true),
+                    ),
+                  ],
                 ),
               ),
             ],

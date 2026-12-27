@@ -342,6 +342,19 @@ pub fn finish_export_frame(
     }
 }
 
+/// Applies active `PluginKind.formula` expressions onto an export frame in place.
+pub fn apply_plugin_formulas_in_place(
+    buf: &mut [u8],
+    width: usize,
+    height: usize,
+    formulas: &[(String, std::collections::HashMap<String, f32>)],
+) -> Result<(), String> {
+    for (expr, params) in formulas {
+        crate::formula::apply_formula_rgba(buf, width, height, expr, params)?;
+    }
+    Ok(())
+}
+
 /// Point-wise grade in place — the shared colour stage for single and banded
 /// export. Mirrors `api::color::grade_rgba` so preview and export agree.
 fn grade_in_place(

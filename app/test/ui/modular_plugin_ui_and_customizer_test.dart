@@ -12,6 +12,7 @@ import 'package:aperturex/settings/workspace_ui_settings.dart';
 import 'package:aperturex/src/rust/frb_generated.dart';
 import 'package:aperturex/ui/common/parameter_panel.dart';
 import 'package:aperturex/ui/settings/workspace_customizer_screen.dart';
+import 'package:aperturex/ui/snapseed/snapseed_tools_sheet.dart';
 
 class _MockPluginApi extends Fake implements RustLibApi {
   @override
@@ -261,5 +262,113 @@ void main() {
       container.read(aiPluginProvider.notifier).installManifestPlugin(dirtyOnnx),
       throwsArgumentError,
     );
+  });
+
+  testWidgets('SnapseedToolsSheet renders PluginUiSlot when a plugin is installed', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 700,
+              child: SnapseedToolsSheet(
+                onSelectCategoryAndTool: (_, _) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await container.read(aiPluginProvider.notifier).installManifestPlugin(
+          const AiPluginModel(
+            id: 'snapseed_math_test',
+            name: 'Snapseed Custom Math',
+            description: 'Contrast math',
+            author: 'User',
+            task: AiTask.neuralFilter,
+            sourceUrl: '',
+            kind: PluginKind.formula,
+            rustOutputType: RustOutputType.none,
+            formulaExpression: 'clamp((luma - 0.5) * gain + 0.5, 0.0, 1.0)',
+            uiPlacement: PluginUiPlacement(lightroomSection: 'light'),
+            controls: [
+              AiPluginControl(
+                id: 'gain',
+                label: 'Math Gain',
+                min: 0.5,
+                max: 2.0,
+                defaultValue: 1.0,
+                targetParameter: 'contrast',
+              ),
+            ],
+          ),
+        );
+    await tester.pump();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('plugin-ui-slot-snapseed_math_test')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.byKey(const Key('plugin-ui-slot-snapseed_math_test')),
+      findsOneWidget,
+    );
+  });
+
+  test('Pro RustPipelineSpec for AI Image Expansion round-trips JSON & rejects dirty pipelines', () {
+    const expandPlugin = AiPluginModel(
+      id: 'ai_expand_outpaint',
+      name: 'AI Canvas Expander',
+      description: 'Outpaint borders via custom ONNX model',
+      author: 'Pro User',
+      task: AiTask.inpainting,
+      sourceUrl: 'https://example.com/outpaint.onnx',
+      localPath: '/models/outpaint.onnx',
+      kind: PluginKind.onnx,
+      rustOutputType: RustOutputType.inpaintedRgba,
+      uiPlacement: PluginUiPlacement(
+        lightroomSection: 'effects',
+        actionLabel: 'Expand Canvas',
+      ),
+      rustPipeline: RustPipelineSpec(
+        preOp: 'pad_canvas',
+        padControlId: 'expand_px',
+        inputs: [
+          {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'minus_one_one'},
+          {'source': 'outpaint_mask', 'layout': 'nchw', 'norm': 'zero_one'},
+        ],
+        outputKind: 'rgba_image',
+        composite: 'expand_canvas',
+      ),
+      controls: [
+        AiPluginControl(
+          id: 'expand_px',
+          label: 'Expand Border (px)',
+          min: 16,
+          max: 256,
+          defaultValue: 64,
+        ),
+      ],
+    );
+
+    expect(validatePluginManifest(expandPlugin).isValid, isTrue);
+    final restored = AiPluginModel.fromJson(expandPlugin.toJson());
+    expect(restored.rustPipeline?.preOp, 'pad_canvas');
+    expect(restored.rustPipeline?.inputs.length, 2);
+    expect(restored.rustPipeline?.composite, 'expand_canvas');
+
+    final dirtyPipeline = expandPlugin.copyWith(
+      rustPipeline: const RustPipelineSpec(preOp: 'pad_canvas', inputs: []),
+    );
+    expect(validatePluginManifest(dirtyPipeline).isValid, isFalse);
   });
 }

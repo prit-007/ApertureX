@@ -70,6 +70,53 @@ enum RustOutputType {
       };
 }
 
+/// Declarative Rust execution pipeline for 100% plugin-defined AI features
+/// (e.g. AI Image Expansion, Relighting, Super-Resolution) without Rust edits.
+class RustPipelineSpec {
+  const RustPipelineSpec({
+    this.preOp = 'none',
+    this.padControlId,
+    this.padPx,
+    this.inputs = const [
+      {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'zero_one'},
+    ],
+    this.outputKind = 'rgba_image',
+    this.composite = 'replace',
+    this.blendControlId,
+  });
+
+  factory RustPipelineSpec.fromJson(Map<String, dynamic> json) =>
+      RustPipelineSpec(
+        preOp: json['preOp'] as String? ?? 'none',
+        padControlId: json['padControlId'] as String?,
+        padPx: (json['padPx'] as num?)?.toInt(),
+        inputs: (json['inputs'] as List<dynamic>? ?? const [])
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList(),
+        outputKind: json['outputKind'] as String? ?? 'rgba_image',
+        composite: json['composite'] as String? ?? 'replace',
+        blendControlId: json['blendControlId'] as String?,
+      );
+
+  final String preOp;
+  final String? padControlId;
+  final int? padPx;
+  final List<Map<String, dynamic>> inputs;
+  final String outputKind;
+  final String composite;
+  final String? blendControlId;
+
+  Map<String, dynamic> toJson() => {
+        'preOp': preOp,
+        if (padControlId != null) 'padControlId': padControlId,
+        if (padPx != null) 'padPx': padPx,
+        'inputs': inputs,
+        'outputKind': outputKind,
+        'composite': composite,
+        if (blendControlId != null) 'blendControlId': blendControlId,
+      };
+}
+
 /// Valid Lightroom/Editor section IDs where plugin controls can be placed.
 const Set<String> kValidPluginSections = {
   'light',
@@ -200,6 +247,15 @@ PluginValidationResult validatePluginManifest(
         errors.add(
           'AI (.onnx) plugin must declare at least one controller (e.g. strength/opacity) with limits.',
         );
+      }
+      if (plugin.rustPipeline != null) {
+        const validPreOps = {'none', 'pad_canvas', 'resize', 'tile'};
+        if (!validPreOps.contains(plugin.rustPipeline!.preOp)) {
+          errors.add('Invalid rustPipeline preOp "${plugin.rustPipeline!.preOp}".');
+        }
+        if (plugin.rustPipeline!.inputs.isEmpty) {
+          errors.add('rustPipeline must declare at least one input tensor.');
+        }
       }
     case PluginKind.automation:
       final hasAction = plugin.uiPlacement?.actionLabel?.trim().isNotEmpty ?? false;
@@ -336,6 +392,7 @@ class AiPluginModel {
     this.rustOutputType = RustOutputType.alphaMask,
     this.formulaExpression,
     this.uiPlacement,
+    this.rustPipeline,
     this.controls = const [],
     this.inputWidth = 512,
     this.inputHeight = 512,
@@ -395,6 +452,11 @@ class AiPluginModel {
               json['uiPlacement'] as Map<String, dynamic>,
             )
           : null,
+      rustPipeline: json['rustPipeline'] is Map<String, dynamic>
+          ? RustPipelineSpec.fromJson(
+              json['rustPipeline'] as Map<String, dynamic>,
+            )
+          : null,
       controls: controlsList,
       inputWidth: width,
       inputHeight: height,
@@ -423,6 +485,7 @@ class AiPluginModel {
   final RustOutputType rustOutputType;
   final String? formulaExpression;
   final PluginUiPlacement? uiPlacement;
+  final RustPipelineSpec? rustPipeline;
   final List<AiPluginControl> controls;
   final int inputWidth;
   final int inputHeight;
@@ -450,6 +513,7 @@ class AiPluginModel {
     RustOutputType? rustOutputType,
     String? formulaExpression,
     PluginUiPlacement? uiPlacement,
+    RustPipelineSpec? rustPipeline,
     List<AiPluginControl>? controls,
     int? inputWidth,
     int? inputHeight,
@@ -477,6 +541,7 @@ class AiPluginModel {
       rustOutputType: rustOutputType ?? this.rustOutputType,
       formulaExpression: formulaExpression ?? this.formulaExpression,
       uiPlacement: uiPlacement ?? this.uiPlacement,
+      rustPipeline: rustPipeline ?? this.rustPipeline,
       controls: controls ?? this.controls,
       inputWidth: inputWidth ?? this.inputWidth,
       inputHeight: inputHeight ?? this.inputHeight,
@@ -506,6 +571,7 @@ class AiPluginModel {
       if (kind == PluginKind.onnx) 'rustOutputType': rustOutputType.name,
       if (formulaExpression != null) 'formulaExpression': formulaExpression,
       if (uiPlacement != null) 'uiPlacement': uiPlacement!.toJson(),
+      if (rustPipeline != null) 'rustPipeline': rustPipeline!.toJson(),
         'controls': controls.map((c) => c.toJson()).toList(),
         'input_shape': [1, inputChannels, inputHeight, inputWidth],
         'isBuiltIn': isBuiltIn,

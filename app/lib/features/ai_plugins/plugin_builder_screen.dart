@@ -51,6 +51,11 @@ class _PluginBuilderScreenState extends ConsumerState<PluginBuilderScreen> {
   AiTask _task = AiTask.neuralFilter;
   RustOutputType _rustOutputType = RustOutputType.alphaMask;
   String _targetSection = 'effects';
+  bool _proPipelineMode = false;
+  String _preOp = 'none';
+  String _tensorNorm = 'zero_one';
+  final String _outputKind = 'rgba_image';
+  String _compositeMode = 'replace';
   List<String> _validationErrors = const [];
   final Set<String> _hideParams = {};
   final List<_DraftControl> _controls = [
@@ -107,6 +112,29 @@ class _PluginBuilderScreenState extends ConsumerState<PluginBuilderScreen> {
             : _actionCtrl.text.trim(),
         hideParameters: _hideParams.toList(),
       ),
+      rustPipeline: _kind == PluginKind.onnx && _proPipelineMode
+          ? RustPipelineSpec(
+              preOp: _preOp,
+              padControlId: _preOp == 'pad_canvas' && _controls.isNotEmpty
+                  ? _controls.first.id
+                  : null,
+              inputs: [
+                {'source': 'image_rgb', 'layout': 'nchw', 'norm': _tensorNorm},
+                if (_preOp == 'pad_canvas')
+                  {
+                    'source': 'outpaint_mask',
+                    'layout': 'nchw',
+                    'norm': 'zero_one',
+                  },
+              ],
+              outputKind: _outputKind,
+              composite: _compositeMode,
+              blendControlId:
+                  _compositeMode == 'blend' && _controls.isNotEmpty
+                      ? _controls.first.id
+                      : null,
+            )
+          : null,
       controls: [
         for (final c in _controls)
           AiPluginControl(
@@ -281,6 +309,89 @@ class _PluginBuilderScreenState extends ConsumerState<PluginBuilderScreen> {
                 if (v != null) setState(() => _kind = v);
               },
             ),
+            if (_kind == PluginKind.onnx)
+              SwitchListTile.adaptive(
+                key: const Key('plugin-builder-pro-mode-switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Pro Rust Pipeline Mode'),
+                subtitle: const Text(
+                  'Configure custom pre-op (e.g. Pad Canvas for AI Expansion), tensor normalization & compositing',
+                ),
+                value: _proPipelineMode,
+                onChanged: (v) => setState(() => _proPipelineMode = v),
+              ),
+            if (_kind == PluginKind.onnx && _proPipelineMode) ...[
+              DropdownButtonFormField<String>(
+                key: const Key('plugin-builder-preop'),
+                initialValue: _preOp,
+                decoration: const InputDecoration(labelText: 'Rust Pre-Op'),
+                items: const [
+                  DropdownMenuItem(value: 'none', child: Text('None')),
+                  DropdownMenuItem(
+                    value: 'pad_canvas',
+                    child: Text('Pad Canvas (AI Image Expansion)'),
+                  ),
+                  DropdownMenuItem(value: 'tile', child: Text('Tiled 512×512')),
+                  DropdownMenuItem(value: 'resize', child: Text('Resize')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _preOp = v);
+                },
+              ),
+              const SizedBox(height: Insets.xs),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _tensorNorm,
+                      decoration: const InputDecoration(
+                        labelText: 'Input Norm',
+                        isDense: true,
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'zero_one', child: Text('0..1')),
+                        DropdownMenuItem(
+                          value: 'minus_one_one',
+                          child: Text('-1..1'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'imagenet',
+                          child: Text('ImageNet'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _tensorNorm = v);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: Insets.xs),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _compositeMode,
+                      decoration: const InputDecoration(
+                        labelText: 'Composite',
+                        isDense: true,
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'replace',
+                          child: Text('Replace'),
+                        ),
+                        DropdownMenuItem(value: 'blend', child: Text('Blend')),
+                        DropdownMenuItem(
+                          value: 'expand_canvas',
+                          child: Text('Expand Canvas'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _compositeMode = v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Insets.sm),
+            ],
             const SizedBox(height: Insets.sm),
 
             DropdownButtonFormField<String>(

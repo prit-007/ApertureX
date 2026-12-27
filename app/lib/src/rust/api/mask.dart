@@ -25,6 +25,8 @@ Future<Uint8List> applyMasks({
 );
 
 /// Automatically detects sky horizon, transition feather, and blue chromaticity weight.
+/// Prefers an active `"sky"` ONNX plugin when registered, falling back to the
+/// deterministic luma/chromaticity skyline detector.
 Future<DetectedSky?> detectSky({
   required List<int> rgba,
   required int width,

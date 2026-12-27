@@ -241,7 +241,8 @@ fn apply_fill_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
             }
         }
     }
-    let completed = crate::inpaint::complete(rgba, &mask, w, h);
+    let completed = crate::ml::try_neural_inpaint(rgba, &mask, w, h)
+        .unwrap_or_else(|_| crate::inpaint::complete(rgba, &mask, w, h));
     for y in 0..h {
         for x in 0..w {
             let d = ((x as f32 - tx).powi(2) + (y as f32 - ty).powi(2)).sqrt();
