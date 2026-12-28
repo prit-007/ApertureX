@@ -197,8 +197,9 @@ fn contrast_curve(x: f32, contrast: f32) -> f32 {
     }
 }
 
-/// Vibrance: boost saturation inversely to how saturated a pixel already is,
-/// with Adobe-style skin tone protection (protects warm orange/skin hues from clipping).
+/// Vibrance: smooth chroma-aware saturation boost inversely proportional to
+/// existing saturation, with Adobe-style skin-tone protection and a smooth
+/// near-black floor so 65³ 3D LUT interpolation stays tight.
 fn vibrance(c: [f32; 3], amount: f32) -> [f32; 3] {
     if amount == 0.0 {
         return c;
@@ -206,10 +207,9 @@ fn vibrance(c: [f32; 3], amount: f32) -> [f32; 3] {
     let maxc = c[0].max(c[1]).max(c[2]);
     let minc = c[0].min(c[1]).min(c[2]);
     let d = maxc - minc;
-    let sat = if maxc > 1e-6 { d / maxc } else { 0.0 };
+    let sat = d / (maxc + 0.04);
     let weight = (1.0 - sat).clamp(0.0, 1.0);
 
-    // Adobe-style skin protection: calculate hue in [0, 1)
     let skin_protect = if d > 1e-5 {
         let r = c[0];
         let g = c[1];
@@ -221,20 +221,20 @@ fn vibrance(c: [f32; 3], amount: f32) -> [f32; 3] {
         } else {
             ((r - g) / d + 4.0) / 6.0
         };
-        // Skin tones center around ~27° (0.075) with spread ~0.045
         let hue_dist = (h - 0.075).abs().min(1.0 - (h - 0.075).abs());
-        let skin_weight = (-hue_dist * hue_dist / (2.0 * 0.045 * 0.045)).exp();
+        let chroma_gate = (d / 0.05).clamp(0.0, 1.0);
+        let skin_weight = (-hue_dist * hue_dist / (2.0 * 0.045 * 0.045)).exp() * chroma_gate;
         (1.0 - 0.65 * skin_weight).clamp(0.2, 1.0)
     } else {
         1.0
     };
 
     let luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    let f = 1.0 + amount * weight * skin_protect * 1.5;
+    let f = 1.0 + amount * weight * skin_protect * 1.45;
     [
-        luma + (c[0] - luma) * f,
-        luma + (c[1] - luma) * f,
-        luma + (c[2] - luma) * f,
+        (luma + (c[0] - luma) * f).clamp(0.0, 1.0),
+        (luma + (c[1] - luma) * f).clamp(0.0, 1.0),
+        (luma + (c[2] - luma) * f).clamp(0.0, 1.0),
     ]
 }
 
@@ -845,13 +845,23 @@ pub fn grade_from_linear(
     // 2. white balance (linear, Von Kries).
     let lin = white_balance(lin, p.temperature, p.tint);
 
-    // 3. exposure (linear, multiplicative).
+    // 3. exposure (linear, multiplicative with Lightroom-style smooth highlight
+    //    shoulder roll-off above 0.85 so bright skies retain texture instead of hard-clipping).
     let ev = 2f32.powf(p.exposure);
     let mut lin = [
         (lin[0] * ev).max(0.0),
         (lin[1] * ev).max(0.0),
         (lin[2] * ev).max(0.0),
     ];
+    if p.exposure > 0.0 {
+        let shoulder = 0.85f32;
+        for ch in &mut lin {
+            if *ch > shoulder {
+                let excess = *ch - shoulder;
+                *ch = shoulder + excess / (1.0 + excess * 2.5);
+            }
+        }
+    }
 
     // 3b. Luminance-anchored Whites and Blacks trims (prevents hue shifts on saturated highlights/shadows).
     if p.whites != 0.0 {
@@ -890,33 +900,35 @@ pub fn grade_from_linear(
         *v = contrast_curve(*v, p.contrast);
     }
 
-    // 4b. Smooth perceptual Highlights & Shadows (C1 smoothstep roll-off anchored at 0.5 midtone).
+    // 4b. Smooth perceptual Highlights & Shadows in Oklab L* (hue-invariant,
+    //     anchored around sRGB 0.5 / Oklab L* 0.598 so neutral midtones stay exact).
     if p.highlights != 0.0 || p.shadows != 0.0 {
-        let luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-        let st = ((0.5 - luma) * 2.0).clamp(0.0, 1.0);
+        let mut lab = srgb_to_oklab(
+            c[0].clamp(0.0, 1.0),
+            c[1].clamp(0.0, 1.0),
+            c[2].clamp(0.0, 1.0),
+        );
+        let l = lab[0].clamp(0.0, 1.0);
+        let st = ((0.58 - l) / 0.58).clamp(0.0, 1.0);
         let shadow_w = st * st * (3.0 - 2.0 * st);
-        let ht = ((luma - 0.5) * 2.0).clamp(0.0, 1.0);
+        let ht = ((l - 0.62) / 0.38).clamp(0.0, 1.0);
         let highlight_w = ht * ht * (3.0 - 2.0 * ht);
 
-        let shadow_delta = p.shadows * shadow_w * 0.45;
-        let highlight_delta = p.highlights * highlight_w * 0.45;
-        let target = (luma + shadow_delta + highlight_delta).clamp(0.0, 1.0);
-
-        if luma > 1e-3 {
-            let scale = target / luma;
-            c = [
-                (c[0] * scale).clamp(0.0, 1.0),
-                (c[1] * scale).clamp(0.0, 1.0),
-                (c[2] * scale).clamp(0.0, 1.0),
-            ];
-        } else if shadow_delta > 0.0 {
-            let lift = shadow_delta.clamp(0.0, 1.0);
-            c = [
-                (c[0] + lift).clamp(0.0, 1.0),
-                (c[1] + lift).clamp(0.0, 1.0),
-                (c[2] + lift).clamp(0.0, 1.0),
-            ];
+        let shadow_delta = p.shadows * shadow_w * 0.40;
+        let highlight_delta = p.highlights * highlight_w * 0.40;
+        lab[0] = (l + shadow_delta + highlight_delta).clamp(0.0, 1.0);
+        // Gently compress chroma only when pushing highlights near white to prevent clipping
+        if p.highlights > 0.0 && lab[0] > 0.85 {
+            let fade = 1.0 - ((lab[0] - 0.85) / 0.15).clamp(0.0, 1.0) * 0.35 * p.highlights;
+            lab[1] *= fade;
+            lab[2] *= fade;
         }
+        let out = oklab_to_srgb(lab);
+        c = [
+            out[0].clamp(0.0, 1.0),
+            out[1].clamp(0.0, 1.0),
+            out[2].clamp(0.0, 1.0),
+        ];
     }
 
     // 5. vibrance, then saturation — saturation in Oklab (hue-preserving).

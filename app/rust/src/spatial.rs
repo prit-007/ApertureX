@@ -226,7 +226,8 @@ fn unsharp_masked(src: &[u8], base: &[u8], amount: f32, mask: Option<&[f32]>) ->
     }
 }
 
-/// Texture: fine-detail (high-frequency) boost — small blur radius with focus mask attenuation.
+/// Texture: edge-preserving fine-detail boost using guided filtering (eliminates
+/// micro-halos) with midtone weighting so extreme shadows/highlights don't clip.
 pub fn apply_texture_masked(
     rgba: &[u8],
     w: usize,
@@ -234,10 +235,37 @@ pub fn apply_texture_masked(
     amount: f32,
     mask: Option<&[f32]>,
 ) -> Vec<u8> {
-    if amount == 0.0 {
+    if amount == 0.0 || w == 0 || h == 0 || rgba.len() < w * h * 4 {
         return rgba.to_vec();
     }
-    unsharp_masked(rgba, &blur_rgb(rgba, w, h, 2, 1), amount, mask)
+    let guided = guided_filter_luma_rgb(rgba, w, h, 3, 0.004);
+    use rayon::prelude::*;
+    let mut out = rgba.to_vec();
+    out.par_chunks_exact_mut(4)
+        .enumerate()
+        .for_each(|(i, dst)| {
+            let mv = mask
+                .and_then(|m| m.get(i).copied())
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+            let off = i * 4;
+            let r = rgba[off] as f32;
+            let g = rgba[off + 1] as f32;
+            let b = rgba[off + 2] as f32;
+            let luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+            // Midtone protection: taper near 0 and 1 to avoid clipping/noise amplification
+            let mid_w = (4.0 * luma * (1.0 - luma)).clamp(0.25, 1.0);
+            let eff = amount * mv * mid_w;
+            if eff.abs() <= 1e-4 {
+                return;
+            }
+            for c in 0..3 {
+                let s = rgba[off + c] as f32;
+                let base = guided[off + c] as f32;
+                dst[c] = (s + (s - base) * eff).round().clamp(0.0, 255.0) as u8;
+            }
+        });
+    out
 }
 
 /// Texture: fine-detail (high-frequency) boost — small blur radius.
@@ -1169,15 +1197,31 @@ pub fn dehaze(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
     }
 
     let (t_map, a_rgb) = estimate_transmission(rgba, w, h, amount);
+    let a_lin = [
+        crate::color::srgb_u8_to_linear(a_rgb[0].round().clamp(0.0, 255.0) as u8),
+        crate::color::srgb_u8_to_linear(a_rgb[1].round().clamp(0.0, 255.0) as u8),
+        crate::color::srgb_u8_to_linear(a_rgb[2].round().clamp(0.0, 255.0) as u8),
+    ];
     let mut out = rgba.to_vec();
     out.par_chunks_exact_mut(4)
         .zip(rgba.par_chunks_exact(4))
         .zip(t_map.par_iter())
         .for_each(|((dst, src), &t)| {
+            let t_eff = t.max(0.18);
             for c in 0..3 {
-                let orig = src[c] as f32;
-                let j = (orig - a_rgb[c]) / t + a_rgb[c];
-                dst[c] = j.clamp(0.0, 255.0) as u8;
+                let lin = crate::color::srgb_u8_to_linear(src[c]);
+                let recovered = (lin - a_lin[c]) / t_eff + a_lin[c];
+                // Soft shadow floor prevents blacks from crushing under strong dehaze
+                let safe_lin = if recovered < 0.0 {
+                    0.0
+                } else if recovered > 0.90 {
+                    0.90 + (recovered - 0.90) / (1.0 + (recovered - 0.90) * 2.0)
+                } else {
+                    recovered
+                };
+                dst[c] = (crate::color::linear_to_srgb(safe_lin) * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
             }
         });
     out
@@ -2231,10 +2275,15 @@ pub fn vignette_tile_advanced(
                     0.0
                 };
 
-                let f = (1.0 - amount * falloff * (1.0 - protect)).max(0.0);
-                row[i] = (r * f).clamp(0.0, 255.0) as u8;
-                row[i + 1] = (g * f).clamp(0.0, 255.0) as u8;
-                row[i + 2] = (b * f).clamp(0.0, 255.0) as u8;
+                let f_ev = (-amount * falloff * (1.0 - protect) * 1.4).clamp(-3.5, 2.5);
+                let gain = 2f32.powf(f_ev);
+                for c in 0..3 {
+                    let lin = crate::color::srgb_u8_to_linear(row[i + c]);
+                    let vig = (lin * gain).max(0.0);
+                    row[i + c] = (crate::color::linear_to_srgb(vig) * 255.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                }
             }
         });
 }
