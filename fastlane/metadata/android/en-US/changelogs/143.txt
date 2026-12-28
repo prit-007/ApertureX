@@ -1,0 +1,6 @@
+v0.6.0 — Modular Plugin Studio, Pro Lighting & AI:
+- Plugin & Control Studio: custom math formulas or Pro ONNX pipelines (Lightroom & Snapseed)
+- Workspace Customizer: show, hide, or pin any built-in or plugin slider
+- Pro Lighting & Effects: exposure highlight shoulder, Oklab highlights/shadows, guided texture, linear dehaze & vignette
+- Full-body subject segmentation refinement + Depth Anything V2 Base
+- Fixed OpenGLES upside-down editor preview & upgraded Activity Log export/share

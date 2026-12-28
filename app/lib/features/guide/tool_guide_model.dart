@@ -9,6 +9,7 @@ enum ToolCategory {
   optics('Optics', Icons.camera_outlined),
   geometry('Geometry', Icons.crop_rotate),
   masking('Masking', Icons.brush_outlined),
+  plugins('Plugins', Icons.extension_outlined),
   workflow('Workflow', Icons.tune);
 
   const ToolCategory(this.label, this.icon);

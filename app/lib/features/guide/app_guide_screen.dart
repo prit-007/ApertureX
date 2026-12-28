@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../ui/common/pro_controls.dart';
+import '../../ui/settings/workspace_customizer_screen.dart';
+import '../ai_plugins/plugin_builder_screen.dart';
 import 'gesture_animation_player.dart';
 import 'tool_guide_model.dart';
 import 'tool_guide_registry.dart';
@@ -210,6 +214,11 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
         ),
 
         // Guides List
+        if (_selectedCategory == ToolCategory.plugins)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(Insets.md, Insets.sm, Insets.md, 0),
+            child: _PluginGuidePlayground(),
+          ),
         Expanded(
           child: guides.isEmpty
               ? Center(
@@ -678,6 +687,176 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Interactive live playground inside the Guide where users can test a custom
+/// math formula slider, inspect the resulting `luma'` tone curve & manifest
+/// JSON, and jump straight into [PluginBuilderScreen] or [WorkspaceCustomizerScreen].
+class _PluginGuidePlayground extends StatefulWidget {
+  const _PluginGuidePlayground();
+
+  @override
+  State<_PluginGuidePlayground> createState() => _PluginGuidePlaygroundState();
+}
+
+class _PluginGuidePlaygroundState extends State<_PluginGuidePlayground> {
+  double _glow = 0.45;
+  int _presetIndex = 0;
+
+  static const _presets = [
+    (
+      name: 'Orton Dreamy Glow',
+      expr: 'clamp(mix(luma, pow(luma, 0.72), glow * 0.65), 0.0, 1.0)',
+      param: 'glow',
+    ),
+    (
+      name: 'Filmic Contrast S-Curve',
+      expr: 'clamp((luma - 0.5) * (0.8 + glow * 0.9) + 0.5, 0.0, 1.0)',
+      param: 'glow',
+    ),
+  ];
+
+  double _eval(double luma) {
+    if (_presetIndex == 0) {
+      final lifted = math.pow(luma.clamp(0.0, 1.0), 0.72).toDouble();
+      final t = (_glow * 0.65).clamp(0.0, 1.0);
+      return (luma * (1.0 - t) + lifted * t).clamp(0.0, 1.0);
+    }
+    return ((luma - 0.5) * (0.8 + _glow * 0.9) + 0.5).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final preset = _presets[_presetIndex];
+    final midOut = _eval(0.5);
+    final shadowOut = _eval(0.2);
+
+    return Container(
+      key: const Key('guide-plugin-playground'),
+      padding: const EdgeInsets.all(Insets.md),
+      decoration: ProSurface.panel(
+        scheme,
+        borderRadius: Radii.mdAll,
+        color: scheme.surfaceContainerLow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_fix_high_outlined, size: 18, color: scheme.primary),
+              const SizedBox(width: Insets.xs),
+              Expanded(
+                child: Text(
+                  'Interactive Plugin Formula Playground',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              ChoiceChip(
+                label: const Text('Orton'),
+                selected: _presetIndex == 0,
+                onSelected: (_) => setState(() => _presetIndex = 0),
+                visualDensity: VisualDensity.compact,
+              ),
+              const SizedBox(width: 4),
+              ChoiceChip(
+                label: const Text('S-Curve'),
+                selected: _presetIndex == 1,
+                onSelected: (_) => setState(() => _presetIndex = 1),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: Insets.xs),
+          Text(
+            preset.expr,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(height: Insets.xs),
+          Row(
+            children: [
+              Text(
+                '${preset.param}: ${_glow.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              Expanded(
+                child: Slider(
+                  key: const Key('guide-plugin-playground-slider'),
+                  value: _glow,
+                  min: 0.0,
+                  max: 1.0,
+                  onChanged: (v) => setState(() => _glow = v),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Shadow 0.20 → ${shadowOut.toStringAsFixed(2)}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                'Midtone 0.50 → ${midOut.toStringAsFixed(2)}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Insets.sm),
+          Wrap(
+            spacing: Insets.xs,
+            runSpacing: Insets.xs,
+            children: [
+              FilledButton.tonalIcon(
+                key: const Key('guide-open-plugin-studio-btn'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PluginBuilderScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.build_circle_outlined, size: 16),
+                label: const Text('Open Plugin Studio'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('guide-open-workspace-customizer-btn'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WorkspaceCustomizerScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.dashboard_customize_outlined, size: 16),
+                label: const Text('Customize Workspace'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

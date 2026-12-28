@@ -9,6 +9,8 @@ import 'package:aperturex/features/ai_plugins/ai_plugin_model.dart';
 import 'package:aperturex/features/ai_plugins/ai_plugin_store.dart';
 import 'package:aperturex/features/ai_plugins/ai_plugins_screen.dart';
 import 'package:aperturex/features/ai_plugins/plugin_builder_screen.dart';
+import 'package:aperturex/features/guide/app_guide_screen.dart';
+import 'package:aperturex/features/guide/tool_guide_model.dart';
 import 'package:aperturex/settings/workspace_ui_settings.dart';
 import 'package:aperturex/src/rust/frb_generated.dart';
 import 'package:aperturex/ui/common/parameter_panel.dart';
@@ -626,6 +628,28 @@ void main() {
         find.byKey(const Key('plugin-ui-slot-community-orton-glow')),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'AppGuideScreen Plugins tab renders interactive Formula Playground & Studio links',
+    (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: AppGuideScreen(initialCategory: ToolCategory.plugins),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('guide-plugin-playground')), findsOneWidget);
+      expect(find.byKey(const Key('guide-open-plugin-studio-btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('guide-open-workspace-customizer-btn')),
+        findsOneWidget,
+      );
+      expect(find.text('Plugin Studio: Custom Math Formulas'), findsOneWidget);
     },
   );
 }
