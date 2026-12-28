@@ -98,6 +98,37 @@ pub fn blend_double_exposure(
     )
 }
 
+/// Attaches a double-exposure overlay to resident preview/export handle `handle`.
+#[allow(clippy::too_many_arguments)]
+pub fn set_double_exposure(
+    handle: u64,
+    overlay_rgba: Vec<u8>,
+    overlay_w: u32,
+    overlay_h: u32,
+    blend_mode: u32,
+    opacity: f32,
+    scale: f32,
+    offset_x: f32,
+    offset_y: f32,
+) -> Result<(), String> {
+    crate::preview::set_double_exposure(
+        handle,
+        overlay_rgba,
+        overlay_w,
+        overlay_h,
+        blend_mode,
+        opacity,
+        scale,
+        offset_x,
+        offset_y,
+    )
+}
+
+/// Clears any double-exposure overlay attached to `handle`.
+pub fn clear_double_exposure(handle: u64) {
+    crate::preview::clear_double_exposure(handle);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

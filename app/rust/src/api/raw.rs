@@ -185,6 +185,60 @@ pub fn raw_denoise_twin_blend(plain: Vec<f32>, denoised: Vec<f32>, amount: f32) 
     twin.image_for(amount).as_ref().clone()
 }
 
+#[derive(Clone, Debug)]
+pub struct ApiGainRegion {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub gain: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct RawSemanticMask {
+    pub width: u32,
+    pub height: u32,
+    pub alpha: Vec<u8>,
+}
+
+/// Extracts DNG semantic masks from a DNG/TIFF buffer (Phase 22).
+pub fn raw_semantic_masks(raw_bytes: Vec<u8>) -> Result<Vec<RawSemanticMask>, String> {
+    let masks = crate::raw::semantic::semantic_masks(&raw_bytes)?;
+    Ok(masks
+        .into_iter()
+        .map(|m| RawSemanticMask {
+            width: m.width,
+            height: m.height,
+            alpha: m.alpha,
+        })
+        .collect())
+}
+
+/// Applies ProRAW-style gain table regions to linear RGB `f32` pixels (Phase 22).
+pub fn raw_apply_gain_table(
+    mut pixels: Vec<f32>,
+    width: u32,
+    height: u32,
+    regions: Vec<ApiGainRegion>,
+) -> Vec<f32> {
+    let table = crate::raw::gaintable::GainTable {
+        width,
+        height,
+        regions: regions
+            .into_iter()
+            .map(|r| crate::raw::gaintable::GainRegion {
+                x: r.x,
+                y: r.y,
+                w: r.w,
+                h: r.h,
+                gain: r.gain,
+            })
+            .collect(),
+    };
+    crate::raw::gaintable::apply_gain_table(&mut pixels, width, height, &table);
+    pixels
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,5 +363,28 @@ mod tests {
         assert_eq!(extracted.len(), preview.len());
         assert!(extracted.starts_with(&[0xFF, 0xD8]));
         assert!(extracted.ends_with(&[0xFF, 0xD9]));
+    }
+
+    #[test]
+    fn raw_apply_gain_table_modulates_target_region() {
+        let out = raw_apply_gain_table(
+            vec![1.0; 2 * 2 * 3],
+            2,
+            2,
+            vec![ApiGainRegion {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+                gain: 0.5,
+            }],
+        );
+        assert!((out[0] - 0.5).abs() < 1e-4);
+        assert!((out[3] - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn raw_semantic_masks_rejects_non_tiff_input() {
+        assert!(raw_semantic_masks(vec![1, 2, 3]).is_err());
     }
 }

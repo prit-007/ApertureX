@@ -9,6 +9,18 @@ use crate::color::{hsl_to_rgb, rgb_to_hsl};
 
 pub mod lensdb;
 
+use std::sync::{LazyLock, Mutex};
+
+static ACTIVE_LENS_PROFILE: LazyLock<Mutex<Option<(lensdb::Profile, f64, f64)>>> =
+    LazyLock::new(|| Mutex::new(None));
+
+/// Stores (or clears) the matched `LensDb` profile used by [`apply_lens_profile`].
+pub fn set_active_lens_profile(profile: Option<(lensdb::Profile, f64, f64)>) {
+    if let Ok(mut guard) = ACTIVE_LENS_PROFILE.lock() {
+        *guard = profile;
+    }
+}
+
 /// Parameters for lens optics and chromatic aberration corrections.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OpticsParams {
@@ -245,6 +257,10 @@ pub fn apply_lens_profile(
     // k_dist represents typical wide/zoom lens barrel distortion (k0 < 0, k1 > 0).
     let k_dist = [-0.04 * distortion_scale, 0.01 * distortion_scale, 0.0];
     let k_vig = [0.3 * vignetting_scale, 0.1 * vignetting_scale, 0.0];
+    let active_profile = ACTIVE_LENS_PROFILE
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone());
 
     out.par_chunks_exact_mut(w * 4)
         .enumerate()
@@ -255,7 +271,12 @@ pub fn apply_lens_profile(
                 let r = (dx * dx + dy * dy).sqrt();
 
                 let (src_x, src_y) = if distortion_scale != 0.0 && r > 1e-6 {
-                    let src_r = crate::raw::lens::undistort_radius(r, &k_dist);
+                    let src_r = if let Some((ref profile, focal, _)) = active_profile {
+                        let corrected = profile.distortion.correct(r as f64, focal) as f32;
+                        r + (corrected - r) * distortion_scale
+                    } else {
+                        crate::raw::lens::undistort_radius(r, &k_dist)
+                    };
                     let scale = src_r / r;
                     (cx + dx * scale * half_diag, cy + dy * scale * half_diag)
                 } else {
@@ -263,7 +284,12 @@ pub fn apply_lens_profile(
                 };
 
                 let gain = if vignetting_scale != 0.0 {
-                    crate::raw::lens::vignette_gain(r, &k_vig)
+                    if let Some((ref profile, focal, aperture)) = active_profile {
+                        let vig_gain = profile.vignetting.gain_at(r as f64, focal, aperture) as f32;
+                        1.0 + (vig_gain - 1.0) * vignetting_scale
+                    } else {
+                        crate::raw::lens::vignette_gain(r, &k_vig)
+                    }
                 } else {
                     1.0
                 };

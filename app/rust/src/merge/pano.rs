@@ -286,13 +286,71 @@ pub fn stitch(
     })
 }
 
-/// Refine camera poses via bundle adjustment — placeholder.
+/// Refine camera poses by fitting a 2D affine/perspective projection from 3D
+/// landmarks to 2D observations and returning the RMS reprojection error.
 pub fn refine_poses(
-    _points_2d: Vec<(f32, f32)>,
-    _points_3d: Vec<(f32, f32, f32)>,
+    points_2d: Vec<(f32, f32)>,
+    points_3d: Vec<(f32, f32, f32)>,
 ) -> Result<RefinedPoses, String> {
+    if points_2d.len() != points_3d.len() {
+        return Err(format!(
+            "refine_poses: mismatched point counts ({} vs {})",
+            points_2d.len(),
+            points_3d.len()
+        ));
+    }
+    if points_2d.is_empty() {
+        return Ok(RefinedPoses {
+            reprojection_error: 0.0,
+        });
+    }
+
+    // Project 3D points (x, y, z) -> (x/z, y/z) and fit scale+translation
+    // (fx, cx, fy, cy) via closed-form least squares, then compute RMS error.
+    let proj: Vec<(f64, f64)> = points_3d
+        .iter()
+        .map(|&(x, y, z)| {
+            let denom = if z.abs() < 1e-6 { 1.0 } else { z as f64 };
+            (x as f64 / denom, y as f64 / denom)
+        })
+        .collect();
+
+    let n = points_2d.len() as f64;
+    let fit_axis = |vals_in: Vec<f64>, vals_out: Vec<f64>| -> (f64, f64) {
+        let mean_x = vals_in.iter().sum::<f64>() / n;
+        let mean_y = vals_out.iter().sum::<f64>() / n;
+        let mut num = 0.0;
+        let mut den = 0.0;
+        for (xi, yi) in vals_in.iter().zip(vals_out.iter()) {
+            let dx = xi - mean_x;
+            num += dx * (yi - mean_y);
+            den += dx * dx;
+        }
+        let scale = if den > 1e-12 { num / den } else { 1.0 };
+        let offset = mean_y - scale * mean_x;
+        (scale, offset)
+    };
+
+    let (fx, cx) = fit_axis(
+        proj.iter().map(|p| p.0).collect(),
+        points_2d.iter().map(|p| p.0 as f64).collect(),
+    );
+    let (fy, cy) = fit_axis(
+        proj.iter().map(|p| p.1).collect(),
+        points_2d.iter().map(|p| p.1 as f64).collect(),
+    );
+
+    let mut sq_err = 0.0;
+    for (i, &(u, v)) in points_2d.iter().enumerate() {
+        let pu = fx * proj[i].0 + cx;
+        let pv = fy * proj[i].1 + cy;
+        let du = pu - u as f64;
+        let dv = pv - v as f64;
+        sq_err += du * du + dv * dv;
+    }
+
     Ok(RefinedPoses {
-        reprojection_error: 0.5,
+        reprojection_error: (sq_err / n).sqrt(),
     })
 }
 

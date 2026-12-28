@@ -8,6 +8,7 @@ import 'decode.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `decode_raw_to_srgb`, `get_cached_or_decode_raw`, `raw_buffer_hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
 /// Evicts the cached linear RAW image from resident memory.
 Future<void> clearRawDecodeCache() =>
@@ -76,3 +77,75 @@ Future<Float32List> rawDenoiseTwinBlend({
   denoised: denoised,
   amount: amount,
 );
+
+/// Extracts DNG semantic masks from a DNG/TIFF buffer (Phase 22).
+Future<List<RawSemanticMask>> rawSemanticMasks({required List<int> rawBytes}) =>
+    RustLib.instance.api.crateApiRawRawSemanticMasks(rawBytes: rawBytes);
+
+/// Applies ProRAW-style gain table regions to linear RGB `f32` pixels (Phase 22).
+Future<Float32List> rawApplyGainTable({
+  required List<double> pixels,
+  required int width,
+  required int height,
+  required List<ApiGainRegion> regions,
+}) => RustLib.instance.api.crateApiRawRawApplyGainTable(
+  pixels: pixels,
+  width: width,
+  height: height,
+  regions: regions,
+);
+
+class ApiGainRegion {
+  final int x;
+  final int y;
+  final int w;
+  final int h;
+  final double gain;
+
+  const ApiGainRegion({
+    required this.x,
+    required this.y,
+    required this.w,
+    required this.h,
+    required this.gain,
+  });
+
+  @override
+  int get hashCode =>
+      x.hashCode ^ y.hashCode ^ w.hashCode ^ h.hashCode ^ gain.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApiGainRegion &&
+          runtimeType == other.runtimeType &&
+          x == other.x &&
+          y == other.y &&
+          w == other.w &&
+          h == other.h &&
+          gain == other.gain;
+}
+
+class RawSemanticMask {
+  final int width;
+  final int height;
+  final Uint8List alpha;
+
+  const RawSemanticMask({
+    required this.width,
+    required this.height,
+    required this.alpha,
+  });
+
+  @override
+  int get hashCode => width.hashCode ^ height.hashCode ^ alpha.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RawSemanticMask &&
+          runtimeType == other.runtimeType &&
+          width == other.width &&
+          height == other.height &&
+          alpha == other.alpha;
+}

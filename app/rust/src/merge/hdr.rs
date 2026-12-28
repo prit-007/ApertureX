@@ -122,6 +122,11 @@ pub fn merge_with_deghost(exposures: &[HdrExposure]) -> Result<Vec<f32>, String>
 
     let w = exposures[0].width;
     let h = exposures[0].height;
+    for e in exposures {
+        if e.width != w || e.height != h {
+            return Err("all exposures must have same dimensions".to_string());
+        }
+    }
     let n_px = w * h;
 
     // Linearise all exposures
@@ -138,15 +143,13 @@ pub fn merge_with_deghost(exposures: &[HdrExposure]) -> Result<Vec<f32>, String>
         radiances.push(rad);
     }
 
-    // Build validity map: a pixel is valid if it's not saturated (>0.98) in any channel
+    // Build validity map: a pixel is valid if it's not sensor-saturated (>= 250/255) in any channel
     let mut valid: Vec<Vec<bool>> = vec![vec![true; exposures.len()]; n_px];
-    for (ei, (_exp, rad)) in exposures.iter().zip(radiances.iter()).enumerate() {
-        for pi in 0..n_px {
-            let r = rad[pi * 3];
-            let g = rad[pi * 3 + 1];
-            let b = rad[pi * 3 + 2];
-            if r > 0.98 || g > 0.98 || b > 0.98 {
-                valid[pi][ei] = false;
+    for (ei, exp) in exposures.iter().enumerate() {
+        for (pi, valid_px) in valid.iter_mut().enumerate().take(n_px) {
+            let idx = pi * 4;
+            if exp.rgba[idx] >= 250 || exp.rgba[idx + 1] >= 250 || exp.rgba[idx + 2] >= 250 {
+                valid_px[ei] = false;
             }
         }
     }
@@ -222,6 +225,11 @@ pub fn merge_with_saturation_weight(exposures: &[HdrExposure]) -> Result<Vec<f32
 
     let w = exposures[0].width;
     let h = exposures[0].height;
+    for e in exposures {
+        if e.width != w || e.height != h {
+            return Err("all exposures must have same dimensions".to_string());
+        }
+    }
     let n_px = w * h;
 
     let mut radiances: Vec<Vec<f32>> = Vec::with_capacity(exposures.len());

@@ -70,6 +70,7 @@ int baseKeyOf(EditRecipe r) => Object.hash(
     r.shaderParam2,
     r.shaderParam3,
     LensBlurSpec.fromRecipe(r),
+    r.doubleExposure,
     Object.hashAll(r.crop),
     Object.hashAll(r.layers),
     Object.hashAll(r.maskGroups),

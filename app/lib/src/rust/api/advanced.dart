@@ -69,6 +69,33 @@ Future<Uint8List> blendDoubleExposure({
   mode: mode,
 );
 
+/// Attaches a double-exposure overlay to resident preview/export handle `handle`.
+Future<void> setDoubleExposure({
+  required BigInt handle,
+  required List<int> overlayRgba,
+  required int overlayW,
+  required int overlayH,
+  required int blendMode,
+  required double opacity,
+  required double scale,
+  required double offsetX,
+  required double offsetY,
+}) => RustLib.instance.api.crateApiAdvancedSetDoubleExposure(
+  handle: handle,
+  overlayRgba: overlayRgba,
+  overlayW: overlayW,
+  overlayH: overlayH,
+  blendMode: blendMode,
+  opacity: opacity,
+  scale: scale,
+  offsetX: offsetX,
+  offsetY: offsetY,
+);
+
+/// Clears any double-exposure overlay attached to `handle`.
+Future<void> clearDoubleExposure({required BigInt handle}) =>
+    RustLib.instance.api.crateApiAdvancedClearDoubleExposure(handle: handle);
+
 /// Bridge result for a parsed `.cube` 3D LUT file.
 class ParsedCubeLut {
   final int size;

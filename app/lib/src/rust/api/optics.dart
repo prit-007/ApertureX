@@ -98,3 +98,7 @@ Future<String> opticsMatchLens({
   focal: focal,
   aperture: aperture,
 );
+
+/// Clears any active matched lens profile so `apply_lens_profile` falls back to default curves.
+Future<void> opticsClearLensProfile() =>
+    RustLib.instance.api.crateApiOpticsOpticsClearLensProfile();

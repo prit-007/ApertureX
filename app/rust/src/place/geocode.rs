@@ -168,6 +168,16 @@ impl GeoNames {
 
         best_place
     }
+
+    /// Number of indexed places in the spatial grid.
+    pub fn len(&self) -> usize {
+        self.places.len()
+    }
+
+    /// Whether the spatial grid contains zero places.
+    pub fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
 }
 
 /// Haversine distance between two points in meters.
