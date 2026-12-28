@@ -1,5 +1,4 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show File;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,13 +55,14 @@ class _PlaceSheetState extends State<PlaceSheet> {
     try {
       final picked = await FilePicker.pickFiles(type: FileType.any);
       if (picked.isEmpty || picked.first.path == null) return;
-      final bytes = await File(picked.first.path!).readAsBytes();
       if (AxEngine.isNativeInitialized) {
         final res = await AxEngine.placeImportDump(
-          jsonEncode({'bytes': bytes}),
+          jsonEncode({'path': picked.first.path!}),
         );
         if (mounted) {
-          setState(() => _statusText = 'GeoNames imported: $res');
+          final parsed = jsonDecode(res);
+          final count = parsed is Map ? (parsed['count'] ?? 0) : 0;
+          setState(() => _statusText = 'Indexed places: $count');
         }
       }
     } finally {
@@ -75,11 +75,14 @@ class _PlaceSheetState extends State<PlaceSheet> {
     try {
       final picked = await FilePicker.pickFiles(type: FileType.any);
       if (picked.isEmpty || picked.first.path == null) return;
-      final bytes = await File(picked.first.path!).readAsBytes();
       if (AxEngine.isNativeInitialized) {
-        final res = await AxEngine.placeParseGpx(jsonEncode({'bytes': bytes}));
+        final res = await AxEngine.placeParseGpx(
+          jsonEncode({'path': picked.first.path!}),
+        );
         if (mounted) {
-          setState(() => _gpxSummary = 'Parsed GPX track: $res');
+          final parsed = jsonDecode(res);
+          final pts = parsed is List ? parsed.length : 0;
+          setState(() => _gpxSummary = 'Parsed GPX track ($pts points)');
         }
       }
     } finally {

@@ -642,6 +642,29 @@ class LibraryCatalog extends Notifier<Map<String, CatalogEntry>> {
     }
     state = next;
     _markDirty();
+    if (AxEngine.isNativeInitialized) {
+      final ids = entryIds
+          .map(int.tryParse)
+          .whereType<int>()
+          .toList(growable: false);
+      if (ids.length >= 2) {
+        AxEngine.catalogStack(
+          jsonEncode({
+            'stack_id': stackId,
+            'photo_ids': ids,
+            'representative_id': int.tryParse(representativeEntryId) ?? ids.first,
+          }),
+        ).catchError((Object e, StackTrace st) {
+          axLog(
+            LogDomain.app,
+            'Engine catalogStack sync fallback: $e',
+            level: LogLevel.warning,
+            stack: st.toString(),
+          );
+          return '{}';
+        });
+      }
+    }
   }
 
   /// Removes an entry or unbinds a photo stack.
@@ -657,6 +680,19 @@ class LibraryCatalog extends Notifier<Map<String, CatalogEntry>> {
     if (changed) {
       state = next;
       _markDirty();
+      if (AxEngine.isNativeInitialized) {
+        AxEngine.catalogUnstack(
+          jsonEncode({'stack_id': stackId}),
+        ).catchError((Object e, StackTrace st) {
+          axLog(
+            LogDomain.app,
+            'Engine catalogUnstack sync fallback: $e',
+            level: LogLevel.warning,
+            stack: st.toString(),
+          );
+          return '{}';
+        });
+      }
     }
   }
 

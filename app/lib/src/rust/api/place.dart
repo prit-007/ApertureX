@@ -6,24 +6,26 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-/// Import a GeoNames cities dump from a file path.
-/// Input JSON: `{"path":"/path/to/cities15000.txt"}`
-/// Output JSON: `{"ok":true,"count":N}` or `{"error":"..."}`
+// These functions are ignored because they are not marked as `pub`: `extract_json_bytes`
+
+/// Import a GeoNames cities dump from a file path, inline text, or byte array.
+/// Input JSON: `{"path":"/path/to/cities15000.txt"}` or `{"cities_txt":"..."}` or `{"bytes":[...]}`
+/// Output JSON: `{"ok":true,"count":N}`
 Future<String> placeImportDump({required String payload}) =>
     RustLib.instance.api.crateApiPlacePlaceImportDump(payload: payload);
 
 /// Get the status of the place database.
-/// Output JSON: `{"available":false}` (no persistent DB yet)
+/// Output JSON: `{"available":true,"count":N}` or `{"available":false,"count":0}`
 Future<String> placeStatus() => RustLib.instance.api.crateApiPlacePlaceStatus();
 
-/// Reverse geocode a lat/lon against a GeoNames dump.
-/// Input JSON: `{"lat":51.5074,"lon":-0.1278,"max_km":50,"cities_txt":"..."}`
+/// Reverse geocode a lat/lon against a GeoNames dump (inline or persisted).
+/// Input JSON: `{"lat":51.5074,"lon":-0.1278,"max_km":50,"cities_txt":"..."}` (`cities_txt` optional if imported)
 /// Output JSON: `{"name":"London","admin":"England","country":"GB",...}` or `null`
 Future<String> placeReverseGeocode({required String payload}) =>
     RustLib.instance.api.crateApiPlacePlaceReverseGeocode(payload: payload);
 
 /// Parse a GPX track and return track points.
-/// Input JSON: `{"gpx":"<gpx>...</gpx>"}` or `{"path":"/path/to/track.gpx"}`
+/// Input JSON: `{"gpx":"<gpx>...</gpx>"}`, `{"path":"/path/to/track.gpx"}`, or `{"bytes":[...]}`
 /// Output JSON: array of `{lat,lon,elevation,timestamp,name}`
 Future<String> placeParseGpx({required String payload}) =>
     RustLib.instance.api.crateApiPlacePlaceParseGpx(payload: payload);

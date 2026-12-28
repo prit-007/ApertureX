@@ -100,14 +100,24 @@ pub fn optics_match_lens(
         aperture,
     };
     if let Some(p) = db.match_shot(&shot) {
+        let camera = p.camera.clone();
+        let lens = p.lens.clone();
+        let crop = p.crop;
+        optics::set_active_lens_profile(Some((p.clone(), focal, aperture)));
         Ok(serde_json::json!({
             "matched": true,
-            "camera": p.camera,
-            "lens": p.lens,
-            "crop": p.crop,
+            "camera": camera,
+            "lens": lens,
+            "crop": crop,
         })
         .to_string())
     } else {
+        optics::set_active_lens_profile(None);
         Ok(serde_json::json!({ "matched": false }).to_string())
     }
+}
+
+/// Clears any active matched lens profile so `apply_lens_profile` falls back to default curves.
+pub fn optics_clear_lens_profile() {
+    optics::set_active_lens_profile(None);
 }

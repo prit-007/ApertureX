@@ -1431,6 +1431,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     _baking = true;
     final token = ++_bakeToken;
     try {
+      await AxEngine.syncDoubleExposure(_previewHandle!, recipe.doubleExposure);
       final baked = await AxEngine.previewBase(
         _previewHandle!,
         spec: _baseSpec(recipe),
@@ -1567,6 +1568,7 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
     final handle = useFastProxy ? _fastProxyHandle! : _previewHandle;
     if (handle == null) return;
 
+    await AxEngine.syncDoubleExposure(handle, recipe.doubleExposure);
     final frame = await AxEngine.previewBase(
       handle,
       spec: _baseSpec(recipe, forceFullRes: forceFullRes),

@@ -893,6 +893,7 @@ pub fn export_full_with_branding(
         c2pa,
         None,
         None,
+        None,
     )
 }
 
@@ -941,6 +942,7 @@ pub fn export_full_encoded(
         c2pa,
         None,
         None,
+        None,
     )?;
     Ok(ExportBytes {
         cancelled: res.cancelled,
@@ -976,6 +978,7 @@ pub fn export_full_from_handle(
     } else {
         None
     };
+    let double_exposure = crate::preview::get_double_exposure(handle);
     export_full_with_branding_inner(
         &source,
         width,
@@ -991,6 +994,7 @@ pub fn export_full_from_handle(
         c2pa,
         depth_map,
         depth_field,
+        double_exposure,
     )
 }
 
@@ -1010,6 +1014,7 @@ fn export_full_with_branding_inner(
     c2pa: C2paExportSpec,
     precomputed_depth: Option<Vec<f32>>,
     depth_field: Option<std::sync::Arc<crate::depth::DepthField>>,
+    double_exposure: Option<crate::preview::DoubleExposureState>,
 ) -> Result<ExportResult, String> {
     let (w, h) = (width as usize, height as usize);
 
@@ -1112,7 +1117,7 @@ fn export_full_with_branding_inner(
         progress.as_deref(),
     )?;
 
-    let frame = match outcome {
+    let mut frame = match outcome {
         ExportOutcome::Cancelled => {
             return Ok(ExportResult {
                 cancelled: true,
@@ -1121,6 +1126,22 @@ fn export_full_with_branding_inner(
         }
         ExportOutcome::Done(f) => f,
     };
+
+    if let Some(de) = double_exposure {
+        crate::double_exposure::blend_transformed_overlay(
+            &mut frame.rgba,
+            frame.width,
+            frame.height,
+            &de.overlay_rgba,
+            de.overlay_w,
+            de.overlay_h,
+            de.opacity,
+            crate::double_exposure::BlendMode::from_index(de.blend_mode),
+            de.scale,
+            de.offset_x,
+            de.offset_y,
+        )?;
+    }
 
     // Optional longest-side downscale (matches the legacy Dart `exportJpeg`).
     let (rgba, out_w, out_h) = if spec.max_dim > 0 {

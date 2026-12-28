@@ -1,3 +1,4 @@
+import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -15,7 +16,7 @@ import '../color/optics_spec.dart';
 import '../color/spatial_spec.dart';
 import '../edit/adjustment_layer.dart';
 import '../edit/geometry_spec.dart';
-import '../edit/recipe.dart' show PointColorDef;
+import '../edit/recipe.dart' show DoubleExposureLayer, PointColorDef;
 import '../edit/retouch_patch.dart';
 import '../settings/export_branding_settings.dart' show ExportBrandingSettings;
 import '../src/rust/api/advanced.dart' as rust_advanced;
@@ -2093,7 +2094,9 @@ class AxEngine {
     int? outputSharpenMedia,
     double? outputSharpen,
     int? bandRows,
+    DoubleExposureLayer? doubleExposure,
   }) async {
+    await syncDoubleExposure(handle, doubleExposure);
     final exportSpec = rust_export.ExportSpec(
       formatName: formatName,
       flipH: geometry.flipH,
@@ -3002,6 +3005,96 @@ class AxEngine {
   /// Phase 30: HEIF Probe & Double Exposure
   static Future<String> heifProbe(Uint8List bytes) =>
       rust_advanced.heifProbe(bytes: bytes);
+
+  static final Map<String, ({Uint8List rgba, int width, int height})>
+      _doubleExposureOverlayCache = {};
+  static final Map<int, int> _syncedDoubleExposureKey = {};
+
+  /// Syncs [layer] onto Rust resident handle [handle] so both preview and
+  /// export composite the exact same double-exposure overlay.
+  static Future<void> syncDoubleExposure(
+    int handle,
+    DoubleExposureLayer? layer,
+  ) async {
+    if (!isNativeInitialized) return;
+    final nextKey = layer == null ? 0 : layer.hashCode;
+    if (_syncedDoubleExposureKey[handle] == nextKey) return;
+    if (layer == null ||
+        (layer.imagePath == null && layer.assetId == null) ||
+        layer.opacity <= 0.0) {
+      try {
+        await rust_advanced.clearDoubleExposure(handle: BigInt.from(handle));
+        _syncedDoubleExposureKey[handle] = nextKey;
+      } catch (e, st) {
+        axLog(
+          LogDomain.engine,
+          'clearDoubleExposure failed on handle $handle: $e',
+          level: LogLevel.warning,
+          stack: st.toString(),
+        );
+      }
+      return;
+    }
+
+    final path = layer.imagePath;
+    if (path == null || path.isEmpty) return;
+
+    try {
+      var decoded = _doubleExposureOverlayCache[path];
+      if (decoded == null) {
+        final file = io.File(path);
+        if (!await file.exists()) return;
+        final bytes = await file.readAsBytes();
+        final img = await decodeImageRgba(bytes);
+        decoded = (rgba: img.rgba, width: img.width, height: img.height);
+        if (_doubleExposureOverlayCache.length >= 4) {
+          _doubleExposureOverlayCache.remove(_doubleExposureOverlayCache.keys.first);
+        }
+        _doubleExposureOverlayCache[path] = decoded;
+      }
+      await rust_advanced.setDoubleExposure(
+        handle: BigInt.from(handle),
+        overlayRgba: decoded.rgba,
+        overlayW: decoded.width,
+        overlayH: decoded.height,
+        blendMode: layer.blendModeIndex,
+        opacity: layer.opacity,
+        scale: layer.scale,
+        offsetX: layer.offsetX,
+        offsetY: layer.offsetY,
+      );
+      _syncedDoubleExposureKey[handle] = nextKey;
+    } catch (e, st) {
+      axLog(
+        LogDomain.engine,
+        'syncDoubleExposure failed on handle $handle: $e',
+        level: LogLevel.warning,
+        stack: st.toString(),
+      );
+    }
+  }
+
+  /// Phase 22: extracts DNG semantic masks from [rawBytes].
+  static Future<List<rust_raw.RawSemanticMask>> rawSemanticMasks(
+    Uint8List rawBytes,
+  ) => rust_raw.rawSemanticMasks(rawBytes: rawBytes);
+
+  /// Phase 22: applies ProRAW-style gain regions to linear RGB pixels.
+  static Future<Float32List> rawApplyGainTable({
+    required List<double> pixels,
+    required int width,
+    required int height,
+    required List<rust_raw.ApiGainRegion> regions,
+  }) => rust_raw.rawApplyGainTable(
+    pixels: pixels,
+    width: width,
+    height: height,
+    regions: regions,
+  );
+
+  /// Phase 23: clears any active matched lens profile.
+  static Future<void> opticsClearLensProfile() =>
+      rust_optics.opticsClearLensProfile();
 
   static Future<Uint8List> blendDoubleExposure({
     required Uint8List base,

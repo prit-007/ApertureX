@@ -88,6 +88,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiFaceBox dco_decode_api_face_box(dynamic raw);
 
   @protected
+  ApiGainRegion dco_decode_api_gain_region(dynamic raw);
+
+  @protected
   ApiGuideLine dco_decode_api_guide_line(dynamic raw);
 
   @protected
@@ -318,6 +321,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ApiFaceBox> dco_decode_list_api_face_box(dynamic raw);
 
   @protected
+  List<ApiGainRegion> dco_decode_list_api_gain_region(dynamic raw);
+
+  @protected
   List<ApiGuideLine> dco_decode_list_api_guide_line(dynamic raw);
 
   @protected
@@ -385,6 +391,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ProfileEntry> dco_decode_list_profile_entry(dynamic raw);
+
+  @protected
+  List<RawSemanticMask> dco_decode_list_raw_semantic_mask(dynamic raw);
 
   @protected
   List<(double, double)> dco_decode_list_record_f_32_f_32(dynamic raw);
@@ -497,6 +506,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProfileEntry dco_decode_profile_entry(dynamic raw);
 
   @protected
+  RawSemanticMask dco_decode_raw_semantic_mask(dynamic raw);
+
+  @protected
   (double, double) dco_decode_record_f_32_f_32(dynamic raw);
 
   @protected
@@ -592,6 +604,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApiFaceBox sse_decode_api_face_box(SseDeserializer deserializer);
+
+  @protected
+  ApiGainRegion sse_decode_api_gain_region(SseDeserializer deserializer);
 
   @protected
   ApiGuideLine sse_decode_api_guide_line(SseDeserializer deserializer);
@@ -860,6 +875,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ApiFaceBox> sse_decode_list_api_face_box(SseDeserializer deserializer);
 
   @protected
+  List<ApiGainRegion> sse_decode_list_api_gain_region(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ApiGuideLine> sse_decode_list_api_guide_line(
     SseDeserializer deserializer,
   );
@@ -943,6 +963,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ProfileEntry> sse_decode_list_profile_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RawSemanticMask> sse_decode_list_raw_semantic_mask(
     SseDeserializer deserializer,
   );
 
@@ -1083,6 +1108,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProfileEntry sse_decode_profile_entry(SseDeserializer deserializer);
 
   @protected
+  RawSemanticMask sse_decode_raw_semantic_mask(SseDeserializer deserializer);
+
+  @protected
   (double, double) sse_decode_record_f_32_f_32(SseDeserializer deserializer);
 
   @protected
@@ -1186,6 +1214,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_api_face_box(ApiFaceBox self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_api_gain_region(ApiGainRegion self, SseSerializer serializer);
 
   @protected
   void sse_encode_api_guide_line(ApiGuideLine self, SseSerializer serializer);
@@ -1542,6 +1573,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_api_gain_region(
+    List<ApiGainRegion> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_api_guide_line(
     List<ApiGuideLine> self,
     SseSerializer serializer,
@@ -1661,6 +1698,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_profile_entry(
     List<ProfileEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_raw_semantic_mask(
+    List<RawSemanticMask> self,
     SseSerializer serializer,
   );
 
@@ -1831,6 +1874,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_profile_entry(ProfileEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_raw_semantic_mask(
+    RawSemanticMask self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_record_f_32_f_32(

@@ -4,7 +4,7 @@
 //! single linear HDR radiance map (f32 RGB per pixel), then optionally bakes
 //! into an Ultra HDR JPEG (SDR base + ISO 21496-1 gain map).
 
-use crate::color::{linear_to_srgb, srgb_to_linear};
+use crate::color::linear_to_srgb;
 
 /// One bracketed exposure: RGBA8 pixels + EV offset in stops.
 #[derive(Debug, Clone)]
@@ -26,72 +26,31 @@ pub struct HdrExposure {
 ///
 /// Returns `Vec<f32>` of length `width * height * 3` in linear RGB.
 pub fn merge_exposures(exposures: &[HdrExposure]) -> Result<Vec<f32>, String> {
-    if exposures.is_empty() {
-        return Err("at least one exposure required".to_string());
-    }
-
-    let w = exposures[0].width;
-    let h = exposures[0].height;
-
-    // Validate all exposures have same dimensions
-    for e in exposures {
-        if e.width != w || e.height != h {
-            return Err("all exposures must have same dimensions".to_string());
+    if exposures.len() == 1 {
+        let exp = &exposures[0];
+        let n_px = exp.width * exp.height;
+        let ev_factor = 2f32.powf(-exp.ev);
+        let mut rad = vec![0.0f32; n_px * 3];
+        for i in 0..n_px {
+            let idx = i * 4;
+            rad[i * 3] = crate::color::srgb_to_linear(exp.rgba[idx] as f32 / 255.0) * ev_factor;
+            rad[i * 3 + 1] =
+                crate::color::srgb_to_linear(exp.rgba[idx + 1] as f32 / 255.0) * ev_factor;
+            rad[i * 3 + 2] =
+                crate::color::srgb_to_linear(exp.rgba[idx + 2] as f32 / 255.0) * ev_factor;
         }
+        return Ok(rad);
     }
-
-    let n_px = w * h;
-    let mut radiance = vec![0.0f32; n_px * 3];
-    let mut weight_sum_r = vec![0.0f32; n_px];
-    let mut weight_sum_g = vec![0.0f32; n_px];
-    let mut weight_sum_b = vec![0.0f32; n_px];
-
-    // Middle gray reference for weight curve
-    const MID_GRAY: f32 = 0.18;
-    const WEIGHT_SIGMA: f32 = 0.45; // width of the weight curve
-
-    for exp in exposures {
-        let ev_factor = 2f32.powf(-exp.ev); // divide by 2^ev to get linear scene radiance
-
-        for py in 0..h {
-            for px in 0..w {
-                let idx = (py * w + px) * 4;
-                let r = srgb_to_linear(exp.rgba[idx] as f32 / 255.0);
-                let g = srgb_to_linear(exp.rgba[idx + 1] as f32 / 255.0);
-                let b = srgb_to_linear(exp.rgba[idx + 2] as f32 / 255.0);
-
-                // Scene radiance = sensor value / 2^ev
-                let scene_r = r * ev_factor;
-                let scene_g = g * ev_factor;
-                let scene_b = b * ev_factor;
-
-                // Weight: Gaussian around middle gray, per-channel
-                let w_r = ((scene_r - MID_GRAY).powi(2) / (2.0 * WEIGHT_SIGMA.powi(2))).exp();
-                let w_g = ((scene_g - MID_GRAY).powi(2) / (2.0 * WEIGHT_SIGMA.powi(2))).exp();
-                let w_b = ((scene_b - MID_GRAY).powi(2) / (2.0 * WEIGHT_SIGMA.powi(2))).exp();
-
-                let ri = py * w + px;
-                radiance[ri * 3] += scene_r * w_r;
-                radiance[ri * 3 + 1] += scene_g * w_g;
-                radiance[ri * 3 + 2] += scene_b * w_b;
-                weight_sum_r[ri] += w_r;
-                weight_sum_g[ri] += w_g;
-                weight_sum_b[ri] += w_b;
-            }
-        }
-    }
-
-    // Normalize each channel by its own weight sum
-    for i in 0..n_px {
-        let wr = weight_sum_r[i].max(1e-6);
-        let wg = weight_sum_g[i].max(1e-6);
-        let wb = weight_sum_b[i].max(1e-6);
-        radiance[i * 3] /= wr;
-        radiance[i * 3 + 1] /= wg;
-        radiance[i * 3 + 2] /= wb;
-    }
-
-    Ok(radiance)
+    let converted: Vec<crate::merge::hdr::HdrExposure> = exposures
+        .iter()
+        .map(|e| crate::merge::hdr::HdrExposure {
+            rgba: e.rgba.clone(),
+            width: e.width,
+            height: e.height,
+            ev: e.ev,
+        })
+        .collect();
+    crate::merge::hdr::merge_with_deghost(&converted)
 }
 
 /// Tone-maps linear HDR radiance to SDR RGBA8 using a simple Reinhard tone map.
@@ -109,9 +68,15 @@ pub fn tone_map_to_sdr(radiance: &[f32], width: usize, height: usize) -> Vec<u8>
         let tb = b / (1.0 + b);
 
         let ri = i * 4;
-        sdr[ri] = linear_to_srgb(tr.clamp(0.0, 1.0)) as u8 * 255;
-        sdr[ri + 1] = linear_to_srgb(tg.clamp(0.0, 1.0)) as u8 * 255;
-        sdr[ri + 2] = linear_to_srgb(tb.clamp(0.0, 1.0)) as u8 * 255;
+        sdr[ri] = (linear_to_srgb(tr.clamp(0.0, 1.0)) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        sdr[ri + 1] = (linear_to_srgb(tg.clamp(0.0, 1.0)) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        sdr[ri + 2] = (linear_to_srgb(tb.clamp(0.0, 1.0)) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8;
         sdr[ri + 3] = 255;
     }
 
@@ -121,6 +86,7 @@ pub fn tone_map_to_sdr(radiance: &[f32], width: usize, height: usize) -> Vec<u8>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::color::srgb_to_linear;
 
     fn make_exposure(rgba: &[u8], w: usize, h: usize, ev: f32) -> HdrExposure {
         HdrExposure {

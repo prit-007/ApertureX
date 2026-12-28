@@ -331,6 +331,19 @@ pub fn plan_geo_hash(
     h.finish()
 }
 
+/// Per-handle double exposure overlay state shared between preview and export.
+#[derive(Clone)]
+pub struct DoubleExposureState {
+    pub overlay_rgba: Arc<[u8]>,
+    pub overlay_w: u32,
+    pub overlay_h: u32,
+    pub blend_mode: u32,
+    pub opacity: f32,
+    pub scale: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+}
+
 struct Resident {
     /// Shared so [`run_base`] can borrow the pixels after dropping the
     /// store lock (cloning the `Arc` is a pointer copy, not an 8 MB memcpy).
@@ -350,6 +363,7 @@ struct Resident {
     pub(crate) depth_field: Option<Arc<crate::depth::DepthField>>,
     pub(crate) blur_cache: Option<BlurStageCache>,
     pub(crate) stage_cache: StageCache,
+    double_exposure: Option<DoubleExposureState>,
     /// Spike B: platform window backing a Flutter `Texture` (an
     /// `ANativeWindow*` on Android, as `usize`). 0 = unbound; unbound
     /// handles use the return-frame path instead.
@@ -467,6 +481,7 @@ pub fn open(rgba: Vec<u8>, width: u32, height: u32) -> u64 {
             depth_field: None,
             blur_cache: None,
             stage_cache: StageCache::default(),
+            double_exposure: None,
             window: 0,
         },
     );
@@ -820,6 +835,55 @@ pub fn get_resident_depth_field(handle: u64) -> Option<Arc<crate::depth::DepthFi
         .images
         .get(&handle)
         .and_then(|r| r.depth_field.clone())
+}
+
+/// Attaches a double-exposure overlay to resident image `handle`.
+#[allow(clippy::too_many_arguments)]
+pub fn set_double_exposure(
+    handle: u64,
+    overlay_rgba: Vec<u8>,
+    overlay_w: u32,
+    overlay_h: u32,
+    blend_mode: u32,
+    opacity: f32,
+    scale: f32,
+    offset_x: f32,
+    offset_y: f32,
+) -> Result<(), String> {
+    crate::validate::validate_rgba(&overlay_rgba, overlay_w, overlay_h)?;
+    let mut store = lock_store();
+    let resident = store
+        .images
+        .get_mut(&handle)
+        .ok_or_else(|| format!("unknown preview handle {handle}"))?;
+    resident.double_exposure = Some(DoubleExposureState {
+        overlay_rgba: Arc::from(overlay_rgba),
+        overlay_w,
+        overlay_h,
+        blend_mode,
+        opacity,
+        scale,
+        offset_x,
+        offset_y,
+    });
+    Ok(())
+}
+
+/// Clears any double-exposure overlay from resident image `handle`.
+pub fn clear_double_exposure(handle: u64) {
+    let mut store = lock_store();
+    if let Some(resident) = store.images.get_mut(&handle) {
+        resident.double_exposure = None;
+    }
+}
+
+/// Returns a cloned handle to the double-exposure overlay state, if any.
+pub fn get_double_exposure(handle: u64) -> Option<DoubleExposureState> {
+    let store = lock_store();
+    store
+        .images
+        .get(&handle)
+        .and_then(|r| r.double_exposure.clone())
 }
 
 /// Returns the precomputed depth map if already cached, without blocking.
@@ -1177,6 +1241,23 @@ pub fn run_base(
         }
         baked
     };
+
+    let mut frame = frame;
+    if let Some(de) = get_double_exposure(handle) {
+        let _ = crate::double_exposure::blend_transformed_overlay(
+            &mut frame.rgba,
+            frame.width,
+            frame.height,
+            &de.overlay_rgba,
+            de.overlay_w,
+            de.overlay_h,
+            de.opacity,
+            crate::double_exposure::BlendMode::from_index(de.blend_mode),
+            de.scale,
+            de.offset_x,
+            de.offset_y,
+        );
+    }
 
     // 3. Re-lock only to cache an Arc of the result for the histogram.
     cache_base(handle, &frame, spec.shadows, spec.highlights);
