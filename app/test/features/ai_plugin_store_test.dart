@@ -49,7 +49,7 @@ void main() {
       expect(state.installedPlugins.first.isBuiltIn, isTrue);
 
       expect(state.communityPlugins, isNotEmpty);
-      expect(state.communityPlugins.any((p) => p.id == 'depth-anything-v2-small'), isTrue);
+      expect(state.communityPlugins.any((p) => p.id == 'depth-anything-v2-base'), isTrue);
       expect(state.communityPlugins.any((p) => p.id == 'isnet-general-use'), isTrue);
     });
 
@@ -122,19 +122,19 @@ void main() {
       addTearDown(container.dispose);
       final notifier = container.read(aiPluginProvider.notifier);
 
-      final depthPlugin = kCommunityAiPlugins.firstWhere((p) => p.id == 'depth-anything-v2-small');
+      final depthPlugin = kCommunityAiPlugins.firstWhere((p) => p.id == 'depth-anything-v2-base');
       await notifier.installCommunityPlugin(depthPlugin);
 
       final state = container.read(aiPluginProvider);
-      final installedDepth = state.installedPlugins.firstWhere((p) => p.id == 'depth-anything-v2-small');
+      final installedDepth = state.installedPlugins.firstWhere((p) => p.id == 'depth-anything-v2-base');
       expect(installedDepth.isInstalled, isTrue);
       expect(installedDepth.isEnabled, isTrue);
       expect(installedDepth.localPath, isNotNull);
-      expect(state.activePluginPerTask[AiTask.depthEstimation], 'depth-anything-v2-small');
+      expect(state.activePluginPerTask[AiTask.depthEstimation], 'depth-anything-v2-base');
 
       final active = notifier.getActivePluginForTask(AiTask.depthEstimation);
       expect(active, isNotNull);
-      expect(active!.id, 'depth-anything-v2-small');
+      expect(active!.id, 'depth-anything-v2-base');
       expect(active.task, AiTask.depthEstimation);
     });
 
@@ -159,13 +159,13 @@ void main() {
       expect(notifier.getActivePluginForTask(AiTask.subjectSegmentation)!.id, 'builtin-saliency');
     });
 
-    test('depth-anything-v2-small plugin has correct download metadata', () {
-      final depthPlugin = kCommunityAiPlugins.firstWhere((p) => p.id == 'depth-anything-v2-small');
+    test('depth-anything-v2-base plugin has correct download metadata', () {
+      final depthPlugin = kCommunityAiPlugins.firstWhere((p) => p.id == 'depth-anything-v2-base');
       expect(depthPlugin.downloadUrl, isNotNull);
       expect(depthPlugin.downloadUrl, contains('.onnx'));
       expect(depthPlugin.sha256, isNotNull);
       expect(depthPlugin.sha256, hasLength(64));
-      expect(depthPlugin.fileSizeBytes, 27258801);
+      expect(depthPlugin.fileSizeBytes, 102391398);
     });
 
     test('AiPluginModel round-trips downloadUrl through toJson/fromJson', () {

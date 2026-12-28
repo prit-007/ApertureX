@@ -576,7 +576,7 @@ void main() {
   test('Community AI models #1, #2, #3, #5, #6 have direct FOSS .onnx URLs and SHA-256', () {
     expect(kCommunityAiPlugins.any((p) => p.id == 'rmbg-1.4'), isFalse);
     for (final id in const [
-      'depth-anything-v2-small',
+      'depth-anything-v2-base',
       'isnet-general-use',
       'mobilesam',
       'nafnet-denoise',

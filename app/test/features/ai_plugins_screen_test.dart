@@ -39,7 +39,7 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Verified Open-Source Models'), findsOneWidget);
-    expect(find.text('Depth Anything V2 (Small)'), findsOneWidget);
+    expect(find.text('Depth Anything V2 (Base)'), findsOneWidget);
     expect(find.text('IS-Net General Matting'), findsOneWidget);
 
     // Tap Add via GitHub / Link

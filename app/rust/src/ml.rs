@@ -21,6 +21,83 @@ pub trait Segmenter: Send + Sync {
     ) -> Result<Vec<f32>, String>;
 }
 
+/// Unletterboxes, soft-knee lifts (so lower-confidence clothing/limbs are
+/// preserved alongside the face), and edge-refines a square segmentation mask
+/// against [rgba] at `(target_w, target_h)`.
+#[allow(clippy::too_many_arguments)]
+pub fn refine_letterboxed_mask(
+    raw: &[f32],
+    out_side: usize,
+    canvas_side: usize,
+    scaled_w: usize,
+    scaled_h: usize,
+    pad_x: usize,
+    pad_y: usize,
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    target_w: usize,
+    target_h: usize,
+) -> Result<Vec<f32>, String> {
+    if raw.is_empty() || out_side == 0 || out_side * out_side != raw.len() {
+        return Err(format!(
+            "Unexpected segmentation model output shape: {} values",
+            raw.len()
+        ));
+    }
+
+    // 1. Unletterbox active region in `out_side x out_side` coordinates.
+    let scale_out = out_side as f32 / canvas_side.max(1) as f32;
+    let ox0 = ((pad_x as f32 * scale_out).floor() as usize).min(out_side.saturating_sub(1));
+    let oy0 = ((pad_y as f32 * scale_out).floor() as usize).min(out_side.saturating_sub(1));
+    let ow = ((scaled_w as f32 * scale_out).round() as usize).clamp(1, out_side - ox0);
+    let oh = ((scaled_h as f32 * scale_out).round() as usize).clamp(1, out_side - oy0);
+
+    let mut cropped = Vec::with_capacity(ow * oh);
+    let mut min_v = f32::INFINITY;
+    let mut max_v = f32::NEG_INFINITY;
+    for y in 0..oh {
+        let row = (oy0 + y) * out_side;
+        for x in 0..ow {
+            let v = raw[row + ox0 + x];
+            if v < min_v {
+                min_v = v;
+            }
+            if v > max_v {
+                max_v = v;
+            }
+            cropped.push(v);
+        }
+    }
+
+    // 2. Normalize + pro soft-knee lift so lower-salience clothing (shirt,
+    //    pants) isn't suppressed when a bright face dominates `max_v`.
+    let range = max_v - min_v;
+    let lifted: Vec<f32> = cropped
+        .into_iter()
+        .map(|v| {
+            let norm = if range > 1e-6 {
+                ((v - min_v) / range).clamp(0.0, 1.0)
+            } else {
+                v.clamp(0.0, 1.0)
+            };
+            // Gamma lift (0.68) + smoothstep knee [0.10..0.78]
+            let g = norm.powf(0.68);
+            let t = ((g - 0.10) / (0.78 - 0.10)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        })
+        .collect();
+
+    // 3. Edge-aware guided upsample when target matches source guide dimensions.
+    if target_w == src_w && target_h == src_h && rgba.len() >= src_w * src_h * 4 {
+        Ok(guided_upsample_depth(
+            &lifted, ow, oh, rgba, target_w, target_h, 4, 0.002,
+        ))
+    } else {
+        Ok(resize_mask(&lifted, ow, oh, target_w, target_h))
+    }
+}
+
 #[cfg(feature = "ai")]
 fn try_plugin_segmentation(
     rgba: &[u8],
@@ -31,41 +108,22 @@ fn try_plugin_segmentation(
     model_path: &str,
 ) -> Result<Vec<f32>, String> {
     let lock = get_or_load_plugin_session(model_path)?;
-    const SEG_IN_W: usize = 320;
-    const SEG_IN_H: usize = 320;
+    const SEG_IN: usize = 320;
     const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
     const STD: [f32; 3] = [0.229, 0.224, 0.225];
-    let input = preprocess_image_chw(rgba, src_w, src_h, SEG_IN_W, SEG_IN_H, &MEAN, &STD);
+    let (input, scaled_w, scaled_h, pad_x, pad_y) =
+        preprocess_image_chw_letterbox(rgba, src_w, src_h, SEG_IN, SEG_IN, &MEAN, &STD);
     let raw = {
         let mut session = lock
             .lock()
             .map_err(|_| "Segmentation plugin session lock poisoned".to_string())?;
-        crate::ort_runtime::run_session(&mut session, &input, &[1, 3, SEG_IN_W, SEG_IN_H])?
+        crate::ort_runtime::run_session(&mut session, &input, &[1, 3, SEG_IN, SEG_IN])?
     };
     let out_side = (raw.len() as f64).sqrt().round() as usize;
-    if raw.is_empty() || out_side * out_side != raw.len() {
-        return Err(format!(
-            "Unexpected segmentation model output shape: {} values",
-            raw.len()
-        ));
-    }
-    let min = raw.iter().copied().fold(f32::INFINITY, f32::min);
-    let max = raw.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let range = max - min;
-    let normalized: Vec<f32> = if range > 1e-6 {
-        raw.iter()
-            .map(|v| ((v - min) / range).clamp(0.0, 1.0))
-            .collect()
-    } else {
-        raw.iter().map(|v| v.clamp(0.0, 1.0)).collect()
-    };
-    Ok(resize_mask(
-        &normalized,
-        out_side,
-        out_side,
-        target_w,
+    refine_letterboxed_mask(
+        &raw, out_side, SEG_IN, scaled_w, scaled_h, pad_x, pad_y, rgba, src_w, src_h, target_w,
         target_h,
-    ))
+    )
 }
 
 /// Segments the dominant subject, preferring the bundled U²-NetP model when
@@ -1957,5 +2015,34 @@ mod tests {
         // Invalid buffer dimensions rejected
         assert!(try_neural_upscale(&[], 8, 8, 2).is_err());
         assert!(try_neural_inpaint(&rgba, &[], 8, 8).is_err());
+    }
+
+    #[test]
+    fn refine_letterboxed_mask_recovers_clothing_and_unletterboxes_portrait() {
+        // Tall 10x20 portrait letterboxed into a 20x20 square (scaled_w=10, scaled_h=20, pad_x=5, pad_y=0)
+        let mut raw = vec![0.0f32; 20 * 20];
+        let mut rgba = vec![30u8; 10 * 20 * 4];
+        for y in 0..20 {
+            for x in 0..10 {
+                let idx = (y * 10 + x) * 4;
+                if (2..8).contains(&x) && (2..18).contains(&y) {
+                    rgba[idx] = 190;
+                    rgba[idx + 1] = 160;
+                    rgba[idx + 2] = 140;
+                    // Face (top) = 1.0, shirt/pants (lower) = 0.35
+                    raw[y * 20 + (5 + x)] = if y < 7 { 1.0 } else { 0.35 };
+                }
+            }
+        }
+        let refined =
+            refine_letterboxed_mask(&raw, 20, 20, 10, 20, 5, 0, &rgba, 10, 20, 10, 20).unwrap();
+        assert_eq!(refined.len(), 200);
+        let clothing_score = refined[14 * 10 + 5];
+        let bg_score = refined[0];
+        assert!(
+            clothing_score > 0.50,
+            "Lower-salience clothing (0.35 raw) must be lifted above 0.50: {clothing_score}"
+        );
+        assert!(bg_score < 0.15, "Background must stay near 0: {bg_score}");
     }
 }

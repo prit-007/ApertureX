@@ -14,18 +14,22 @@ import 'ai_plugin_model.dart';
 /// Preset curated open-source AI models ready for 1-tap installation.
 const List<AiPluginModel> kCommunityAiPlugins = [
   AiPluginModel(
-    id: 'depth-anything-v2-small',
-    name: 'Depth Anything V2 (Small)',
-    description: 'SOTA monocular relative depth estimation for optical bokeh & 3D blur.',
+    id: 'depth-anything-v2-base',
+    name: 'Depth Anything V2 (Base)',
+    description:
+        'High-precision ViT-B monocular depth upgrade over the bundled Small model for studio optical bokeh.',
     author: 'DepthAnything (TikTok / HKU)',
     task: AiTask.depthEstimation,
+    rustOutputType: RustOutputType.depthMap,
     sourceUrl: 'https://github.com/DepthAnything/Depth-Anything-V2',
-    downloadUrl: 'https://github.com/DepthAnything/Depth-Anything-V2/releases/download/v2.0.0/dpt_vits.onnx',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/depth-anything-v2-base/resolve/main/onnx/model_int8.onnx',
     inputWidth: 518,
     inputHeight: 518,
-    fileSizeBytes: 27258801,
+    fileSizeBytes: 102391398,
     version: '2.0.0',
-    sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d',
+    license: 'Apache-2.0',
+    sha256: 'cf9353d329bc928d9c52401a9771938c14691d7b3081137e9a25aca559163c69',
   ),
   AiPluginModel(
     id: 'isnet-general-use',

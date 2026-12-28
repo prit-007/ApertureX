@@ -7,7 +7,7 @@ use std::sync::{Mutex, OnceLock};
 
 use ort::session::Session;
 
-use crate::ml::{preprocess_image_chw, resize_mask, Segmenter};
+use crate::ml::{preprocess_image_chw_letterbox, refine_letterboxed_mask, Segmenter};
 use crate::ort_runtime::{create_session, run_session};
 
 const INPUT_SIZE: usize = 320;
@@ -51,7 +51,8 @@ impl Segmenter for U2NetpSegmenter {
         }
         crate::validate::validate_rgba(rgba, src_w as u32, src_h as u32)?;
 
-        let input = preprocess_image_chw(rgba, src_w, src_h, INPUT_SIZE, INPUT_SIZE, &MEAN, &STD);
+        let (input, scaled_w, scaled_h, pad_x, pad_y) =
+            preprocess_image_chw_letterbox(rgba, src_w, src_h, INPUT_SIZE, INPUT_SIZE, &MEAN, &STD);
         if input.len() != 3 * INPUT_SIZE * INPUT_SIZE {
             return Err("U²-NetP preprocessing produced an invalid tensor".into());
         }
@@ -60,32 +61,10 @@ impl Segmenter for U2NetpSegmenter {
             .lock()
             .map_err(|_| "U²-NetP session lock poisoned".to_string())?;
         let raw = run_session(&mut session, &input, &[1, 3, INPUT_SIZE, INPUT_SIZE])?;
-        if raw.len() != INPUT_SIZE * INPUT_SIZE {
-            return Err(format!(
-                "U²-NetP returned {} values, expected {}",
-                raw.len(),
-                INPUT_SIZE * INPUT_SIZE
-            ));
-        }
-
-        let min = raw.iter().copied().fold(f32::INFINITY, f32::min);
-        let max = raw.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-        let range = max - min;
-        let normalized: Vec<f32> = if range > 1e-6 {
-            raw.iter()
-                .map(|v| ((v - min) / range).clamp(0.0, 1.0))
-                .collect()
-        } else {
-            raw.iter().map(|v| v.clamp(0.0, 1.0)).collect()
-        };
-
-        Ok(resize_mask(
-            &normalized,
-            INPUT_SIZE,
-            INPUT_SIZE,
-            target_w,
-            target_h,
-        ))
+        refine_letterboxed_mask(
+            &raw, INPUT_SIZE, INPUT_SIZE, scaled_w, scaled_h, pad_x, pad_y, rgba, src_w, src_h,
+            target_w, target_h,
+        )
     }
 }
 
