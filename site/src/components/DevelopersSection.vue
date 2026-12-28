@@ -9,7 +9,8 @@
         <p>
           ApertureX is designed and maintained by <strong>Prit Vasani</strong> at
           <strong>Developer's Paradise</strong>, an independent open-source studio focused on
-          fast, private software that runs on hardware you already own.
+          extensible, private software that runs on hardware you already own—including a
+          declarative plugin &amp; math-formula architecture anyone can extend without recompiling.
         </p>
         <p>
           It stands on years of open-source work: Rust, Flutter, Dart, rawler, jpeg-encoder,

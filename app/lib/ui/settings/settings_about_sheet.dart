@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../core/updater/app_updater.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings/about_screen.dart';
 
@@ -22,6 +25,24 @@ class SettingsAboutSheet extends StatelessWidget {
       isScrollControlled: true,
       builder: (_) => const SafeArea(child: SettingsAboutSheet()),
     );
+  }
+
+  static Future<String> _resolveVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final build = info.buildNumber.isNotEmpty ? '+${info.buildNumber}' : '';
+      final ver = '${info.version}$build';
+      return ver.isNotEmpty ? 'v$ver' : 'v${AppUpdater.currentVersion}';
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'SettingsAboutSheet PackageInfo fallback: $e',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
+      return 'v${AppUpdater.currentVersion}';
+    }
   }
 
   @override
@@ -48,12 +69,14 @@ class SettingsAboutSheet extends StatelessWidget {
             leading: const Icon(Icons.info_outline),
             title: Text(strings.appOverviewAndPhilosophy, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {
+            onTap: () async {
+              final ver = await _resolveVersion();
+              if (!context.mounted) return;
               Navigator.of(context).maybePop();
               showAboutDialog(
                 context: context,
                 applicationName: 'ApertureX',
-                applicationVersion: 'v0.3.9',
+                applicationVersion: ver,
                 applicationLegalese: 'GPLv3 / FOSS Photo Editor',
                 children: [
                   const SizedBox(height: 16),
@@ -79,25 +102,25 @@ class SettingsAboutSheet extends StatelessWidget {
             leading: const Icon(Icons.article_outlined),
             title: Text(strings.openSourceLicenses, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {
+            onTap: () async {
+              final ver = await _resolveVersion();
+              if (!context.mounted) return;
               Navigator.of(context).maybePop();
               showLicensePage(
                 context: context,
                 applicationName: 'ApertureX',
-                applicationVersion: 'v0.3.9',
+                applicationVersion: ver,
               );
             },
           ),
           const SizedBox(height: 16),
           Center(
-            child: FutureBuilder<PackageInfo>(
-              future: PackageInfo.fromPlatform(),
+            child: FutureBuilder<String>(
+              future: _resolveVersion(),
               builder: (context, snapshot) {
-                final version = snapshot.data != null
-                    ? '${snapshot.data!.appName} ${snapshot.data!.version} · 16-bit Linear Float'
-                    : 'ApertureX · 16-bit Linear Float';
+                final ver = snapshot.data ?? 'v${AppUpdater.currentVersion}';
                 return Text(
-                  version,
+                  'ApertureX $ver · 16-bit Linear Float',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

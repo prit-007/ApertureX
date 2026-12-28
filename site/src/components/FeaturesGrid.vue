@@ -81,6 +81,14 @@ import exportImg from '../assets/stock/export.webp'
 
 const capabilities = [
   {
+    title: 'Modular Plugin & Control Studio',
+    desc: 'Bring custom math formulas or any ONNX AI model with declarative Rust pipelines—even AI image expansion—and inject sliders straight into the editor.',
+  },
+  {
+    title: 'Customizable workspace',
+    desc: 'Strip the editor down to 6 essential sliders or pin any built-in or plugin control per workflow.',
+  },
+  {
     title: 'Dual editing shells',
     desc: 'Switch between a Lightroom-style inspector and a Snapseed-style gesture canvas over one shared recipe.',
   },

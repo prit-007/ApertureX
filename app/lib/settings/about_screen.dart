@@ -85,8 +85,17 @@ class AboutScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: Insets.xs),
                 Text(
+                  'Your Darkroom. Your Math. Your AI.',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 2),
+                Text(
                   'Pro-Grade Mobile-Native FOSS Photo Editor',
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
@@ -156,7 +165,7 @@ class AboutScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: Insets.xs),
                   Text(
-                    'Architected the dual-UI shells (Lightroom-style precision panels & Snapseed gesture mode) over a unified non-destructive recipe, zero-copy Rust engine, Depth Anything V2 monocular depth integration, 55+ master preset catalog, and open Look QR standard.',
+                    'Architected the dual-UI shells (Lightroom-style precision panels & Snapseed gesture mode) over a unified non-destructive recipe, zero-copy Rust engine, Modular Plugin & Control Studio (custom math formulas + declarative RustPipelineSpec ONNX AI), Workspace Customizer, Depth Anything V2 bokeh, 55+ master preset catalog, and open Look QR standard.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),

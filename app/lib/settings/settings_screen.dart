@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -5,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 import '../core/theme/design_tokens.dart';
+import '../core/updater/app_updater.dart';
 import '../core/updater/update_dialog.dart';
 import '../engine/engine.dart';
 import '../features/ai_plugins/ai_plugin_store.dart';
@@ -30,16 +32,16 @@ import 'export_settings.dart';
 import 'shell_preference.dart';
 import 'xmp_sidecar_preference.dart';
 
-/// Provider to dynamically extract the app version from [PackageInfo] with fallback to '0.3.9+9'.
+/// Provider to dynamically extract the app version from [PackageInfo] with fallback to [AppUpdater.currentVersion].
 final appVersionProvider = FutureProvider<String>((ref) async {
   try {
     final info = await PackageInfo.fromPlatform();
     final build = info.buildNumber.isNotEmpty ? '+${info.buildNumber}' : '';
     final ver = '${info.version}$build';
-    return ver.isNotEmpty ? ver : '0.3.9+9';
+    return ver.isNotEmpty ? ver : AppUpdater.currentVersion;
   } catch (e, st) {
     axLog(LogDomain.app, 'PackageInfo load fallback: $e', level: LogLevel.debug, error: e.toString(), stack: st.toString());
-    return '0.3.9+9';
+    return AppUpdater.currentVersion;
   }
 });
 
@@ -88,16 +90,13 @@ class SettingsScreen extends ConsumerWidget {
     final export = ref.watch(exportSettingsProvider);
     final aiConsent = ref.watch(aiConsentProvider);
     final installedAiCount = ref.watch(aiPluginProvider).installedPlugins.length;
-    final appVersion = ref.watch(appVersionProvider).asData?.value ?? '0.3.9+9';
+    final appVersion =
+        ref.watch(appVersionProvider).asData?.value ?? AppUpdater.currentVersion;
     final strings = AppStrings.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(strings.settings),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.only(top: Insets.xs, bottom: Insets.xxl),
-        children: [
+    final settingsList = ListView(
+      padding: const EdgeInsets.only(top: Insets.xs, bottom: Insets.xxl),
+      children: [
           _cardSection(
             context: context,
             children: [
@@ -618,6 +617,145 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: Insets.xxl),
         ],
+      );
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).maybePop(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            leading: Navigator.of(context).canPop()
+                ? IconButton(
+                    key: const Key('settings-back-btn'),
+                    tooltip: 'Back',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  )
+                : null,
+            title: Text(strings.settings),
+            actions: [
+              TextButton.icon(
+                key: const Key('settings-nav-plugins-btn'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PluginBuilderScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.extension_outlined, size: 17),
+                label: Text(s.pluginAndControlStudio),
+              ),
+              const SizedBox(width: Insets.xs),
+            ],
+          ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 840) {
+                return settingsList;
+              }
+              final scheme = theme.colorScheme;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    key: const Key('settings-desktop-sidebar'),
+                    width: 248,
+                    child: Material(
+                      color: scheme.surfaceContainerLow,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            right: BorderSide(
+                              color: scheme.outlineVariant.withValues(alpha: 0.5),
+                              width: 0.75,
+                            ),
+                          ),
+                        ),
+                        child: ListView(
+                          padding: const EdgeInsets.all(Insets.sm),
+                          children: [
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.dashboard_customize_outlined, size: 18),
+                              title: Text(s.workspaceAndControls),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const WorkspaceCustomizerScreen(),
+                                ),
+                              ),
+                            ),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.build_circle_outlined, size: 18),
+                              title: Text(s.pluginAndControlStudio),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const PluginBuilderScreen(),
+                                ),
+                              ),
+                            ),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.auto_awesome_outlined, size: 18),
+                              title: Text(strings.settingsAiModelsPlugins),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const AiPluginsScreen(),
+                                ),
+                              ),
+                            ),
+                            const Divider(height: Insets.md),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.receipt_long_outlined, size: 18),
+                              title: Text(strings.settingsDiagnosticsDesc),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const LogsScreen(),
+                                ),
+                              ),
+                            ),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.menu_book_outlined, size: 18),
+                              title: Text(strings.settingsAcademy),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const AppGuideScreen(),
+                                ),
+                              ),
+                            ),
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.info_outline, size: 18),
+                              title: Text(strings.aboutApertureX),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const AboutScreen(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: settingsList,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
