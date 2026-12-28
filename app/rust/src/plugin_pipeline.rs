@@ -342,7 +342,7 @@ pub fn execute_rust_pipeline(
             }
         }
 
-        return Ok((out_rgba, out_w as u32, out_h as u32));
+        Ok((out_rgba, out_w as u32, out_h as u32))
     }
 
     #[cfg(not(feature = "ai"))]

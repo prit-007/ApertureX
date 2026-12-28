@@ -872,7 +872,15 @@ pub fn try_neural_upscale(
                 .map_err(|e| format!("Failed to read upscale model '{path}': {e}"))?;
             let mut session = crate::ort_runtime::create_session(&bytes)?;
 
-            let chw = preprocess_image_chw(rgba, src_w, src_h, src_w, src_h, false);
+            let chw = preprocess_image_chw(
+                rgba,
+                src_w,
+                src_h,
+                src_w,
+                src_h,
+                &[0.0, 0.0, 0.0],
+                &[1.0, 1.0, 1.0],
+            );
             let input_name = session
                 .inputs()
                 .first()
@@ -941,7 +949,15 @@ pub fn try_neural_inpaint(
                 .map_err(|e| format!("Failed to read inpaint model '{path}': {e}"))?;
             let mut session = crate::ort_runtime::create_session(&bytes)?;
 
-            let img_chw = preprocess_image_chw(rgba, src_w, src_h, src_w, src_h, false);
+            let img_chw = preprocess_image_chw(
+                rgba,
+                src_w,
+                src_h,
+                src_w,
+                src_h,
+                &[0.0, 0.0, 0.0],
+                &[1.0, 1.0, 1.0],
+            );
             let mask_f32: Vec<f32> = mask[..src_w * src_h]
                 .iter()
                 .map(|&m| if m > 127 { 1.0 } else { 0.0 })
