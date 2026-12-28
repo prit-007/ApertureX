@@ -87,4 +87,37 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('DesktopWorkspaceHome Settings opens SettingsScreen with desktop sidebar and working Back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const DesktopWorkspaceHome(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('desktop-plugins-btn')), findsOneWidget);
+    expect(find.byKey(const Key('desktop-guide-btn')), findsOneWidget);
+    expect(find.byKey(const Key('desktop-settings-btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('desktop-settings-btn')));
+    await tester.pumpAndSettle();
+
+    // Desktop SettingsScreen renders sidebar + back button (never trapped!)
+    expect(find.byKey(const Key('settings-desktop-sidebar')), findsOneWidget);
+    expect(find.byKey(const Key('settings-back-btn')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings-back-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open a photograph'), findsOneWidget);
+  });
 }

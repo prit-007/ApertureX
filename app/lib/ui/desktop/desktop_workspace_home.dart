@@ -12,9 +12,11 @@ import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 import '../../core/theme/aperture_transition.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../features/ai_plugins/plugin_builder_screen.dart';
 import '../../features/editor/editor_screen.dart';
+import '../../features/guide/app_guide_screen.dart';
 import '../../gallery/gallery_screen.dart';
-import '../settings/settings_hub.dart';
+import '../../settings/settings_screen.dart';
 
 const String _kRecentFilesKey = 'aperturex_recent_files_v1';
 const int _kMaxRecentFiles = 6;
@@ -244,19 +246,24 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
                         color: scheme.primary,
                       ),
                       const SizedBox(width: Insets.sm),
-                      Text(
-                        'ApertureX',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          letterSpacing: -0.2,
+                      Flexible(
+                        child: Text(
+                          'ApertureX',
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            letterSpacing: -0.2,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: Insets.md),
-                      Text(
-                        'Darkroom Studio',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      if (MediaQuery.sizeOf(context).width >= 600) ...[
+                        const SizedBox(width: Insets.md),
+                        Text(
+                          'Darkroom Studio',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
+                      ],
                       const Spacer(),
                       TextButton.icon(
                         key: const Key('desktop-browse-folder-btn'),
@@ -266,11 +273,36 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
                       ),
                       const SizedBox(width: Insets.xs),
                       IconButton(
+                        key: const Key('desktop-plugins-btn'),
+                        tooltip: 'Plugin & Control Studio',
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PluginBuilderScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.extension_outlined, size: 19),
+                      ),
+                      IconButton(
+                        key: const Key('desktop-guide-btn'),
+                        tooltip: 'Interactive Guide',
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AppGuideScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.help_outline, size: 19),
+                      ),
+                      IconButton(
+                        key: const Key('desktop-settings-btn'),
                         tooltip: 'Settings',
                         onPressed: () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => const SettingsHub(),
+                              builder: (_) => const SettingsScreen(),
                             ),
                           );
                         },

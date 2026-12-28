@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../features/ai_plugins/plugin_builder_screen.dart';
+import '../../features/guide/app_guide_screen.dart';
+import '../../features/logs/logs_screen.dart';
 import '../../l10n/app_strings.dart';
+import '../../settings/settings_screen.dart';
 import 'workspace_customizer_screen.dart';
 import 'settings_about_sheet.dart';
 import 'settings_ai_sheet.dart';
@@ -131,6 +134,39 @@ class SettingsHub extends ConsumerWidget {
             title: s.aboutApertureX,
             subtitle: s.aboutApertureXDesc,
             onTap: () => SettingsAboutSheet.show(context),
+          ),
+          _categoryTile(
+            context,
+            icon: Icons.receipt_long_outlined,
+            title: s.settingsDiagnosticsDesc,
+            subtitle: s.aboutApertureXDesc,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const LogsScreen()),
+              );
+            },
+          ),
+          _categoryTile(
+            context,
+            icon: Icons.menu_book_outlined,
+            title: s.settingsAcademy,
+            subtitle: s.settingsAcademyDesc,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AppGuideScreen()),
+              );
+            },
+          ),
+          _categoryTile(
+            context,
+            icon: Icons.settings_outlined,
+            title: s.settings,
+            subtitle: s.workspaceAndShellDesc,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+              );
+            },
           ),
         ],
       ),
