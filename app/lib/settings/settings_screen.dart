@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../core/log/activity_log.dart';
 import '../core/log/log_providers.dart';
 import '../core/theme/design_tokens.dart';
+import '../core/updater/app_updater.dart';
 import '../core/updater/update_dialog.dart';
 import '../engine/engine.dart';
 import '../features/ai_plugins/ai_plugin_store.dart';
@@ -30,16 +31,16 @@ import 'export_settings.dart';
 import 'shell_preference.dart';
 import 'xmp_sidecar_preference.dart';
 
-/// Provider to dynamically extract the app version from [PackageInfo] with fallback to '0.3.9+9'.
+/// Provider to dynamically extract the app version from [PackageInfo] with fallback to [AppUpdater.currentVersion].
 final appVersionProvider = FutureProvider<String>((ref) async {
   try {
     final info = await PackageInfo.fromPlatform();
     final build = info.buildNumber.isNotEmpty ? '+${info.buildNumber}' : '';
     final ver = '${info.version}$build';
-    return ver.isNotEmpty ? ver : '0.3.9+9';
+    return ver.isNotEmpty ? ver : AppUpdater.currentVersion;
   } catch (e, st) {
     axLog(LogDomain.app, 'PackageInfo load fallback: $e', level: LogLevel.debug, error: e.toString(), stack: st.toString());
-    return '0.3.9+9';
+    return AppUpdater.currentVersion;
   }
 });
 

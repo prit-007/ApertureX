@@ -2,19 +2,20 @@
   <section class="section-block" id="why">
     <div class="wrap why-grid">
       <div class="why-lead">
-        <h2>Editing tools shouldn't rent your own photographs back to you.</h2>
+        <h2>Your Darkroom. Your Math. Your AI.</h2>
       </div>
 
       <div class="why-body">
         <p>
-          Most mobile editors ask for a monthly subscription, an account, and a copy of
-          your library on someone else's servers. Your presets are locked inside one app
-          and your edits disappear the day you stop paying.
+          Most mobile editors lock you into a monthly subscription, a fixed set of sliders,
+          and a black-box cloud pipeline. You wait years for a new effect, and your edits
+          disappear the day you stop paying.
         </p>
         <p>
-          ApertureX takes the opposite stance. It is released under GPL-3.0, works offline,
-          and stores every adjustment as a plain, portable recipe. Move between phone,
-          tablet, and desktop without giving up control of your archive.
+          ApertureX flips the model: GPL-3.0, 100% offline, and modular down to the math.
+          Build your own tone formulas or plug in any ONNX AI model through the built-in
+          Plugin &amp; Control Studio—your sliders inject straight into both Lightroom and
+          Snapseed shells and run identically in Rust preview and export.
         </p>
 
         <dl class="fact-row">
