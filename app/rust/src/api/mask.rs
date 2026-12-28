@@ -96,11 +96,38 @@ pub struct DetectedSky {
 }
 
 /// Automatically detects sky horizon, transition feather, and blue chromaticity weight.
+/// Prefers an active `"sky"` ONNX plugin when registered, falling back to the
+/// deterministic luma/chromaticity skyline detector.
 pub fn detect_sky(rgba: Vec<u8>, width: u32, height: u32) -> Option<DetectedSky> {
     if crate::validate::validate_rgba(&rgba, width, height).is_err() {
         return None;
     }
-    mask::detect_sky(&rgba, width as usize, height as usize).map(|d| DetectedSky {
+    let w = width as usize;
+    let h = height as usize;
+    if let Ok(sky_mask) = crate::ml::segment_task_mask("sky", &rgba, w, h, w, h) {
+        let mut weighted_y = 0.0f64;
+        let mut total_w = 0.0f64;
+        for y in 0..h {
+            let row = y * w;
+            for x in 0..w {
+                let m = sky_mask[row + x].clamp(0.0, 1.0) as f64;
+                if m > 0.25 {
+                    weighted_y += y as f64 * m;
+                    total_w += m;
+                }
+            }
+        }
+        if total_w > (w * h) as f64 * 0.03 {
+            let mean_y = (weighted_y / total_w) / h.max(1) as f64;
+            let horizon_y = (mean_y * 1.65).clamp(0.15, 0.92) as f32;
+            return Some(DetectedSky {
+                horizon_y,
+                feather: 0.14,
+                blue_weight: 0.75,
+            });
+        }
+    }
+    mask::detect_sky(&rgba, w, h).map(|d| DetectedSky {
         horizon_y: d.horizon_y,
         feather: d.feather,
         blue_weight: d.blue_weight,

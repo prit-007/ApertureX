@@ -4,6 +4,21 @@ All notable changes to ApertureX are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-28
+
+Modular Plugin & Control Studio, Rust math formula & declarative `RustPipelineSpec` execution, Lightroom/Photoshop-grade lighting & effects math, full-body segmentation refinement, and OpenGLES orientation fix.
+
+### Important Notices
+- **OpenGLES Editor Orientation Fix:** Removed the redundant `IMPELLER_TARGET_OPENGLES` `uv.y` flip in `shaders/lut.frag` so the live edited canvas stays upright across all Android/Impeller devices.
+- **FOSS AI Model Catalog:** Replaced `rmbg-1.4` with Apache-2.0 `isnet-general-use`, added verified `.onnx` URLs + SHA-256 checksums, and upgraded Community Plugin #1 to `depth-anything-v2-base`.
+
+### Added
+- **Modular Plugin Studio & Workspace Customizer:** `PluginBuilderScreen` (Simple + Pro `RustPipelineSpec` modes), `WorkspaceCustomizerScreen`, strict manifest validation, and scoped per-plugin cards in both Lightroom and Snapseed shells.
+- **Rust Formula & Generic ONNX Execution:** Parallel `formula.rs` synced to live preview & export, `upscale`/`inpaint` ONNX slots, `plugin_pipeline.rs` (`pad_canvas` AI Image Expansion), and `LogsScreen` copy/search/export/share.
+
+### Improved
+- **Pro Lighting, Effects & Segmentation:** Linear Exposure highlight shoulder, Oklab Highlights/Shadows, guided Texture, scene-linear Dehaze & Vignette, and letterboxed + guided full-body subject segmentation.
+
 ## [0.5.5] - 2026-12-27
 
 Bug-fix release addressing upside-down camera images, Before/After alignment, stale preview/vignette/AI cache keys, crisp zoom, live export preview, ONNX plugin session caching, desktop gallery/export layout, and promotional site heroes.

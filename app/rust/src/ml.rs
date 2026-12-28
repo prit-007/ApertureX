@@ -21,6 +21,83 @@ pub trait Segmenter: Send + Sync {
     ) -> Result<Vec<f32>, String>;
 }
 
+/// Unletterboxes, soft-knee lifts (so lower-confidence clothing/limbs are
+/// preserved alongside the face), and edge-refines a square segmentation mask
+/// against [rgba] at `(target_w, target_h)`.
+#[allow(clippy::too_many_arguments)]
+pub fn refine_letterboxed_mask(
+    raw: &[f32],
+    out_side: usize,
+    canvas_side: usize,
+    scaled_w: usize,
+    scaled_h: usize,
+    pad_x: usize,
+    pad_y: usize,
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    target_w: usize,
+    target_h: usize,
+) -> Result<Vec<f32>, String> {
+    if raw.is_empty() || out_side == 0 || out_side * out_side != raw.len() {
+        return Err(format!(
+            "Unexpected segmentation model output shape: {} values",
+            raw.len()
+        ));
+    }
+
+    // 1. Unletterbox active region in `out_side x out_side` coordinates.
+    let scale_out = out_side as f32 / canvas_side.max(1) as f32;
+    let ox0 = ((pad_x as f32 * scale_out).floor() as usize).min(out_side.saturating_sub(1));
+    let oy0 = ((pad_y as f32 * scale_out).floor() as usize).min(out_side.saturating_sub(1));
+    let ow = ((scaled_w as f32 * scale_out).round() as usize).clamp(1, out_side - ox0);
+    let oh = ((scaled_h as f32 * scale_out).round() as usize).clamp(1, out_side - oy0);
+
+    let mut cropped = Vec::with_capacity(ow * oh);
+    let mut min_v = f32::INFINITY;
+    let mut max_v = f32::NEG_INFINITY;
+    for y in 0..oh {
+        let row = (oy0 + y) * out_side;
+        for x in 0..ow {
+            let v = raw[row + ox0 + x];
+            if v < min_v {
+                min_v = v;
+            }
+            if v > max_v {
+                max_v = v;
+            }
+            cropped.push(v);
+        }
+    }
+
+    // 2. Normalize + pro soft-knee lift so lower-salience clothing (shirt,
+    //    pants) isn't suppressed when a bright face dominates `max_v`.
+    let range = max_v - min_v;
+    let lifted: Vec<f32> = cropped
+        .into_iter()
+        .map(|v| {
+            let norm = if range > 1e-6 {
+                ((v - min_v) / range).clamp(0.0, 1.0)
+            } else {
+                v.clamp(0.0, 1.0)
+            };
+            // Gamma lift (0.68) + smoothstep knee [0.10..0.78]
+            let g = norm.powf(0.68);
+            let t = ((g - 0.10) / (0.78 - 0.10)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        })
+        .collect();
+
+    // 3. Edge-aware guided upsample when target matches source guide dimensions.
+    if target_w == src_w && target_h == src_h && rgba.len() >= src_w * src_h * 4 {
+        Ok(guided_upsample_depth(
+            &lifted, ow, oh, rgba, target_w, target_h, 4, 0.002,
+        ))
+    } else {
+        Ok(resize_mask(&lifted, ow, oh, target_w, target_h))
+    }
+}
+
 #[cfg(feature = "ai")]
 fn try_plugin_segmentation(
     rgba: &[u8],
@@ -31,41 +108,22 @@ fn try_plugin_segmentation(
     model_path: &str,
 ) -> Result<Vec<f32>, String> {
     let lock = get_or_load_plugin_session(model_path)?;
-    const SEG_IN_W: usize = 320;
-    const SEG_IN_H: usize = 320;
+    const SEG_IN: usize = 320;
     const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
     const STD: [f32; 3] = [0.229, 0.224, 0.225];
-    let input = preprocess_image_chw(rgba, src_w, src_h, SEG_IN_W, SEG_IN_H, &MEAN, &STD);
+    let (input, scaled_w, scaled_h, pad_x, pad_y) =
+        preprocess_image_chw_letterbox(rgba, src_w, src_h, SEG_IN, SEG_IN, &MEAN, &STD);
     let raw = {
         let mut session = lock
             .lock()
             .map_err(|_| "Segmentation plugin session lock poisoned".to_string())?;
-        crate::ort_runtime::run_session(&mut session, &input, &[1, 3, SEG_IN_W, SEG_IN_H])?
+        crate::ort_runtime::run_session(&mut session, &input, &[1, 3, SEG_IN, SEG_IN])?
     };
     let out_side = (raw.len() as f64).sqrt().round() as usize;
-    if raw.is_empty() || out_side * out_side != raw.len() {
-        return Err(format!(
-            "Unexpected segmentation model output shape: {} values",
-            raw.len()
-        ));
-    }
-    let min = raw.iter().copied().fold(f32::INFINITY, f32::min);
-    let max = raw.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let range = max - min;
-    let normalized: Vec<f32> = if range > 1e-6 {
-        raw.iter()
-            .map(|v| ((v - min) / range).clamp(0.0, 1.0))
-            .collect()
-    } else {
-        raw.iter().map(|v| v.clamp(0.0, 1.0)).collect()
-    };
-    Ok(resize_mask(
-        &normalized,
-        out_side,
-        out_side,
-        target_w,
+    refine_letterboxed_mask(
+        &raw, out_side, SEG_IN, scaled_w, scaled_h, pad_x, pad_y, rgba, src_w, src_h, target_w,
         target_h,
-    ))
+    )
 }
 
 /// Segments the dominant subject, preferring the bundled U²-NetP model when
@@ -850,6 +908,188 @@ pub fn try_neural_denoise(
     Err("No neural denoise model available".into())
 }
 
+/// Executes neural super-resolution using the active `"upscale"` ONNX plugin
+/// (e.g. Real-ESRGAN Compact), returning `(upscaled_rgba, out_w, out_h)`.
+pub fn try_neural_upscale(
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    scale: u32,
+) -> Result<(Vec<u8>, usize, usize), String> {
+    if src_w == 0 || src_h == 0 || rgba.len() < src_w * src_h * 4 {
+        return Err("Invalid RGBA buffer for upscale".into());
+    }
+    let scale = scale.clamp(1, 4) as usize;
+    #[cfg(feature = "ai")]
+    {
+        if let Some(path) = get_active_model("upscale") {
+            if !std::path::Path::new(&path).is_file() {
+                return Err(format!("Neural upscale model not found at '{path}'"));
+            }
+            let bytes = std::fs::read(&path)
+                .map_err(|e| format!("Failed to read upscale model '{path}': {e}"))?;
+            let mut session = crate::ort_runtime::create_session(&bytes)?;
+
+            let chw = preprocess_image_chw(
+                rgba,
+                src_w,
+                src_h,
+                src_w,
+                src_h,
+                &[0.0, 0.0, 0.0],
+                &[1.0, 1.0, 1.0],
+            );
+            let input_name = session
+                .inputs()
+                .first()
+                .map(|i| i.name().to_string())
+                .unwrap_or_else(|| "input".to_string());
+            let input_tensor =
+                ort::value::Tensor::from_array(([1, 3, src_h, src_w], chw.into_boxed_slice()))
+                    .map_err(|e| e.to_string())?;
+            let outputs = session
+                .run(ort::inputs![input_name.as_str() => input_tensor])
+                .map_err(|e| e.to_string())?;
+            let (_, val) = outputs
+                .iter()
+                .next()
+                .ok_or("No output tensor from upscale model")?;
+            let (shape, data) = val.try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            let out_h = shape
+                .get(2)
+                .copied()
+                .unwrap_or((src_h * scale) as i64)
+                .max(1) as usize;
+            let out_w = shape
+                .get(3)
+                .copied()
+                .unwrap_or((src_w * scale) as i64)
+                .max(1) as usize;
+            let plane = out_w * out_h;
+            if data.len() < plane * 3 {
+                return Err(format!(
+                    "Upscale output tensor too small: got {}, expected {}",
+                    data.len(),
+                    plane * 3
+                ));
+            }
+            let mut out = vec![255u8; plane * 4];
+            for i in 0..plane {
+                out[i * 4] = (data[i].clamp(0.0, 1.0) * 255.0).round() as u8;
+                out[i * 4 + 1] = (data[plane + i].clamp(0.0, 1.0) * 255.0).round() as u8;
+                out[i * 4 + 2] = (data[plane * 2 + i].clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+            return Ok((out, out_w, out_h));
+        }
+    }
+    let _ = scale;
+    Err("No active neural upscale model".into())
+}
+
+/// Executes neural object-removal inpainting using the active `"inpaint"` ONNX
+/// plugin (e.g. LaMa Fourier Inpainting). Falls back via `Err` if none active.
+pub fn try_neural_inpaint(
+    rgba: &[u8],
+    mask: &[u8],
+    src_w: usize,
+    src_h: usize,
+) -> Result<Vec<u8>, String> {
+    if src_w == 0 || src_h == 0 || rgba.len() < src_w * src_h * 4 || mask.len() < src_w * src_h {
+        return Err("Invalid RGBA or mask buffer for neural inpaint".into());
+    }
+    #[cfg(feature = "ai")]
+    {
+        if let Some(path) = get_active_model("inpaint") {
+            if !std::path::Path::new(&path).is_file() {
+                return Err(format!("Neural inpaint model not found at '{path}'"));
+            }
+            let bytes = std::fs::read(&path)
+                .map_err(|e| format!("Failed to read inpaint model '{path}': {e}"))?;
+            let mut session = crate::ort_runtime::create_session(&bytes)?;
+
+            let img_chw = preprocess_image_chw(
+                rgba,
+                src_w,
+                src_h,
+                src_w,
+                src_h,
+                &[0.0, 0.0, 0.0],
+                &[1.0, 1.0, 1.0],
+            );
+            let mask_f32: Vec<f32> = mask[..src_w * src_h]
+                .iter()
+                .map(|&m| if m > 127 { 1.0 } else { 0.0 })
+                .collect();
+
+            let input_names: Vec<String> = session
+                .inputs()
+                .iter()
+                .map(|i| i.name().to_string())
+                .collect();
+
+            let data = if input_names.len() >= 2 {
+                let t_img = ort::value::Tensor::from_array((
+                    [1, 3, src_h, src_w],
+                    img_chw.into_boxed_slice(),
+                ))
+                .map_err(|e| e.to_string())?;
+                let t_mask = ort::value::Tensor::from_array((
+                    [1, 1, src_h, src_w],
+                    mask_f32.into_boxed_slice(),
+                ))
+                .map_err(|e| e.to_string())?;
+                let outputs = session
+                    .run(ort::inputs![
+                        input_names[0].as_str() => t_img,
+                        input_names[1].as_str() => t_mask
+                    ])
+                    .map_err(|e| e.to_string())?;
+                let (_, val) = outputs
+                    .iter()
+                    .next()
+                    .ok_or("No output tensor from inpaint model")?;
+                let (_, tensor_data) =
+                    val.try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+                tensor_data.to_vec()
+            } else {
+                let mut rgbd = img_chw;
+                rgbd.extend_from_slice(&mask_f32);
+                let in_name = input_names.first().map(String::as_str).unwrap_or("input");
+                let t_in =
+                    ort::value::Tensor::from_array(([1, 4, src_h, src_w], rgbd.into_boxed_slice()))
+                        .map_err(|e| e.to_string())?;
+                let outputs = session
+                    .run(ort::inputs![in_name => t_in])
+                    .map_err(|e| e.to_string())?;
+                let (_, val) = outputs
+                    .iter()
+                    .next()
+                    .ok_or("No output tensor from inpaint model")?;
+                let (_, tensor_data) =
+                    val.try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+                tensor_data.to_vec()
+            };
+
+            let plane = src_w * src_h;
+            if data.len() < plane * 3 {
+                return Err("Inpaint output tensor smaller than expected image plane".into());
+            }
+            let max_val = data.iter().copied().fold(0.0f32, f32::max);
+            let scale = if max_val > 2.0 { 1.0 } else { 255.0 };
+            let mut out = rgba.to_vec();
+            for i in 0..plane {
+                if mask[i] > 0 {
+                    out[i * 4] = (data[i] * scale).round().clamp(0.0, 255.0) as u8;
+                    out[i * 4 + 1] = (data[plane + i] * scale).round().clamp(0.0, 255.0) as u8;
+                    out[i * 4 + 2] = (data[plane * 2 + i] * scale).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            return Ok(out);
+        }
+    }
+    Err("No active neural inpaint model".into())
+}
+
 #[cfg(feature = "ai")]
 const BUNDLED_DEPTH_MODEL: &[u8] = include_bytes!("../assets/models/depth_anything_v2_vits.onnx");
 
@@ -1073,8 +1313,7 @@ fn try_neural_depth_inference(
     }
 }
 
-#[cfg(feature = "ai")]
-fn resize_rgba_bilinear(
+pub fn resize_rgba_bilinear(
     rgba: &[u8],
     src_w: usize,
     src_h: usize,
@@ -1762,5 +2001,48 @@ mod tests {
         assert!(segment_task_mask("unknown_task", &rgba, 8, 8, 8, 8).is_err());
         assert!(segment_task_mask("hair", &rgba, 8, 8, 8, 8).is_err());
         assert!(segment_task_mask("sky", &rgba, 8, 8, 8, 8).is_err());
+    }
+
+    #[test]
+    fn test_upscale_and_inpaint_slots_validate_active_model_and_inputs() {
+        let rgba = vec![128u8; 8 * 8 * 4];
+        let mask = vec![255u8; 8 * 8];
+        // When no model is active, both return clear Err (so retouch falls back cleanly)
+        set_active_model("upscale", "");
+        set_active_model("inpaint", "");
+        assert!(try_neural_upscale(&rgba, 8, 8, 2).is_err());
+        assert!(try_neural_inpaint(&rgba, &mask, 8, 8).is_err());
+        // Invalid buffer dimensions rejected
+        assert!(try_neural_upscale(&[], 8, 8, 2).is_err());
+        assert!(try_neural_inpaint(&rgba, &[], 8, 8).is_err());
+    }
+
+    #[test]
+    fn refine_letterboxed_mask_recovers_clothing_and_unletterboxes_portrait() {
+        // Tall 10x20 portrait letterboxed into a 20x20 square (scaled_w=10, scaled_h=20, pad_x=5, pad_y=0)
+        let mut raw = vec![0.0f32; 20 * 20];
+        let mut rgba = vec![30u8; 10 * 20 * 4];
+        for y in 0..20 {
+            for x in 0..10 {
+                let idx = (y * 10 + x) * 4;
+                if (2..8).contains(&x) && (2..18).contains(&y) {
+                    rgba[idx] = 190;
+                    rgba[idx + 1] = 160;
+                    rgba[idx + 2] = 140;
+                    // Face (top) = 1.0, shirt/pants (lower) = 0.35
+                    raw[y * 20 + (5 + x)] = if y < 7 { 1.0 } else { 0.35 };
+                }
+            }
+        }
+        let refined =
+            refine_letterboxed_mask(&raw, 20, 20, 10, 20, 5, 0, &rgba, 10, 20, 10, 20).unwrap();
+        assert_eq!(refined.len(), 200);
+        let clothing_score = refined[14 * 10 + 5];
+        let bg_score = refined[0];
+        assert!(
+            clothing_score > 0.50,
+            "Lower-salience clothing (0.35 raw) must be lifted above 0.50: {clothing_score}"
+        );
+        assert!(bg_score < 0.15, "Background must stay near 0: {bg_score}");
     }
 }

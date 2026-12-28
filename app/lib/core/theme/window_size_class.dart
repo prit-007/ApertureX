@@ -54,6 +54,20 @@ Rect? verticalHingeBounds(List<DisplayFeature> features) {
   return null;
 }
 
+/// Returns the bounding [Rect] of a horizontal hinge or fold (e.g. Flip /
+/// tabletop flex posture) if present.
+Rect? horizontalHingeBounds(List<DisplayFeature> features) {
+  for (final f in features) {
+    if ((f.type == DisplayFeatureType.hinge ||
+            f.type == DisplayFeatureType.fold) &&
+        f.bounds.width > f.bounds.height &&
+        f.bounds.height > 0) {
+      return f.bounds;
+    }
+  }
+  return null;
+}
+
 /// Classifies the current viewport by [size] and foldable [features].
 DeviceFormFactor classifyFormFactor(Size size, List<DisplayFeature> features) {
   if (verticalHingeBounds(features) != null) {
@@ -78,3 +92,7 @@ DeviceFormFactor deviceFormFactorOf(BuildContext context) => classifyFormFactor(
 /// Convenience helper returning any active vertical foldable hinge bounds.
 Rect? hingeBoundsOf(BuildContext context) =>
     verticalHingeBounds(MediaQuery.displayFeaturesOf(context));
+
+/// Convenience helper returning any active horizontal foldable hinge bounds.
+Rect? horizontalHingeBoundsOf(BuildContext context) =>
+    horizontalHingeBounds(MediaQuery.displayFeaturesOf(context));

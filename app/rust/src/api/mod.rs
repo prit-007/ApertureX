@@ -23,6 +23,7 @@ pub mod optics;
 pub mod output;
 pub mod panorama;
 pub mod place;
+pub mod plugin_exec;
 pub mod preview;
 pub mod query;
 pub mod raw;

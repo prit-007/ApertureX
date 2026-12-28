@@ -1,6 +1,10 @@
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 
 import '../../color/camera_calibration_editor.dart';
 import '../../color/point_color_editor.dart';
@@ -20,6 +24,7 @@ import '../common/hsl_mixer.dart';
 import '../common/lab_controls.dart';
 import '../common/mask_controls.dart';
 import '../common/optics_controls.dart';
+import '../common/plugin_ui_slot.dart';
 import '../common/retouch_controls.dart';
 import '../common/tone_curve_editor.dart';
 import '../common/double_exposure_sheet.dart';
@@ -48,16 +53,67 @@ enum SnapseedToolType {
   doubleExposure,
 }
 
+const String _kSnapseedFavsKey = 'aperturex_snapseed_favs_v1';
+
 class SnapseedFavoriteToolsNotifier extends Notifier<List<SnapseedToolType>> {
   @override
-  List<SnapseedToolType> build() => const [];
+  List<SnapseedToolType> build() {
+    _load();
+    return const [];
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final names = prefs.getStringList(_kSnapseedFavsKey);
+      if (names == null || names.isEmpty) return;
+      final restored = <SnapseedToolType>[];
+      for (final name in names) {
+        for (final t in SnapseedToolType.values) {
+          if (t.name == name && !restored.contains(t)) {
+            restored.add(t);
+            break;
+          }
+        }
+      }
+      if (restored.isNotEmpty) {
+        state = restored;
+      }
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Failed to load Snapseed favorite tools: $e',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
+    }
+  }
+
+  Future<void> _save(List<SnapseedToolType> list) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _kSnapseedFavsKey,
+        [for (final t in list) t.name],
+      );
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Failed to save Snapseed favorite tools: $e',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
+    }
+  }
 
   void toggle(SnapseedToolType id) {
-    if (state.contains(id)) {
-      state = [for (final t in state) if (t != id) t];
-    } else {
-      state = [...state, id];
-    }
+    final next = state.contains(id)
+        ? [for (final t in state) if (t != id) t]
+        : [...state, id];
+    state = next;
+    _save(next);
   }
 }
 
@@ -559,27 +615,42 @@ class SnapseedToolsSheet extends ConsumerWidget {
                 },
               ),
               Expanded(
-                child: GridView.builder(
+                child: CustomScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: Insets.xs),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: Insets.sm,
-                    crossAxisSpacing: Insets.xs,
-                    childAspectRatio: 0.88,
-                  ),
-                  itemCount: snapseedToolsList.length,
-                  itemBuilder: (context, index) {
-                    final tool = snapseedToolsList[index];
-                    return _SnapseedToolTile(
-                      tool: tool,
-                      onTap: () => _handleToolTap(context, ref, tool),
-                      onLongPress: () {
-                        HapticFeedback.mediumImpact();
-                        ref.read(snapseedFavoriteToolsProvider.notifier).toggle(tool.id);
-                      },
-                    );
-                  },
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: Insets.xs,
+                      ),
+                      sliver: SliverGrid.builder(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: Insets.sm,
+                          crossAxisSpacing: Insets.xs,
+                          childAspectRatio: 0.88,
+                        ),
+                        itemCount: snapseedToolsList.length,
+                        itemBuilder: (context, index) {
+                          final tool = snapseedToolsList[index];
+                          return _SnapseedToolTile(
+                            tool: tool,
+                            onTap: () => _handleToolTap(context, ref, tool),
+                            onLongPress: () {
+                              HapticFeedback.mediumImpact();
+                              ref
+                                  .read(snapseedFavoriteToolsProvider.notifier)
+                                  .toggle(tool.id);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                    const SliverToBoxAdapter(
+                      child: PluginUiSlot(includeAllSections: true),
+                    ),
+                  ],
                 ),
               ),
             ],

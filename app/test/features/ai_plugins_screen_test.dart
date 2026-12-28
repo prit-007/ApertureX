@@ -33,9 +33,14 @@ void main() {
     await tester.tap(find.text('Community Hub'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('IS-Net General Matting'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('Verified Open-Source Models'), findsOneWidget);
-    expect(find.text('Depth Anything V2 (Small)'), findsOneWidget);
-    expect(find.text('RMBG 1.4 High-Res Matting'), findsOneWidget);
+    expect(find.text('Depth Anything V2 (Base)'), findsOneWidget);
+    expect(find.text('IS-Net General Matting'), findsOneWidget);
 
     // Tap Add via GitHub / Link
     await tester.tap(find.text('Add via GitHub / Link'));

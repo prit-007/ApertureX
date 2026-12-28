@@ -172,6 +172,8 @@ class EditRecipe {
     this.pointColors = const <PointColorDef>[],
     // Double Exposure.
     this.doubleExposure,
+    // Modular dynamic plugin parameters (pluginId -> controlId -> value).
+    this.pluginParams = const <String, Map<String, double>>{},
   });
 
   /// Deserialises from [json], tolerating missing keys (default to neutral) and
@@ -369,7 +371,23 @@ class EditRecipe {
               (json['doubleExposure'] as Map).cast<String, Object?>(),
             )
           : null,
+      pluginParams: _parsePluginParams(json['pluginParams']),
     ).clamped();
+  }
+
+  static Map<String, Map<String, double>> _parsePluginParams(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, Map<String, double>>{};
+    for (final entry in raw.entries) {
+      final controlsRaw = entry.value;
+      if (controlsRaw is Map) {
+        out[entry.key.toString()] = {
+          for (final ce in controlsRaw.entries)
+            if (ce.value is num) ce.key.toString(): (ce.value as num).toDouble(),
+        };
+      }
+    }
+    return out;
   }
 
   /// Bumped only on a breaking schema change (ARCHITECTURE §16).
@@ -575,6 +593,14 @@ class EditRecipe {
     Object.hashAll(layers),
     Object.hashAll(maskGroups),
     Object.hashAll(retouchPatches),
+    Object.hashAll(
+      pluginParams.entries.map(
+        (e) => Object.hash(
+          e.key,
+          Object.hashAll(e.value.entries.map((c) => Object.hash(c.key, c.value))),
+        ),
+      ),
+    ),
   ]);
   final double blurAmount;
   final double blurFocalPoint;
@@ -641,6 +667,7 @@ class EditRecipe {
 
   // Double Exposure.
   final DoubleExposureLayer? doubleExposure;
+  final Map<String, Map<String, double>> pluginParams;
 
   /// Returns a copy with the given fields replaced. Fields left `null` keep
   /// their current value; the receiver is never mutated.
@@ -766,6 +793,7 @@ class EditRecipe {
     double? calibrationBlueSat,
     List<PointColorDef>? pointColors,
     DoubleExposureLayer? doubleExposure,
+    Map<String, Map<String, double>>? pluginParams,
   }) {
     return EditRecipe(
       schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -891,6 +919,7 @@ class EditRecipe {
       calibrationBlueSat: calibrationBlueSat ?? this.calibrationBlueSat,
       pointColors: pointColors ?? this.pointColors,
       doubleExposure: doubleExposure ?? this.doubleExposure,
+      pluginParams: pluginParams ?? this.pluginParams,
     );
   }
 
@@ -1129,6 +1158,7 @@ class EditRecipe {
     if (pointColors.isNotEmpty)
       'pointColors': [for (final p in pointColors) p.toJson()],
     if (doubleExposure != null) 'doubleExposure': doubleExposure!.toJson(),
+    if (pluginParams.isNotEmpty) 'pluginParams': pluginParams,
   };
 
   @override
@@ -1254,7 +1284,24 @@ class EditRecipe {
       other.calibrationBlueHue == calibrationBlueHue &&
       other.calibrationBlueSat == calibrationBlueSat &&
       listEquals(other.pointColors, pointColors) &&
-      other.doubleExposure == doubleExposure;
+      other.doubleExposure == doubleExposure &&
+      _pluginParamsEqual(other.pluginParams, pluginParams);
+
+  static bool _pluginParamsEqual(
+    Map<String, Map<String, double>> a,
+    Map<String, Map<String, double>> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      final bVal = b[entry.key];
+      if (bVal == null || bVal.length != entry.value.length) return false;
+      for (final inner in entry.value.entries) {
+        if (bVal[inner.key] != inner.value) return false;
+      }
+    }
+    return true;
+  }
 
   @override
   int get hashCode => Object.hash(
@@ -1367,6 +1414,16 @@ class EditRecipe {
         calibrationBlueSat,
         Object.hashAll(pointColors),
         doubleExposure,
+        Object.hashAll(
+          pluginParams.entries.map(
+            (e) => Object.hash(
+              e.key,
+              Object.hashAll(
+                e.value.entries.map((c) => Object.hash(c.key, c.value)),
+              ),
+            ),
+          ),
+        ),
       ),
     ),
   );

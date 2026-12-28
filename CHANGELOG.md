@@ -2,6 +2,22 @@
 
 All notable changes to **ApertureX** are documented in this file.
 
+## [0.6.0] - 2026-12-28
+
+### Important Notices
+- **OpenGLES Editor Orientation Fix:** Removed the redundant `IMPELLER_TARGET_OPENGLES` `uv.y` flip in `app/shaders/lut.frag` so the live edited canvas matches Before/After compare, preset thumbnails, and exported files upright on all Android/Impeller devices.
+- **FOSS AI Model Policy & Depth Upgrade:** Replaced non-commercial `rmbg-1.4` with Apache-2.0 `isnet-general-use`, populated verified HuggingFace `.onnx` URLs and SHA-256 digests (`isnet-general-use`, `mobilesam`, `nafnet-denoise`, `scunet-color`), and upgraded Community Plugin #1 to `depth-anything-v2-base` (`102 MB`, Apache-2.0) to eliminate duplication with the bundled `26 MB` Small depth model.
+
+### Added
+- **Modular Plugin & Control Studio:** Added `PluginBuilderScreen` (Simple Math / Automation mode + Pro `RustPipelineSpec` mode + JSON import/preview), `WorkspaceCustomizerScreen` (`Minimal (6 Essential)` / `Full Pro Studio` profiles, per-parameter pin & visibility toggles, and per-plugin grouped controls), and strict `validatePluginManifest` guarding against incomplete/dirty plugins.
+- **Reactive Editor & Snapseed Injection:** Installed plugins immediately inject scoped cards (`_PluginScopedCard` with kind badge, per-plugin Reset, Collapse, and 1-tap Action) into Lightroom `ParameterPanel`, `PluginsPanelView`, and `SnapseedToolsSheet`, persisted in `EditRecipe.pluginParams` with live `gradeKeyOf` rebaking.
+- **Rust Formula Evaluator & Generic ONNX Pipeline:** Added parallel Rust `formula.rs` (hooked into both `preview.rs` and `export_pipeline.rs` for Preview == Export parity), wired `upscale` and `inpaint` ONNX slots (`ml.rs`, `retouch.rs`), and added `plugin_pipeline.rs` (`RustPipelineSpec` with `pad_canvas` outpainting support for AI Image Expansion).
+- **Interactive Plugin Guide & Logs Upgrades:** Added `ToolCategory.plugins` and a live interactive Math Formula Playground in `AppGuideScreen`, expanded `docs/PLUGINS.md`, and upgraded `LogsScreen` with per-entry copy, search filtering, file export, and share.
+
+### Improved
+- **Pro Lighting, Color & Effects Math:** Added smooth highlight shoulder roll-off to linear Exposure, moved Highlights/Shadows to perceptual Oklab `L*`, smoothed near-black Vibrance for tight `65³` LUT accuracy, upgraded Texture to guided luma filtering with midtone protection, and moved Dehaze & Vignette into scene-linear space.
+- **Full-Body Subject Segmentation:** Upgraded `U2NetpSegmenter` and plugin segmentation to use aspect-preserving letterbox preprocessing, soft-knee foreground recovery (for shirts/pants/clothing), and guided edge-aware refinement.
+
 ## [0.5.5] - 2026-12-27
 
 ### Fixed

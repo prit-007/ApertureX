@@ -151,8 +151,17 @@ class _HistogramPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xFF0A0A0A),
+      Paint()..color = const Color(0xFF0A0A0B),
     );
+
+    // Calibrated Exposure Zone graticule (Blacks / Shadows / Exposure / Highlights / Whites)
+    final gridPaint = Paint()
+      ..color = const Color(0x14FFFFFF)
+      ..strokeWidth = 0.75;
+    for (var i = 1; i <= 4; i++) {
+      final gx = (i / 5) * size.width;
+      canvas.drawLine(Offset(gx, 0), Offset(gx, size.height), gridPaint);
+    }
 
     final n = histogram.luma.length;
     // Normalise by the tallest interior bin (the extreme bins are often huge

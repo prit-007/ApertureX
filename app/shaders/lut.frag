@@ -70,9 +70,6 @@ vec3 evaluateFalseColor(float luma) {
 
 void main() {
   vec2 uv = FlutterFragCoord().xy / uSize;
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-#endif
 
   vec4 src = texture(uTexture, uv);
   vec3 graded = lutLookup(clamp(src.rgb, 0.0, 1.0));

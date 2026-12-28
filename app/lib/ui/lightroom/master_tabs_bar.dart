@@ -44,10 +44,20 @@ class MasterTabsBar extends ConsumerWidget {
     final hasTabChanges = dirtyState.hasTabChanges;
     final controller = ref.read(recipeControllerProvider.notifier);
 
+    IconData tabIcon(MasterTab tab) => switch (tab) {
+      MasterTab.lightColor => Icons.tune_outlined,
+      MasterTab.effectsDetail => Icons.auto_awesome_outlined,
+      MasterTab.cropGeometry => Icons.crop_outlined,
+      MasterTab.proTools => Icons.build_circle_outlined,
+      MasterTab.looksPresets => Icons.movie_filter_outlined,
+      MasterTab.masks => Icons.layers_outlined,
+      MasterTab.plugins => Icons.extension_outlined,
+    };
+
     Widget chip(MasterTab tab, bool selected, bool isModified,
         VoidCallback onTap) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
@@ -60,18 +70,34 @@ class MasterTabsBar extends ConsumerWidget {
           child: AnimatedContainer(
             duration: AppMotion.responsive(context, Durations.short2),
             curve: Easing.standard,
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: ProSurface.pill(scheme, selected: selected),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.surfaceContainerHigh.withValues(alpha: 0.72)
+                  : Colors.transparent,
+              border: Border(
+                bottom: BorderSide(
+                  color: selected ? scheme.primary : Colors.transparent,
+                  width: 2.0,
+                ),
+              ),
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Icon(
+                  tabIcon(tab),
+                  size: 14,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 5),
                 Text(
                   masterTabLabel(tab, AppStrings.of(context)),
                   style: TextStyle(
                     fontSize: 12,
-                    letterSpacing: 0.25,
+                    letterSpacing: 0.2,
                     color: selected
-                        ? scheme.primary
+                        ? scheme.onSurface
                         : scheme.onSurfaceVariant,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
@@ -80,13 +106,11 @@ class MasterTabsBar extends ConsumerWidget {
                   const SizedBox(width: 5),
                   Container(
                     key: Key('applied-dot-${tab.name}'),
-                    width: 5,
-                    height: 5,
+                    width: 4,
+                    height: 4,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: selected
-                          ? scheme.primary
-                          : scheme.primary.withValues(alpha: 0.85),
+                      color: scheme.primary,
                     ),
                   ),
                 ],
@@ -98,7 +122,7 @@ class MasterTabsBar extends ConsumerWidget {
     }
 
     return SizedBox(
-      height: 36,
+      height: 38,
       child: ListView(
         key: const Key('lightroom-master-tabs-bar'),
         controller: scrollController,

@@ -326,8 +326,14 @@ pub fn finish_export_frame(
     border_px: u32,
     border_rgba: [u8; 4],
 ) -> ExportFrame {
+    let mut rgba_in = frame.rgba;
+    let _ = crate::formula::apply_active_formulas(
+        &mut rgba_in,
+        frame.width as usize,
+        frame.height as usize,
+    );
     let (rgba, nw, nh) = crate::export_options::finish_8bit(
-        frame.rgba,
+        rgba_in,
         frame.width as usize,
         frame.height as usize,
         sharpen,
@@ -340,6 +346,19 @@ pub fn finish_export_frame(
         width: nw as u32,
         height: nh as u32,
     }
+}
+
+/// Applies active `PluginKind.formula` expressions onto an export frame in place.
+pub fn apply_plugin_formulas_in_place(
+    buf: &mut [u8],
+    width: usize,
+    height: usize,
+    formulas: &[(String, std::collections::HashMap<String, f32>)],
+) -> Result<(), String> {
+    for (expr, params) in formulas {
+        crate::formula::apply_formula_rgba(buf, width, height, expr, params)?;
+    }
+    Ok(())
 }
 
 /// Point-wise grade in place — the shared colour stage for single and banded
@@ -863,5 +882,32 @@ mod tests {
         )
         .unwrap();
         assert_ne!(buf, before);
+    }
+
+    #[test]
+    fn finish_export_frame_applies_active_formulas_matching_preview() {
+        let src = vec![100u8, 120, 140, 255, 80, 90, 100, 255];
+        crate::formula::set_active_formulas(
+            r#"[{"expr":"clamp(luma + 0.2, 0.0, 1.0)","params":{}}]"#,
+        )
+        .unwrap();
+
+        let mut expected = src.clone();
+        crate::formula::apply_active_formulas(&mut expected, 2, 1).unwrap();
+
+        let exported = finish_export_frame(
+            ExportFrame {
+                rgba: src,
+                width: 2,
+                height: 1,
+            },
+            crate::export_options::SharpenFor::None,
+            crate::export_options::SharpenAmount::Low,
+            0,
+            [0, 0, 0, 255],
+        );
+        crate::formula::set_active_formulas("[]").unwrap();
+
+        assert_eq!(exported.rgba, expected);
     }
 }

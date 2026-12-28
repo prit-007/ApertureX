@@ -3387,6 +3387,38 @@ class AppStrings {
         'zh': '未选择照片',
       }, 'No Photo Selected');
 
+  String get workspaceAndControls => _t({
+        'es': 'Espacio y controles',
+        'de': 'Arbeitsbereich & Steuerelemente',
+        'fr': 'Espace & contrôles',
+        'ja': 'ワークスペースとコントロール',
+        'zh': '工作区与控件',
+      }, 'Workspace & Controls');
+
+  String get workspaceAndControlsDesc => _t({
+        'es': 'Mostrar, ocultar o fijar cualquier control integrado o de plugin',
+        'de': 'Beliebige integrierte oder Plugin-Regler ein-/ausblenden oder anheften',
+        'fr': 'Afficher, masquer ou épingler tout curseur intégré ou de plugin',
+        'ja': '組み込みやプラグインのスライダーを表示・非表示・ピン留め',
+        'zh': '显示、隐藏或固定任意内置或插件滑块',
+      }, 'Show, hide, or pin any built-in or plugin slider');
+
+  String get pluginAndControlStudio => _t({
+        'es': 'Estudio de plugins y controles',
+        'de': 'Plugin- & Steuerungs-Studio',
+        'fr': 'Studio de plugins et contrôles',
+        'ja': 'プラグイン＆コントロールスタジオ',
+        'zh': '插件与控件工作室',
+      }, 'Plugin & Control Studio');
+
+  String get pluginAndControlStudioDesc => _t({
+        'es': 'Crea controles personalizados de IA, fórmula o automatización',
+        'de': 'Benutzerdefinierte KI-, Formel- oder Automations-Steuerelemente erstellen',
+        'fr': 'Créer des contrôles personnalisés d’IA, formule ou automatisation',
+        'ja': 'カスタムAI・数式・自動化コントロールを作成',
+        'zh': '创建自定义 AI、公式或自动化控件',
+      }, 'Create custom AI, formula, or automation controls');
+
   String galleryScanComplete(Object? p0) => _fmt({
         'es': 'Se escanearon {0} fotos: ¡No se encontraron duplicados!',
         'de': '{0} Fotos gescannt: Keine Duplikate gefunden!',

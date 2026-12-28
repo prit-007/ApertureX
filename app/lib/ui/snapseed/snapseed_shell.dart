@@ -8,14 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../color/tat.dart';
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../edit/active_image.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/parameter.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/recipe_mapping.dart';
 import '../../edit/tool_definition.dart';
+import '../../features/presets/user_presets_provider.dart';
 import '../../gesture/gesture_interpreter.dart';
 import '../../gesture/zone_mask.dart';
+import '../lightroom/lightroom_shell.dart' show autoToneProvider;
 import '../common/blur_controls.dart';
 import '../common/history_tree_sheet.dart';
 import '../common/mask_controls.dart';
@@ -81,6 +86,7 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
   bool _radialOpen = false;
   bool _straightenOpen = false;
   bool _looksOpen = false;
+  bool _autoToneBusy = false;
   ToolDefinition? _activePresetTool;
   double _activePresetAmount = 1.0;
   Timer? _scrubFadeTimer;
@@ -311,6 +317,72 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
 );
   }
 
+  Future<void> _runAutoTone() async {
+    if (_autoToneBusy) return;
+    final bytes = ref.read(activeImageBytesProvider);
+    if (bytes == null || bytes.isEmpty) return;
+    setState(() => _autoToneBusy = true);
+    HapticFeedback.selectionClick();
+    try {
+      final result = await ref.read(autoToneProvider)(bytes);
+      if (!mounted || result == null || result.isEmpty) return;
+      final notifier = ref.read(recipeControllerProvider.notifier);
+      for (final entry in result.entries) {
+        final param = Parameter.values
+            .where((p) => p.name == entry.key)
+            .firstOrNull;
+        if (param != null) {
+          notifier.update(param, entry.value);
+        }
+      }
+      notifier.commit(label: 'Auto Tone');
+    } catch (e, st) {
+      axLog(
+        LogDomain.editor,
+        'Snapseed Auto Tone failed: $e',
+        level: LogLevel.warning,
+        error: '$e',
+        stack: '$st',
+      );
+    } finally {
+      if (mounted) setState(() => _autoToneBusy = false);
+    }
+  }
+
+  Future<void> _saveCurrentLookFromSnapseed(BuildContext context) async {
+    final recipe = ref.read(recipeControllerProvider).recipe;
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save Look'),
+        content: TextField(
+          key: const Key('snapseed-save-look-name'),
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'e.g. Golden Hour, Clean Portrait',
+          ),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || !mounted) return;
+    final tool = toolFromRecipe(name: name, recipe: recipe);
+    await ref.read(userPresetsProvider.notifier).savePreset(tool);
+  }
+
   @override
   Widget build(BuildContext context) {
     final parameter = primaryParameterForTool(widget.tool);
@@ -339,7 +411,20 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
         Positioned(
           top: widget.histogramOpen ? 140 : 56,
           right: isLargeScreen ? 280 : 0,
-          child: const SafeArea(left: false, bottom: false, child: EditHud()),
+          child: SafeArea(
+            left: false,
+            bottom: false,
+            child: EditHud(
+              onSelectParameter: (param) {
+                for (final t in GradeTool.values) {
+                  if (primaryParameterForTool(t) == param) {
+                    widget.onPickTool(t);
+                    return;
+                  }
+                }
+              },
+            ),
+          ),
         ),
 
         // Ansel Adams Haptic Zone Masking targeting overlay
@@ -637,6 +722,8 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                       hasHistogram: widget.hasHistogram,
                       histogramOpen: widget.histogramOpen,
                       onToggleHistogram: widget.onToggleHistogram,
+                      onAutoTone: _runAutoTone,
+                      autoToneBusy: _autoToneBusy,
                     ),
                   ),
                 )
@@ -648,23 +735,14 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(Insets.sm, 0, isWide ? Insets.xl : Insets.sm, Insets.sm),
                       child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: Radii.mdAll,
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.88),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: scheme.outlineVariant.withValues(alpha: 0.5),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: scheme.onSurface.withValues(alpha: 0.16),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
+                      decoration: ProSurface.panel(
+                        scheme,
+                        borderRadius: Radii.mdAll,
+                        color: scheme.surfaceContainerLow.withValues(alpha: 0.90),
                       ),
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -677,6 +755,19 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                             child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              IconButton(
+                                key: const Key('snapseed-auto-tone-btn'),
+                                tooltip: '1-Tap Auto Tone',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: dockButtonConstraints,
+                                onPressed: _autoToneBusy ? null : _runAutoTone,
+                                icon: Icon(
+                                  Icons.auto_fix_high,
+                                  size: dockIconSize,
+                                  color: _autoToneBusy ? scheme.primary : null,
+                                ),
+                              ),
                               IconButton(
                                 key: const Key('snapseed-tools-sheet-toggle'),
                                 tooltip: 'All Tools',
@@ -917,13 +1008,27 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                                     ),
                                   ],
                                 ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                                  icon: const Icon(Icons.close, size: 16),
-                                  tooltip: 'Close Presets',
-                                  onPressed: () => setState(() => _looksOpen = false),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      key: const Key('snapseed-save-look-btn'),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      icon: const Icon(Icons.bookmark_add_outlined, size: 16),
+                                      tooltip: 'Save Current Look',
+                                      onPressed: () => _saveCurrentLookFromSnapseed(context),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      icon: const Icon(Icons.close, size: 16),
+                                      tooltip: 'Close Presets',
+                                      onPressed: () => setState(() => _looksOpen = false),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -977,48 +1082,62 @@ class _SnapseedShellState extends ConsumerState<SnapseedShell> {
                           const SizedBox(height: 6),
                           SizedBox(
                             height: 76,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: ToolLibrary.builtins.length,
-                              separatorBuilder: (_, _) => const SizedBox(width: 10),
-                              itemBuilder: (context, index) {
-                                final tool = ToolLibrary.builtins[index];
-                                return InkWell(
-                                  key: Key('snapseed-preset-${tool.name}'),
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: () {
-                                    HapticFeedback.lightImpact();
-                                    setState(() {
-                                      _activePresetTool = tool;
-                                      _activePresetAmount = 1.0;
-                                    });
-                                    ref.read(recipeControllerProvider.notifier).applyTool(tool, amount: 1.0);
-                                    ref.read(recipeControllerProvider.notifier).commit(label: tool.name);
-                                  },
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      PresetThumbnail(
-                                        params: tool.params,
-                                        size: 46,
-                                      ),
-                                      const SizedBox(height: 4),
-                                      SizedBox(
-                                        width: 58,
-                                        child: Text(
-                                          tool.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w500,
-                                            color: scheme.onSurface,
+                            child: Builder(
+                              builder: (context) {
+                                final userLooks = ref.watch(userPresetsProvider);
+                                final allLooks = [
+                                  ...userLooks,
+                                  ...ToolLibrary.builtins,
+                                ];
+                                return ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: allLooks.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 10),
+                                  itemBuilder: (context, index) {
+                                    final tool = allLooks[index];
+                                    return InkWell(
+                                      key: Key('snapseed-preset-${tool.name}'),
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () {
+                                        HapticFeedback.lightImpact();
+                                        setState(() {
+                                          _activePresetTool = tool;
+                                          _activePresetAmount = 1.0;
+                                        });
+                                        ref
+                                            .read(recipeControllerProvider.notifier)
+                                            .applyTool(tool, amount: 1.0);
+                                        ref
+                                            .read(recipeControllerProvider.notifier)
+                                            .commit(label: tool.name);
+                                      },
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          PresetThumbnail(
+                                            params: tool.params,
+                                            size: 46,
                                           ),
-                                        ),
+                                          const SizedBox(height: 4),
+                                          SizedBox(
+                                            width: 58,
+                                            child: Text(
+                                              tool.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w500,
+                                                color: scheme.onSurface,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    );
+                                  },
                                 );
                               },
                             ),

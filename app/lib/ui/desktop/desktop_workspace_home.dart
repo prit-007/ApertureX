@@ -283,10 +283,10 @@ class _DesktopWorkspaceHomeState extends ConsumerState<DesktopWorkspaceHome> {
                 // Center calibrated darkroom workspace drop/open stage
                 Expanded(
                   child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: Padding(
-                        padding: const EdgeInsets.all(Insets.xl),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(Insets.xl),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: Insets.xxl,

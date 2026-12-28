@@ -172,7 +172,10 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byTooltip('Show histogram'));
+    final histBtn = find.byTooltip('Show histogram');
+    await tester.ensureVisible(histBtn);
+    await tester.pump();
+    await tester.tap(histBtn);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 

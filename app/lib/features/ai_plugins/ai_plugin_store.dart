@@ -14,30 +14,40 @@ import 'ai_plugin_model.dart';
 /// Preset curated open-source AI models ready for 1-tap installation.
 const List<AiPluginModel> kCommunityAiPlugins = [
   AiPluginModel(
-    id: 'depth-anything-v2-small',
-    name: 'Depth Anything V2 (Small)',
-    description: 'SOTA monocular relative depth estimation for optical bokeh & 3D blur.',
+    id: 'depth-anything-v2-base',
+    name: 'Depth Anything V2 (Base)',
+    description:
+        'High-precision ViT-B monocular depth upgrade over the bundled Small model for studio optical bokeh.',
     author: 'DepthAnything (TikTok / HKU)',
     task: AiTask.depthEstimation,
+    rustOutputType: RustOutputType.depthMap,
     sourceUrl: 'https://github.com/DepthAnything/Depth-Anything-V2',
-    downloadUrl: 'https://github.com/DepthAnything/Depth-Anything-V2/releases/download/v2.0.0/dpt_vits.onnx',
+    downloadUrl:
+        'https://huggingface.co/onnx-community/depth-anything-v2-base/resolve/main/onnx/model_int8.onnx',
     inputWidth: 518,
     inputHeight: 518,
-    fileSizeBytes: 27258801,
+    fileSizeBytes: 102391398,
     version: '2.0.0',
-    sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d',
+    license: 'Apache-2.0',
+    sha256: 'cf9353d329bc928d9c52401a9771938c14691d7b3081137e9a25aca559163c69',
   ),
   AiPluginModel(
-    id: 'rmbg-1.4',
-    name: 'RMBG 1.4 High-Res Matting',
-    description: 'State-of-the-art background removal and fine subject boundary separation.',
-    author: 'BRIA AI',
+    id: 'isnet-general-use',
+    name: 'IS-Net General Matting',
+    description:
+        'High-accuracy Dichotomous Image Segmentation (Apache-2.0) for crisp foreground & subject separation.',
+    author: 'Xuebin Qin et al. (DIS)',
     task: AiTask.subjectSegmentation,
-    sourceUrl: 'https://huggingface.co/briaai/RMBG-1.4',
+    rustOutputType: RustOutputType.alphaMask,
+    sourceUrl: 'https://github.com/xuebinqin/DIS',
+    downloadUrl:
+        'https://huggingface.co/SacredNoir/isnet-general-use-onnx/resolve/main/isnet-general-use.onnx',
+    sha256: '4c56bbc21588459dda11efba5a4a8ee163969da109ae170fb1988c1c2ea4a90a',
     inputWidth: 1024,
     inputHeight: 1024,
-    fileSizeBytes: 176000000,
-    version: '1.4.0',
+    fileSizeBytes: 176213804,
+    version: '1.0.0',
+    license: 'Apache-2.0',
   ),
   AiPluginModel(
     id: 'bisenet-hair-portrait',
@@ -57,11 +67,16 @@ const List<AiPluginModel> kCommunityAiPlugins = [
     description: 'Lightweight adaptation of Meta Segment Anything for instant edge-guided masks.',
     author: 'Chaoning Zhang et al.',
     task: AiTask.subjectSegmentation,
+    rustOutputType: RustOutputType.alphaMask,
     sourceUrl: 'https://github.com/ChaoningZhang/MobileSAM',
+    downloadUrl:
+        'https://huggingface.co/Acly/MobileSAM/resolve/main/mobile_sam_image_encoder.onnx',
+    sha256: '580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749',
     inputWidth: 1024,
     inputHeight: 1024,
-    fileSizeBytes: 39000000,
+    fileSizeBytes: 28157093,
     version: '1.0.0',
+    license: 'Apache-2.0',
   ),
   AiPluginModel(
     id: 'realesrgan-compact',
@@ -69,11 +84,33 @@ const List<AiPluginModel> kCommunityAiPlugins = [
     description: 'On-device neural 2x super-resolution with real-world noise suppression.',
     author: 'Xintao Wang et al.',
     task: AiTask.superResolution,
+    rustOutputType: RustOutputType.upscaledRgba,
     sourceUrl: 'https://github.com/xinntao/Real-ESRGAN',
     inputWidth: 256,
     inputHeight: 256,
     fileSizeBytes: 16000000,
     version: '0.2.5',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'detail',
+      actionLabel: 'Upscale 2×',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'scale',
+        label: 'Upscale Factor',
+        min: 1,
+        max: 4,
+        defaultValue: 2,
+      ),
+    ],
+    rustPipeline: RustPipelineSpec(
+      preOp: 'tile',
+      inputs: [
+        {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'zero_one'},
+      ],
+      outputKind: 'rgba_image',
+      composite: 'replace',
+    ),
   ),
   AiPluginModel(
     id: 'nafnet-denoise',
@@ -81,11 +118,16 @@ const List<AiPluginModel> kCommunityAiPlugins = [
     description: 'SOTA nonlinear activation-free neural network for RAW & sRGB sensor noise reduction.',
     author: 'Megvii Research',
     task: AiTask.denoise,
+    rustOutputType: RustOutputType.denoisedRgba,
     sourceUrl: 'https://github.com/megvii-research/NAFNet',
+    downloadUrl:
+        'https://huggingface.co/deepghs/image_restoration/resolve/main/NAFNet-GoPro-width64_v1.onnx',
+    sha256: '00af5c38c2ed2cbe3412d9783da696db8daecef8e93b950b05489ddcf1b6162a',
     inputWidth: 512,
     inputHeight: 512,
-    fileSizeBytes: 68000000,
+    fileSizeBytes: 275396149,
     version: '1.2.0',
+    license: 'MIT',
   ),
   AiPluginModel(
     id: 'scunet-color',
@@ -93,11 +135,16 @@ const List<AiPluginModel> kCommunityAiPlugins = [
     description: 'Swin-Conv-UNet architecture for high-ISO color and Poisson-Gaussian noise suppression.',
     author: 'Kai Zhang et al.',
     task: AiTask.denoise,
+    rustOutputType: RustOutputType.denoisedRgba,
     sourceUrl: 'https://github.com/cszn/SCUNet',
+    downloadUrl:
+        'https://huggingface.co/deepghs/image_restoration/resolve/main/SCUNet-PSNR.onnx',
+    sha256: 'b0f8c12f1575bb49e39a85924152f1c6d4b527a4aae0432c9e5c7397123465e3',
     inputWidth: 512,
     inputHeight: 512,
-    fileSizeBytes: 54000000,
+    fileSizeBytes: 91264256,
     version: '1.0.0',
+    license: 'MIT',
   ),
   AiPluginModel(
     id: 'lama-inpaint-512',
@@ -106,12 +153,145 @@ const List<AiPluginModel> kCommunityAiPlugins = [
         'Resolution-robust Large Mask Inpainting with Fast Fourier Convolutions for seamless object removal.',
     author: 'Samsung AI / Advimman',
     task: AiTask.inpainting,
+    rustOutputType: RustOutputType.inpaintedRgba,
     sourceUrl: 'https://github.com/advimman/lama',
     inputWidth: 512,
     inputHeight: 512,
     fileSizeBytes: 198000000,
     version: '1.0.0',
     license: 'Apache-2.0',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'retouch',
+      actionLabel: 'Neural Heal',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'feather',
+        label: 'Blend Feather',
+        min: 0,
+        max: 1,
+        defaultValue: 0.35,
+      ),
+    ],
+  ),
+];
+
+/// Curated 1-tap modular community plugins (pure math formulas + pro
+/// declarative Rust pipelines) that install instantly without external
+/// downloads or manual JSON editing.
+const List<AiPluginModel> kCommunityModularPlugins = [
+  AiPluginModel(
+    id: 'community-orton-glow',
+    name: 'Orton Dreamy Glow',
+    description:
+        'Classic landscape dreamy highlight bloom via pure Rust luminance math — no AI model required.',
+    author: 'ApertureX Community',
+    task: AiTask.neuralFilter,
+    kind: PluginKind.formula,
+    rustOutputType: RustOutputType.none,
+    sourceUrl: '',
+    formulaExpression: 'clamp(mix(luma, pow(luma, 0.72), glow * 0.65), 0.0, 1.0)',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'effects',
+      actionLabel: 'Apply Orton Glow',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'glow',
+        label: 'Dreamy Glow',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.45,
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-filmic-contrast',
+    name: 'Filmic S-Curve Contrast',
+    description:
+        'Custom midtone S-curve contrast math bound directly to Contrast with live scrubbing.',
+    author: 'ApertureX Community',
+    task: AiTask.neuralFilter,
+    kind: PluginKind.formula,
+    rustOutputType: RustOutputType.none,
+    sourceUrl: '',
+    formulaExpression: 'clamp((luma - 0.5) * gain + 0.5, 0.0, 1.0)',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'light',
+      actionLabel: 'Apply Filmic Curve',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'gain',
+        label: 'S-Curve Gain',
+        min: -0.5,
+        max: 0.8,
+        defaultValue: 0.35,
+        targetParameter: 'contrast',
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-edge-vignette',
+    name: 'Optical Edge Vignette',
+    description:
+        'Radial falloff vignette formula using normalized (x, y) pixel coordinates.',
+    author: 'ApertureX Community',
+    task: AiTask.neuralFilter,
+    kind: PluginKind.formula,
+    rustOutputType: RustOutputType.none,
+    sourceUrl: '',
+    formulaExpression:
+        'clamp(luma * (1.0 - strength * ((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5)) * 2.5), 0.0, 1.0)',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'effects',
+      actionLabel: 'Apply Optical Vignette',
+      hideParameters: ['vignette'],
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'strength',
+        label: 'Falloff Strength',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.35,
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-ai-canvas-expand',
+    name: 'AI Image Expansion (Outpaint)',
+    description:
+        'Pro RustPipelineSpec plugin: pads canvas borders, builds an outpaint mask, and runs any compatible outpainting ONNX model.',
+    author: 'ApertureX Community',
+    task: AiTask.inpainting,
+    kind: PluginKind.onnx,
+    rustOutputType: RustOutputType.inpaintedRgba,
+    sourceUrl: 'https://huggingface.co/aperturex-community/outpaint-512.onnx',
+    downloadUrl: 'https://huggingface.co/aperturex-community/outpaint-512.onnx',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'effects',
+      actionLabel: 'Expand Canvas',
+    ),
+    rustPipeline: RustPipelineSpec(
+      preOp: 'pad_canvas',
+      padControlId: 'expand_px',
+      inputs: [
+        {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'minus_one_one'},
+        {'source': 'outpaint_mask', 'layout': 'nchw', 'norm': 'zero_one'},
+      ],
+      outputKind: 'rgba_image',
+      composite: 'expand_canvas',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'expand_px',
+        label: 'Expand Border (px)',
+        min: 16,
+        max: 256,
+        defaultValue: 64,
+      ),
+    ],
   ),
 ];
 
@@ -393,6 +573,106 @@ class AiPluginNotifier extends Notifier<AiPluginState> {
       activePluginPerTask: activeMap,
     );
     await _syncActivePluginToEngine(task, newPlugin);
+    await _saveToPrefs();
+  }
+
+  /// Plug-and-play import for a local `.onnx` model file on disk.
+  ///
+  /// Copies the file into the app's `ai_plugins` directory, registers it under
+  /// [task], activates it immediately, and syncs it to the Rust ONNX runtime.
+  Future<AiPluginModel> installLocalOnnxFile({
+    required String filePath,
+    required String name,
+    required AiTask task,
+    int width = 512,
+    int height = 512,
+    String author = 'Local Model',
+  }) async {
+    final src = File(filePath);
+    if (!await src.exists()) {
+      throw Exception('Model file not found at $filePath');
+    }
+    final len = await src.length();
+    if (len < 64) {
+      throw Exception('File is too small to be a valid ONNX model ($len bytes)');
+    }
+
+    final id =
+        'local_${DateTime.now().millisecondsSinceEpoch}_${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+    String destPath = filePath;
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final modelDir = Directory('${dir.path}/ai_plugins');
+      if (!await modelDir.exists()) {
+        await modelDir.create(recursive: true);
+      }
+      final dest = File('${modelDir.path}/$id.onnx');
+      await src.copy(dest.path);
+      destPath = dest.path;
+    } catch (e, st) {
+      axLog(
+        LogDomain.app,
+        'Using original local ONNX path ($e)',
+        level: LogLevel.debug,
+        error: '$e',
+        stack: '$st',
+      );
+    }
+
+    final plugin = AiPluginModel(
+      id: id,
+      name: name.trim().isEmpty ? 'Local ONNX Model' : name.trim(),
+      description: 'Imported from $filePath',
+      author: author,
+      task: task,
+      sourceUrl: filePath,
+      inputWidth: width,
+      inputHeight: height,
+      fileSizeBytes: len,
+      isInstalled: true,
+      isEnabled: true,
+      localPath: destPath,
+    );
+
+    final updated = [...state.installedPlugins, plugin];
+    final activeMap = Map<AiTask, String>.from(state.activePluginPerTask);
+    activeMap[task] = id;
+
+    state = state.copyWith(
+      installedPlugins: updated,
+      activePluginPerTask: activeMap,
+    );
+    await _syncActivePluginToEngine(task, plugin);
+    await _saveToPrefs();
+    return plugin;
+  }
+
+  /// Installs a modular plugin built via `PluginBuilderScreen` or imported from
+  /// a JSON manifest (`onnx`, `formula`, or `automation`) in 1 tap.
+  ///
+  /// Rejects invalid ("dirty") manifests via [validatePluginManifest] before
+  /// mutating state or persisting to prefs.
+  Future<void> installManifestPlugin(AiPluginModel plugin) async {
+    final validation = validatePluginManifest(
+      plugin,
+      validParameters: Parameter.values.map((p) => p.name).toSet(),
+    );
+    if (!validation.isValid) {
+      throw ArgumentError(validation.errors.join(' '));
+    }
+    final ready = plugin.copyWith(isInstalled: true, isEnabled: true);
+    final updated = [
+      ...state.installedPlugins.where((p) => p.id != ready.id),
+      ready,
+    ];
+    final activeMap = Map<AiTask, String>.from(state.activePluginPerTask);
+    activeMap[ready.task] = ready.id;
+
+    state = state.copyWith(
+      installedPlugins: updated,
+      activePluginPerTask: activeMap,
+    );
+    await _syncActivePluginToEngine(ready.task, ready);
     await _saveToPrefs();
   }
 

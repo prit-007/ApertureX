@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +7,7 @@ import '../../ui/common/app_sheet.dart';
 import '../../ui/common/pro_controls.dart';
 import 'ai_plugin_model.dart';
 import 'ai_plugin_store.dart';
+import 'plugin_builder_screen.dart';
 
 /// Neural Forge screen for managing on-device AI models and installing plugins via GitHub/URLs.
 class AiPluginsScreen extends ConsumerWidget {
@@ -28,6 +30,24 @@ class AiPluginsScreen extends ConsumerWidget {
             ],
           ),
           actions: [
+            IconButton(
+              key: const Key('ai-open-plugin-builder-btn'),
+              tooltip: 'Plugin & Control Studio',
+              icon: const Icon(Icons.build_circle_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PluginBuilderScreen(),
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              key: const Key('ai-import-local-onnx-btn'),
+              tooltip: 'Import local .onnx file',
+              icon: const Icon(Icons.file_open_outlined),
+              onPressed: () => _importLocalOnnx(context, notifier),
+            ),
             IconButton(
               tooltip: 'Add custom model',
               icon: const Icon(Icons.add_link_rounded),
@@ -58,6 +78,39 @@ class AiPluginsScreen extends ConsumerWidget {
       context,
       _AddPluginSheet(notifier: notifier),
     );
+  }
+
+  Future<void> _importLocalOnnx(
+    BuildContext context,
+    AiPluginNotifier notifier,
+  ) async {
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['onnx'],
+      );
+      if (picked == null || picked.path == null || !context.mounted) return;
+      final path = picked.path!;
+      final baseName = path
+          .replaceAll('\\', '/')
+          .split('/')
+          .last
+          .replaceAll(RegExp(r'\.onnx$', caseSensitive: false), '');
+      await showAppSheet<void>(
+        context,
+        _AddPluginSheet(
+          notifier: notifier,
+          initialLocalPath: path,
+          initialName: baseName,
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick .onnx file: $e')),
+        );
+      }
+    }
   }
 }
 
@@ -265,6 +318,58 @@ class _CommunityTab extends StatelessWidget {
           kFloatingActionButtonMargin + 88,
         ),
         children: [
+        _BannerCard(
+          theme: theme,
+          title: 'Community Math & Pipeline Recipes',
+          description:
+              '1-tap modular plugins (custom math & RustPipelineSpec workflows) that inject sliders straight into the Editor.',
+          icon: Icons.auto_fix_high_outlined,
+        ),
+        const SizedBox(height: Insets.sm),
+        for (final modPlugin in kCommunityModularPlugins) ...[
+          Builder(
+            builder: (context) {
+              final isInstalled =
+                  state.installedPlugins.any((p) => p.id == modPlugin.id);
+              return Card.outlined(
+                margin: const EdgeInsets.only(bottom: Insets.sm),
+                child: ListTile(
+                  key: Key('community-modular-${modPlugin.id}'),
+                  leading: Icon(
+                    modPlugin.kind == PluginKind.formula
+                        ? Icons.functions_outlined
+                        : Icons.memory_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: Text(
+                    modPlugin.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(modPlugin.description),
+                  trailing: FilledButton.tonal(
+                    key: Key('community-install-${modPlugin.id}'),
+                    onPressed: isInstalled
+                        ? null
+                        : () async {
+                            await notifier.installManifestPlugin(modPlugin);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '${modPlugin.name} installed → controls added to Editor',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                    child: Text(isInstalled ? 'Installed' : 'Install'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: Insets.md),
         _BannerCard(
           theme: theme,
           title: 'Verified Open-Source Models',
@@ -490,9 +595,15 @@ class _BannerCard extends StatelessWidget {
 }
 
 class _AddPluginSheet extends StatefulWidget {
-  const _AddPluginSheet({required this.notifier});
+  const _AddPluginSheet({
+    required this.notifier,
+    this.initialLocalPath,
+    this.initialName,
+  });
 
   final AiPluginNotifier notifier;
+  final String? initialLocalPath;
+  final String? initialName;
 
   @override
   State<_AddPluginSheet> createState() => _AddPluginSheetState();
@@ -505,6 +616,19 @@ class _AddPluginSheetState extends State<_AddPluginSheet> {
   final _authorController = TextEditingController(text: 'Community');
   AiTask _task = AiTask.subjectSegmentation;
   int _dim = 512;
+  String? _localPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _localPath = widget.initialLocalPath;
+    if (widget.initialName != null) {
+      _nameController.text = widget.initialName!;
+    }
+    if (_localPath != null) {
+      _urlController.text = _localPath!;
+    }
+  }
 
   @override
   void dispose() {
@@ -514,19 +638,32 @@ class _AddPluginSheetState extends State<_AddPluginSheet> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    widget.notifier.addCustomPlugin(
-      name: _nameController.text.trim(),
-      url: _urlController.text.trim(),
-      task: _task,
-      width: _dim,
-      height: _dim,
-      author: _authorController.text.trim(),
-    );
+    final name = _nameController.text.trim();
+    if (_localPath != null) {
+      await widget.notifier.installLocalOnnxFile(
+        filePath: _localPath!,
+        name: name,
+        task: _task,
+        width: _dim,
+        height: _dim,
+        author: _authorController.text.trim(),
+      );
+    } else {
+      await widget.notifier.addCustomPlugin(
+        name: name,
+        url: _urlController.text.trim(),
+        task: _task,
+        width: _dim,
+        height: _dim,
+        author: _authorController.text.trim(),
+      );
+    }
+    if (!mounted) return;
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Installed AI plugin: ${_nameController.text.trim()}')),
+      SnackBar(content: Text('Installed AI plugin: $name')),
     );
   }
 
@@ -536,10 +673,10 @@ class _AddPluginSheetState extends State<_AddPluginSheet> {
 
     return Material(
       color: theme.colorScheme.surface,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(Insets.md),
           child: Form(
             key: _formKey,

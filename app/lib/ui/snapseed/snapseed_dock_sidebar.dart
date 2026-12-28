@@ -44,6 +44,8 @@ class SnapseedDockSidebar extends ConsumerWidget {
     required this.hasHistogram,
     required this.histogramOpen,
     required this.onToggleHistogram,
+    this.onAutoTone,
+    this.autoToneBusy = false,
   });
 
   final GradeTool tool;
@@ -63,6 +65,8 @@ class SnapseedDockSidebar extends ConsumerWidget {
   final bool hasHistogram;
   final bool histogramOpen;
   final VoidCallback? onToggleHistogram;
+  final VoidCallback? onAutoTone;
+  final bool autoToneBusy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,23 +78,14 @@ class SnapseedDockSidebar extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(Insets.sm, Insets.sm, Insets.xl, Insets.sm),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: Radii.mdAll,
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.90),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.onSurface.withValues(alpha: 0.16),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+            decoration: ProSurface.panel(
+              scheme,
+              borderRadius: Radii.mdAll,
+              color: scheme.surfaceContainerLow.withValues(alpha: 0.90),
             ),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -113,6 +108,16 @@ class SnapseedDockSidebar extends ConsumerWidget {
                       Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
                       const SizedBox(height: 6),
                       // Tool Actions
+                      if (onAutoTone != null)
+                        _buildActionItem(
+                          key: const Key('snapseed-auto-tone-btn'),
+                          icon: Icons.auto_fix_high,
+                          label: autoToneBusy ? 'Balancing…' : 'Auto Tone',
+                          tooltip: '1-Tap Face-Aware Auto Tone',
+                          isSelected: autoToneBusy,
+                          onTap: autoToneBusy ? () {} : onAutoTone!,
+                          scheme: scheme,
+                        ),
                       _buildActionItem(
                         key: const Key('snapseed-tools-sheet-toggle'),
                         icon: Icons.grid_view,

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2122495366;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1484892102;
 
 // Section: executor
 
@@ -6088,6 +6088,204 @@ fn wire__crate__api__place__place_status_impl(
         },
     )
 }
+fn wire__crate__api__plugin_exec__plugin_eval_formula_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plugin_eval_formula",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_expr = <String>::sse_decode(&mut deserializer);
+            let api_params_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::plugin_exec::plugin_eval_formula(
+                        api_rgba,
+                        api_width,
+                        api_height,
+                        api_expr,
+                        api_params_json,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__plugin_exec__plugin_inpaint_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plugin_inpaint",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_mask = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::plugin_exec::plugin_inpaint(
+                        api_rgba, api_mask, api_width, api_height,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__plugin_exec__plugin_run_pipeline_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plugin_run_pipeline",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_model_path = <String>::sse_decode(&mut deserializer);
+            let api_spec_json = <String>::sse_decode(&mut deserializer);
+            let api_params_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::plugin_exec::plugin_run_pipeline(
+                        api_rgba,
+                        api_width,
+                        api_height,
+                        api_model_path,
+                        api_spec_json,
+                        api_params_json,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__plugin_exec__plugin_set_active_formulas_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plugin_set_active_formulas",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_formulas_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::plugin_exec::plugin_set_active_formulas(api_formulas_json)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__plugin_exec__plugin_upscale_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plugin_upscale",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_scale = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::plugin_exec::plugin_upscale(
+                        api_rgba, api_width, api_height, api_scale,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__query__point_curve_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -10812,6 +11010,20 @@ impl SseDecode for crate::api::query::PhotoInfo {
     }
 }
 
+impl SseDecode for crate::api::plugin_exec::PluginImageResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_rgba = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        return crate::api::plugin_exec::PluginImageResult {
+            rgba: var_rgba,
+            width: var_width,
+            height: var_height,
+        };
+    }
+}
+
 impl SseDecode for crate::api::query::PresetInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11651,183 +11863,207 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__place__place_reverse_geocode_impl(port, ptr, rust_vec_len, data_len)
         }
         161 => wire__crate__api__place__place_status_impl(port, ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__query__point_curve_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__query__presets_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__preview__preview_base_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__preview__preview_base_spec_blur_params_impl(
+        162 => wire__crate__api__plugin_exec__plugin_eval_formula_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        166 => wire__crate__api__preview__preview_base_spec_default_impl(
+        163 => {
+            wire__crate__api__plugin_exec__plugin_inpaint_impl(port, ptr, rust_vec_len, data_len)
+        }
+        164 => wire__crate__api__plugin_exec__plugin_run_pipeline_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        167 => {
+        165 => wire__crate__api__plugin_exec__plugin_set_active_formulas_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        166 => {
+            wire__crate__api__plugin_exec__plugin_upscale_impl(port, ptr, rust_vec_len, data_len)
+        }
+        167 => wire__crate__api__query__point_curve_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__query__presets_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__preview__preview_base_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__preview__preview_base_spec_blur_params_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        171 => wire__crate__api__preview__preview_base_spec_default_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        172 => {
             wire__crate__api__preview__preview_cache_clear_impl(port, ptr, rust_vec_len, data_len)
         }
-        168 => wire__crate__api__preview__preview_cache_get_impl(port, ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__preview__preview_cache_put_impl(port, ptr, rust_vec_len, data_len),
-        170 => {
+        173 => wire__crate__api__preview__preview_cache_get_impl(port, ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__preview__preview_cache_put_impl(port, ptr, rust_vec_len, data_len),
+        175 => {
             wire__crate__api__preview__preview_cache_stats_impl(port, ptr, rust_vec_len, data_len)
         }
-        171 => wire__crate__api__preview__preview_close_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__preview__preview_estimate_depth_impl(
+        176 => wire__crate__api__preview__preview_close_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__preview__preview_estimate_depth_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        173 => wire__crate__api__preview__preview_get_cached_depth_impl(
+        178 => wire__crate__api__preview__preview_get_cached_depth_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        174 => wire__crate__api__preview__preview_get_source_rgba_impl(
+        179 => wire__crate__api__preview__preview_get_source_rgba_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        175 => wire__crate__api__preview__preview_histogram_impl(port, ptr, rust_vec_len, data_len),
-        176 => wire__crate__api__mask__preview_mask_impl(port, ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__preview__preview_open_impl(port, ptr, rust_vec_len, data_len),
-        178 => wire__crate__api__preview__preview_open_jpeg_impl(port, ptr, rust_vec_len, data_len),
-        179 => wire__crate__api__preview__preview_prefetch_impl(port, ptr, rust_vec_len, data_len),
-        180 => {
+        180 => wire__crate__api__preview__preview_histogram_impl(port, ptr, rust_vec_len, data_len),
+        181 => wire__crate__api__mask__preview_mask_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__preview__preview_open_impl(port, ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__preview__preview_open_jpeg_impl(port, ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__preview__preview_prefetch_impl(port, ptr, rust_vec_len, data_len),
+        185 => {
             wire__crate__api__preview__preview_quick_view_impl(port, ptr, rust_vec_len, data_len)
         }
-        181 => wire__crate__api__preview__preview_render_impl(port, ptr, rust_vec_len, data_len),
-        182 => {
+        186 => wire__crate__api__preview__preview_render_impl(port, ptr, rust_vec_len, data_len),
+        187 => {
             wire__crate__api__preview__preview_render_window_impl(port, ptr, rust_vec_len, data_len)
         }
-        183 => {
+        188 => {
             wire__crate__api__preview__preview_set_depth_map_impl(port, ptr, rust_vec_len, data_len)
         }
-        184 => wire__crate__api__preview__preview_set_embedded_depth_impl(
+        189 => wire__crate__api__preview__preview_set_embedded_depth_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        185 => wire__crate__api__output__print_auto_layout_impl(port, ptr, rust_vec_len, data_len),
-        186 => wire__crate__api__query__profiles_impl(port, ptr, rust_vec_len, data_len),
-        187 => wire__crate__api__import__rate_photo_impl(port, ptr, rust_vec_len, data_len),
-        188 => wire__crate__api__raw__raw_camera_matrix_impl(port, ptr, rust_vec_len, data_len),
-        189 => {
+        190 => wire__crate__api__output__print_auto_layout_impl(port, ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__query__profiles_impl(port, ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__import__rate_photo_impl(port, ptr, rust_vec_len, data_len),
+        193 => wire__crate__api__raw__raw_camera_matrix_impl(port, ptr, rust_vec_len, data_len),
+        194 => {
             wire__crate__api__raw__raw_denoise_twin_blend_impl(port, ptr, rust_vec_len, data_len)
         }
-        190 => wire__crate__api__raw__raw_dimensions_impl(port, ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__raw__raw_extract_embedded_preview_impl(
+        195 => wire__crate__api__raw__raw_dimensions_impl(port, ptr, rust_vec_len, data_len),
+        196 => wire__crate__api__raw__raw_extract_embedded_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        192 => wire__crate__api__output__reel_export_frames_impl(port, ptr, rust_vec_len, data_len),
-        193 => wire__crate__api__mask__refine_mask_impl(port, ptr, rust_vec_len, data_len),
-        194 => wire__crate__api__import__remove_keyword_impl(port, ptr, rust_vec_len, data_len),
-        195 => wire__crate__api__import__remove_photos_from_album_impl(
+        197 => wire__crate__api__output__reel_export_frames_impl(port, ptr, rust_vec_len, data_len),
+        198 => wire__crate__api__mask__refine_mask_impl(port, ptr, rust_vec_len, data_len),
+        199 => wire__crate__api__import__remove_keyword_impl(port, ptr, rust_vec_len, data_len),
+        200 => wire__crate__api__import__remove_photos_from_album_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        196 => wire__crate__api__export__render_branding_preview_impl(
+        201 => wire__crate__api__export__render_branding_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        197 => wire__crate__api__retouch__retouch_apply_impl(port, ptr, rust_vec_len, data_len),
-        198 => {
+        202 => wire__crate__api__retouch__retouch_apply_impl(port, ptr, rust_vec_len, data_len),
+        203 => {
             wire__crate__api__retouch__retouch_auto_source_impl(port, ptr, rust_vec_len, data_len)
         }
-        199 => wire__crate__api__retouch__retouch_detect_blemishes_impl(
+        204 => wire__crate__api__retouch__retouch_detect_blemishes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        200 => {
+        205 => {
             wire__crate__api__retouch__retouch_detect_dust_impl(port, ptr, rust_vec_len, data_len)
         }
-        201 => wire__crate__api__roi__roi_halo_impl(port, ptr, rust_vec_len, data_len),
-        202 => wire__crate__api__mask__segment_model_status_impl(port, ptr, rust_vec_len, data_len),
-        203 => wire__crate__api__mask__segment_open_impl(port, ptr, rust_vec_len, data_len),
-        204 => wire__crate__api__mask__segment_prompt_impl(port, ptr, rust_vec_len, data_len),
-        205 => wire__crate__api__mask__segment_reset_impl(port, ptr, rust_vec_len, data_len),
-        206 => wire__crate__api__mask__segment_subject_impl(port, ptr, rust_vec_len, data_len),
-        207 => wire__crate__api__query__selected_mask_impl(port, ptr, rust_vec_len, data_len),
-        208 => wire__crate__api__query__selected_spot_impl(port, ptr, rust_vec_len, data_len),
-        209 => {
+        206 => wire__crate__api__roi__roi_halo_impl(port, ptr, rust_vec_len, data_len),
+        207 => wire__crate__api__mask__segment_model_status_impl(port, ptr, rust_vec_len, data_len),
+        208 => wire__crate__api__mask__segment_open_impl(port, ptr, rust_vec_len, data_len),
+        209 => wire__crate__api__mask__segment_prompt_impl(port, ptr, rust_vec_len, data_len),
+        210 => wire__crate__api__mask__segment_reset_impl(port, ptr, rust_vec_len, data_len),
+        211 => wire__crate__api__mask__segment_subject_impl(port, ptr, rust_vec_len, data_len),
+        212 => wire__crate__api__query__selected_mask_impl(port, ptr, rust_vec_len, data_len),
+        213 => wire__crate__api__query__selected_spot_impl(port, ptr, rust_vec_len, data_len),
+        214 => {
             wire__crate__api__session__session_active_photo_impl(port, ptr, rust_vec_len, data_len)
         }
-        210 => {
+        215 => {
             wire__crate__api__session__session_memory_stats_impl(port, ptr, rust_vec_len, data_len)
         }
-        211 => wire__crate__api__session__session_set_memory_budget_impl(
+        216 => wire__crate__api__session__session_set_memory_budget_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        212 => wire__crate__api__blur__set_active_ml_model_impl(port, ptr, rust_vec_len, data_len),
-        213 => wire__crate__api__engine__set_memory_budget_impl(port, ptr, rust_vec_len, data_len),
-        214 => wire__crate__api__import__set_photo_meta_impl(port, ptr, rust_vec_len, data_len),
-        215 => wire__crate__api__advanced__settings_hash64_impl(port, ptr, rust_vec_len, data_len),
-        216 => wire__crate__api__geometry__solve_guided_transform_impl(
+        217 => wire__crate__api__blur__set_active_ml_model_impl(port, ptr, rust_vec_len, data_len),
+        218 => wire__crate__api__engine__set_memory_budget_impl(port, ptr, rust_vec_len, data_len),
+        219 => wire__crate__api__import__set_photo_meta_impl(port, ptr, rust_vec_len, data_len),
+        220 => wire__crate__api__advanced__settings_hash64_impl(port, ptr, rust_vec_len, data_len),
+        221 => wire__crate__api__geometry__solve_guided_transform_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        217 => wire__crate__api__spatial__spatial_apply_impl(port, ptr, rust_vec_len, data_len),
-        218 => wire__crate__api__spatial__spatial_apply_joint_nr_impl(
+        222 => wire__crate__api__spatial__spatial_apply_impl(port, ptr, rust_vec_len, data_len),
+        223 => wire__crate__api__spatial__spatial_apply_joint_nr_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        219 => wire__crate__api__spatial__spatial_clarity_impl(port, ptr, rust_vec_len, data_len),
-        220 => wire__crate__api__spatial__spatial_denoise_impl(port, ptr, rust_vec_len, data_len),
-        221 => wire__crate__api__spatial__spatial_shadow_highlight_impl(
+        224 => wire__crate__api__spatial__spatial_clarity_impl(port, ptr, rust_vec_len, data_len),
+        225 => wire__crate__api__spatial__spatial_denoise_impl(port, ptr, rust_vec_len, data_len),
+        226 => wire__crate__api__spatial__spatial_shadow_highlight_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        222 => wire__crate__api__spatial__spatial_sharpen_impl(port, ptr, rust_vec_len, data_len),
-        223 => wire__crate__api__spatial__spatial_sharpen_edge_mask_impl(
+        227 => wire__crate__api__spatial__spatial_sharpen_impl(port, ptr, rust_vec_len, data_len),
+        228 => wire__crate__api__spatial__spatial_sharpen_edge_mask_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        224 => wire__crate__api__spatial__spatial_texture_impl(port, ptr, rust_vec_len, data_len),
-        225 => wire__crate__api__query__spots_impl(port, ptr, rust_vec_len, data_len),
-        226 => wire__crate__api__panorama__stitch_panorama_impl(port, ptr, rust_vec_len, data_len),
-        227 => wire__crate__api__engine__synthetic_jpeg_impl(port, ptr, rust_vec_len, data_len),
-        228 => wire__crate__api__query__tone_curve_impl(port, ptr, rust_vec_len, data_len),
-        229 => wire__crate__api__query__tone_curve_info_parametric_impl(
+        229 => wire__crate__api__spatial__spatial_texture_impl(port, ptr, rust_vec_len, data_len),
+        230 => wire__crate__api__query__spots_impl(port, ptr, rust_vec_len, data_len),
+        231 => wire__crate__api__panorama__stitch_panorama_impl(port, ptr, rust_vec_len, data_len),
+        232 => wire__crate__api__engine__synthetic_jpeg_impl(port, ptr, rust_vec_len, data_len),
+        233 => wire__crate__api__query__tone_curve_impl(port, ptr, rust_vec_len, data_len),
+        234 => wire__crate__api__query__tone_curve_info_parametric_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        230 => wire__crate__api__query__upright_guides_impl(port, ptr, rust_vec_len, data_len),
-        231 => wire__crate__api__export_options__validate_export_options_json_impl(
+        235 => wire__crate__api__query__upright_guides_impl(port, ptr, rust_vec_len, data_len),
+        236 => wire__crate__api__export_options__validate_export_options_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        232 => wire__crate__api__query__view_geometry_impl(port, ptr, rust_vec_len, data_len),
-        233 => wire__crate__api__query__white_balance_modes_impl(port, ptr, rust_vec_len, data_len),
+        237 => wire__crate__api__query__view_geometry_impl(port, ptr, rust_vec_len, data_len),
+        238 => wire__crate__api__query__white_balance_modes_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -13355,6 +13591,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::query::PhotoInfo>
     for crate::api::query::PhotoInfo
 {
     fn into_into_dart(self) -> crate::api::query::PhotoInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::plugin_exec::PluginImageResult {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.rgba.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::plugin_exec::PluginImageResult
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::plugin_exec::PluginImageResult>
+    for crate::api::plugin_exec::PluginImageResult
+{
+    fn into_into_dart(self) -> crate::api::plugin_exec::PluginImageResult {
         self
     }
 }
@@ -15159,6 +15417,15 @@ impl SseEncode for crate::api::query::PhotoInfo {
         <f32>::sse_encode(self.aspect, serializer);
         <String>::sse_encode(self.imported, serializer);
         <bool>::sse_encode(self.modified, serializer);
+    }
+}
+
+impl SseEncode for crate::api::plugin_exec::PluginImageResult {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.rgba, serializer);
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
     }
 }
 

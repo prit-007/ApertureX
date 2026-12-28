@@ -28,10 +28,9 @@ Future<DecodedLevelImage> decodeJpegLevel({
 /// Decodes a JPEG and returns the RGBA pixels inside the given region of
 /// interest (ROI).
 ///
-/// Current implementation decodes with `zune-jpeg` and crops the requested region,
-/// immediately dropping the full-frame buffer before returning so only the ROI
-/// buffer is retained. Native platform decoders (`BitmapRegionDecoder` on Android /
-/// `CGImageSource` on iOS) can replace this decode+crop path in future iterations.
+/// Caches the most recently decoded full-frame JPEG (keyed by length + head/tail
+/// FNV-1a hash) so multi-tile zoom fetches on desktop crop instantaneously
+/// instead of re-decoding the entire JPEG once per tile.
 Future<RgbaImage> decodeJpegRoi({
   required List<int> jpeg,
   required int x,

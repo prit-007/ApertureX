@@ -379,6 +379,59 @@ class ToolGuideRegistry {
       ],
       shortcut: 'Y (Split) / \\ (Wiper)',
     ),
+    ToolGuideModel(
+      id: 'plugin_math_formula',
+      title: 'Plugin Studio: Custom Math Formulas',
+      category: ToolCategory.plugins,
+      summary: 'Create custom contrast, Orton glow, or vignette formulas with bounded sliders — no AI model needed.',
+      description:
+          'Open Settings → Plugin & Control Studio (or Editor → Plugins → Build Plugin) to create a Math Formula plugin. '
+          'Define any expression over r, g, b, luma, x, y and your custom slider IDs, or bind a slider directly to built-in parameters like Contrast or Clarity. '
+          'Your controls appear instantly in both Lightroom and Snapseed and run in Rust for Preview == Export parity.',
+      icon: Icons.functions_outlined,
+      bestUsedFor: 'Building personal filmic curves, Orton glow, or radial edge vignettes without writing code.',
+      proTips: [
+        'Start simple: you only need a name, a target tab, and 1 slider — no ONNX file required.',
+        'Use Hide Built-in Controls to swap out default sliders like Vignette when your custom plugin is active.',
+      ],
+      demoMin: 0.0,
+      demoMax: 1.0,
+      demoDefault: 0.45,
+      demoUnit: 'glow',
+    ),
+    ToolGuideModel(
+      id: 'plugin_pro_pipeline',
+      title: 'Pro ONNX Pipelines (AI Image Expansion)',
+      category: ToolCategory.plugins,
+      summary: 'Bring any .onnx model and declare pre-ops, tensor normalization, and compositing in Rust.',
+      description:
+          'Enable Pro Rust Pipeline Mode in Plugin & Control Studio to attach custom ONNX models—even for capabilities like AI Image Expansion (Outpainting). '
+          'Declare Pad Canvas pre-ops, NCHW/NHWC tensor bindings, [-1..1] or ImageNet normalization, and Expand/Blend compositing.',
+      icon: Icons.memory_outlined,
+      bestUsedFor: 'Running community ONNX models for outpainting, super-resolution, denoise, or custom matting.',
+      proTips: [
+        'Community Hub models ship with verified HuggingFace .onnx URLs and SHA-256 integrity checks.',
+        'Every plugin renders in its own scoped card with Reset and Collapse controls so slider names never clash.',
+      ],
+      demoMin: 16,
+      demoMax: 256,
+      demoDefault: 64,
+      demoUnit: 'px',
+    ),
+    ToolGuideModel(
+      id: 'workspace_customizer',
+      title: 'Workspace & Control Customizer',
+      category: ToolCategory.plugins,
+      summary: 'Show, hide, or pin any built-in or plugin slider, or switch between Minimal and Full Pro profiles.',
+      description:
+          'Open Settings → Workspace & Controls to tailor the Editor to your workflow. '
+          'Strip the UI down to 6 essential sliders with Minimal mode, restore everything with Full Pro Studio, or toggle individual plugin controls per plugin.',
+      icon: Icons.dashboard_customize_outlined,
+      bestUsedFor: 'Keeping your editing workspace clutter-free on phones, foldables, and tablets.',
+      proTips: [
+        'Plugin controls are grouped per plugin with their exact range and target parameter shown.',
+      ],
+    ),
   ];
 
   /// Look up a guide by its unique identifier.

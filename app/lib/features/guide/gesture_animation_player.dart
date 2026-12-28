@@ -55,9 +55,40 @@ class GestureAnimationPlayer extends StatefulWidget {
   State<GestureAnimationPlayer> createState() => _GestureAnimationPlayerState();
 }
 
+/// Returns a plain-language, phase-aware caption explaining what the
+/// animated [GestureDemoType] mockup is demonstrating at [progress] (`0..1`).
+String captionForDemoProgress(GestureDemoType type, double progress) =>
+    switch (type) {
+      GestureDemoType.verticalDrag => progress < 0.5
+          ? 'Drag vertically on the canvas to pick a tool'
+          : 'Release on Exposure, Contrast, or Saturation',
+      GestureDemoType.horizontalScrub => progress < 0.5
+          ? 'Slide horizontally anywhere to adjust intensity'
+          : 'Feel subtle haptic detents as values cross neutral',
+      GestureDemoType.twoFingerPrecisionGear => progress < 0.4
+          ? 'Start scrubbing with one finger'
+          : 'Hold a second finger anywhere for 10× fine control',
+      GestureDemoType.splitWiper => progress < 0.5
+          ? 'Drag the split curtain to inspect unedited Before'
+          : 'Sweep across to compare live 3D LUT After',
+      GestureDemoType.lightroomPanelScrub => progress < 0.5
+          ? 'Scrub the graduated tick-ruler track with live histogram'
+          : 'Double-tap a track or long-press the readout to reset',
+      GestureDemoType.toneCurveAndWheels => progress < 0.5
+          ? 'Shape S-curves for crisp shadow-to-highlight contrast'
+          : 'Shift 3-way color wheels for Shadows, Mids & Highlights',
+      GestureDemoType.aiMaskRubylith => progress < 0.45
+          ? 'On-device AI detects subject boundaries automatically'
+          : 'Refine mask opacity & adjust local tone inside the overlay',
+      GestureDemoType.speedEditorMacros => progress < 0.5
+          ? 'Three-finger swipe left/right to jump between photos'
+          : 'Three-finger swipe down/up to copy & paste recipes',
+    };
+
 class _GestureAnimationPlayerState extends State<GestureAnimationPlayer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _userPaused = false;
 
   bool get _isTestEnvironment =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -144,7 +175,7 @@ class _GestureAnimationPlayerState extends State<GestureAnimationPlayer>
       height: widget.height,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
-        borderRadius: Radii.mdAll,
+        borderRadius: Radii.smAll,
         border: Border.all(
           color: scheme.outlineVariant.withValues(alpha: 0.6),
           width: 0.75,
@@ -154,52 +185,133 @@ class _GestureAnimationPlayerState extends State<GestureAnimationPlayer>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
-          switch (widget.type) {
-            case GestureDemoType.verticalDrag:
-              return _VerticalDragPlayer(
-                progress: _controller.value,
+          final p = _controller.value;
+          final Widget stage = switch (widget.type) {
+            GestureDemoType.verticalDrag => _VerticalDragPlayer(
+                progress: p,
                 scheme: scheme,
                 theme: theme,
-              );
-            case GestureDemoType.horizontalScrub:
-              return _HorizontalScrubPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.horizontalScrub => _HorizontalScrubPlayer(
+                progress: p,
                 scheme: scheme,
                 theme: theme,
-              );
-            case GestureDemoType.twoFingerPrecisionGear:
-              return _TwoFingerPrecisionGearPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.twoFingerPrecisionGear =>
+              _TwoFingerPrecisionGearPlayer(
+                progress: p,
                 scheme: scheme,
                 theme: theme,
-              );
-            case GestureDemoType.splitWiper:
-              return _SplitWiperPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.splitWiper => _SplitWiperPlayer(
+                progress: p,
                 scheme: scheme,
                 theme: theme,
-              );
-            case GestureDemoType.lightroomPanelScrub:
-              return _LightroomPanelScrubPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.lightroomPanelScrub => _LightroomPanelScrubPlayer(
+                progress: p,
                 scheme: scheme,
-              );
-            case GestureDemoType.toneCurveAndWheels:
-              return _ToneCurveAndWheelsPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.toneCurveAndWheels => _ToneCurveAndWheelsPlayer(
+                progress: p,
                 scheme: scheme,
-              );
-            case GestureDemoType.aiMaskRubylith:
-              return _AiMaskRubylithPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.aiMaskRubylith => _AiMaskRubylithPlayer(
+                progress: p,
                 scheme: scheme,
-              );
-            case GestureDemoType.speedEditorMacros:
-              return _SpeedEditorMacrosPlayer(
-                progress: _controller.value,
+              ),
+            GestureDemoType.speedEditorMacros => _SpeedEditorMacrosPlayer(
+                progress: p,
                 scheme: scheme,
-              );
-          }
+              ),
+          };
+          return Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: stage),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: GestureDetector(
+                        key: const Key('demo-play-pause-btn'),
+                        onTap: () {
+                          setState(() {
+                            _userPaused = !_userPaused;
+                            if (_userPaused) {
+                              _controller.stop();
+                            } else if (_shouldAnimate) {
+                              _controller.repeat();
+                            }
+                          });
+                        },
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: Radii.xsAll,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              width: 0.75,
+                            ),
+                          ),
+                          child: Icon(
+                            _userPaused ? Icons.play_arrow : Icons.pause,
+                            size: 14,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Insets.sm,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  border: Border(
+                    top: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
+                      width: 0.75,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        captionForDemoProgress(widget.type, p),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Insets.sm),
+                    SizedBox(
+                      width: 36,
+                      height: 2,
+                      child: LinearProgressIndicator(
+                        value: p,
+                        backgroundColor:
+                            scheme.outlineVariant.withValues(alpha: 0.3),
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -1168,32 +1280,39 @@ class _LightroomPanelScrubPlayer extends StatelessWidget {
           // Right: Lightroom-style panel sliders & touch beacon
           Expanded(
             flex: 6,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _MockSliderRow(
-                  label: 'Exposure',
-                  fraction: t,
-                  active: true,
-                  scheme: scheme,
-                  showBeacon: true,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.center,
+              child: SizedBox(
+                width: 210,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _MockSliderRow(
+                      label: 'Exposure',
+                      fraction: t,
+                      active: true,
+                      scheme: scheme,
+                      showBeacon: true,
+                    ),
+                    const SizedBox(height: 4),
+                    _MockSliderRow(
+                      label: 'Contrast',
+                      fraction: (0.45 + 0.35 * (1 - t)).clamp(0.0, 1.0),
+                      active: false,
+                      scheme: scheme,
+                    ),
+                    const SizedBox(height: 4),
+                    _MockSliderRow(
+                      label: 'Highlights',
+                      fraction: (0.25 + 0.4 * t).clamp(0.0, 1.0),
+                      active: false,
+                      scheme: scheme,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                _MockSliderRow(
-                  label: 'Contrast',
-                  fraction: (0.45 + 0.35 * (1 - t)).clamp(0.0, 1.0),
-                  active: false,
-                  scheme: scheme,
-                ),
-                const SizedBox(height: 4),
-                _MockSliderRow(
-                  label: 'Highlights',
-                  fraction: (0.25 + 0.4 * t).clamp(0.0, 1.0),
-                  active: false,
-                  scheme: scheme,
-                ),
-              ],
+              ),
             ),
           ),
         ],

@@ -1038,7 +1038,7 @@ pub fn render(
     // 3a. Neutral grade + cached base: write straight from the shared Arc —
     //     no copy, no bake.
     if let Some(base) = &cached {
-        if grade_is_neutral(params, curves, hsl) {
+        if grade_is_neutral(params, curves, hsl) && !crate::formula::has_active_formulas() {
             anative_window::write_rgba(window, &base.rgba, base.width, base.height)?;
             return Ok((base.width, base.height));
         }
@@ -1074,6 +1074,11 @@ pub fn render(
             px[2] = graded[2];
         });
     }
+    crate::formula::apply_active_formulas(
+        &mut frame.rgba,
+        frame.width as usize,
+        frame.height as usize,
+    )?;
 
     // 5. Straight into the platform window.
     anative_window::write_rgba(window, &frame.rgba, frame.width, frame.height)?;

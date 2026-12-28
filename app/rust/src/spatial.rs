@@ -226,7 +226,8 @@ fn unsharp_masked(src: &[u8], base: &[u8], amount: f32, mask: Option<&[f32]>) ->
     }
 }
 
-/// Texture: fine-detail (high-frequency) boost — small blur radius with focus mask attenuation.
+/// Texture: edge-preserving fine-detail boost using guided filtering (eliminates
+/// micro-halos) with midtone weighting so extreme shadows/highlights don't clip.
 pub fn apply_texture_masked(
     rgba: &[u8],
     w: usize,
@@ -234,10 +235,37 @@ pub fn apply_texture_masked(
     amount: f32,
     mask: Option<&[f32]>,
 ) -> Vec<u8> {
-    if amount == 0.0 {
+    if amount == 0.0 || w == 0 || h == 0 || rgba.len() < w * h * 4 {
         return rgba.to_vec();
     }
-    unsharp_masked(rgba, &blur_rgb(rgba, w, h, 2, 1), amount, mask)
+    let guided = guided_filter_luma_rgb(rgba, w, h, 3, 0.004);
+    use rayon::prelude::*;
+    let mut out = rgba.to_vec();
+    out.par_chunks_exact_mut(4)
+        .enumerate()
+        .for_each(|(i, dst)| {
+            let mv = mask
+                .and_then(|m| m.get(i).copied())
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+            let off = i * 4;
+            let r = rgba[off] as f32;
+            let g = rgba[off + 1] as f32;
+            let b = rgba[off + 2] as f32;
+            let luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+            // Midtone protection: taper near 0 and 1 to avoid clipping/noise amplification
+            let mid_w = (4.0 * luma * (1.0 - luma)).clamp(0.25, 1.0);
+            let eff = amount * mv * mid_w;
+            if eff.abs() <= 1e-4 {
+                return;
+            }
+            for c in 0..3 {
+                let s = rgba[off + c] as f32;
+                let base = guided[off + c] as f32;
+                dst[c] = (s + (s - base) * eff).round().clamp(0.0, 255.0) as u8;
+            }
+        });
+    out
 }
 
 /// Texture: fine-detail (high-frequency) boost — small blur radius.
@@ -1169,15 +1197,31 @@ pub fn dehaze(rgba: &[u8], w: usize, h: usize, amount: f32) -> Vec<u8> {
     }
 
     let (t_map, a_rgb) = estimate_transmission(rgba, w, h, amount);
+    let a_lin = [
+        crate::color::srgb_u8_to_linear(a_rgb[0].round().clamp(0.0, 255.0) as u8),
+        crate::color::srgb_u8_to_linear(a_rgb[1].round().clamp(0.0, 255.0) as u8),
+        crate::color::srgb_u8_to_linear(a_rgb[2].round().clamp(0.0, 255.0) as u8),
+    ];
     let mut out = rgba.to_vec();
     out.par_chunks_exact_mut(4)
         .zip(rgba.par_chunks_exact(4))
         .zip(t_map.par_iter())
         .for_each(|((dst, src), &t)| {
+            let t_eff = t.max(0.18);
             for c in 0..3 {
-                let orig = src[c] as f32;
-                let j = (orig - a_rgb[c]) / t + a_rgb[c];
-                dst[c] = j.clamp(0.0, 255.0) as u8;
+                let lin = crate::color::srgb_u8_to_linear(src[c]);
+                let recovered = (lin - a_lin[c]) / t_eff + a_lin[c];
+                // Soft shadow floor prevents blacks from crushing under strong dehaze
+                let safe_lin = if recovered < 0.0 {
+                    0.0
+                } else if recovered > 0.90 {
+                    0.90 + (recovered - 0.90) / (1.0 + (recovered - 0.90) * 2.0)
+                } else {
+                    recovered
+                };
+                dst[c] = (crate::color::linear_to_srgb(safe_lin) * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
             }
         });
     out
@@ -1438,160 +1482,231 @@ pub fn shader_lab_effect(
         5 | 6 => {
             // 5: Black Pro-Mist soft highlight bloom
             // 6: CineStill 800T warm red/orange halation halo
+            use rayon::prelude::*;
             let strength = if p1 > 0.0 { p1.clamp(0.05, 1.5) } else { 0.65 };
-            let radius = ((p2.clamp(0.0, 1.0) * 6.0 + 4.0).round() as isize).max(3);
+            let radius = ((p2.clamp(0.0, 1.0) * 6.0 + 4.0).round() as usize).max(3);
             let thresh = 190.0 - p3.clamp(0.0, 1.0) * 60.0;
+            let inv_range = 1.0 / (255.0 - thresh).max(1.0);
             let mut glow = vec![0.0f32; w * h * 3];
-            for y in 0..h {
-                for x in 0..w {
-                    let i = (y * w + x) * 4;
-                    let r = rgba[i] as f32;
-                    let g = rgba[i + 1] as f32;
-                    let b = rgba[i + 2] as f32;
-                    let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                    if l > thresh {
-                        let e = ((l - thresh) / (255.0 - thresh).max(1.0)).clamp(0.0, 1.0);
-                        let p = (y * w + x) * 3;
-                        glow[p] = r * e;
-                        glow[p + 1] = g * e;
-                        glow[p + 2] = b * e;
-                    }
-                }
-            }
-            let mut out = rgba.to_vec();
-            for y in 0..h {
-                for x in 0..w {
-                    let mut sr = 0.0f32;
-                    let mut sg = 0.0f32;
-                    let mut sb = 0.0f32;
-                    let mut wt = 0.0f32;
-                    let y0 = (y as isize - radius).max(0) as usize;
-                    let y1 = (y as isize + radius).min(h as isize - 1) as usize;
-                    let x0 = (x as isize - radius).max(0) as usize;
-                    let x1 = (x as isize + radius).min(w as isize - 1) as usize;
-                    for yy in y0..=y1 {
-                        for xx in x0..=x1 {
-                            let d2 = ((yy as isize - y as isize).pow(2)
-                                + (xx as isize - x as isize).pow(2))
-                                as f32;
-                            let wgt = (-d2 / (2.0 * (radius as f32 * 0.55).powi(2))).exp();
-                            let p = (yy * w + xx) * 3;
-                            sr += glow[p] * wgt;
-                            sg += glow[p + 1] * wgt;
-                            sb += glow[p + 2] * wgt;
-                            wt += wgt;
+            glow.par_chunks_exact_mut(w * 3)
+                .enumerate()
+                .for_each(|(y, grow)| {
+                    let src_row = &rgba[y * w * 4..(y + 1) * w * 4];
+                    for x in 0..w {
+                        let i = x * 4;
+                        let r = src_row[i] as f32;
+                        let g = src_row[i + 1] as f32;
+                        let b = src_row[i + 2] as f32;
+                        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                        if l > thresh {
+                            let e = ((l - thresh) * inv_range).clamp(0.0, 1.0);
+                            let p = x * 3;
+                            grow[p] = r * e;
+                            grow[p + 1] = g * e;
+                            grow[p + 2] = b * e;
                         }
                     }
-                    if wt > 0.0 {
-                        let inv = strength / wt;
-                        let i = (y * w + x) * 4;
+                });
+            let blurred = separable_gaussian_rgb_f32(&glow, w, h, radius, radius as f32 * 0.55);
+            let mut out = rgba.to_vec();
+            out.par_chunks_exact_mut(w * 4)
+                .enumerate()
+                .for_each(|(y, row)| {
+                    let b_row = &blurred[y * w * 3..(y + 1) * w * 3];
+                    for x in 0..w {
+                        let i = x * 4;
+                        let p = x * 3;
+                        let (sr, sg, sb) = (b_row[p], b_row[p + 1], b_row[p + 2]);
                         if preset == 5 {
-                            out[i] = (out[i] as f32 + sr * inv * 1.1).clamp(0.0, 255.0) as u8;
-                            out[i + 1] =
-                                (out[i + 1] as f32 + sg * inv * 1.1).clamp(0.0, 255.0) as u8;
-                            out[i + 2] =
-                                (out[i + 2] as f32 + sb * inv * 1.1).clamp(0.0, 255.0) as u8;
+                            row[i] = (row[i] as f32 + sr * strength * 1.1).clamp(0.0, 255.0) as u8;
+                            row[i + 1] =
+                                (row[i + 1] as f32 + sg * strength * 1.1).clamp(0.0, 255.0) as u8;
+                            row[i + 2] =
+                                (row[i + 2] as f32 + sb * strength * 1.1).clamp(0.0, 255.0) as u8;
                         } else {
                             // 800T warm crimson-orange halation
-                            out[i] = (out[i] as f32 + sr * inv * 1.8).clamp(0.0, 255.0) as u8;
-                            out[i + 1] =
-                                (out[i + 1] as f32 + sg * inv * 0.55).clamp(0.0, 255.0) as u8;
-                            out[i + 2] =
-                                (out[i + 2] as f32 + sb * inv * 0.12).clamp(0.0, 255.0) as u8;
+                            row[i] = (row[i] as f32 + sr * strength * 1.8).clamp(0.0, 255.0) as u8;
+                            row[i + 1] =
+                                (row[i + 1] as f32 + sg * strength * 0.55).clamp(0.0, 255.0) as u8;
+                            row[i + 2] =
+                                (row[i + 2] as f32 + sb * strength * 0.12).clamp(0.0, 255.0) as u8;
                         }
                     }
-                }
-            }
+                });
             out
         }
         7 => {
             // Anamorphic Streak Flare: horizontal cyan-blue optical streak from bright highlights
+            use rayon::prelude::*;
             let strength = if p1 > 0.0 { p1.clamp(0.05, 1.5) } else { 0.7 };
-            let span = ((p2.clamp(0.0, 1.0) * 14.0 + 10.0).round() as isize).max(6);
+            let span = ((p2.clamp(0.0, 1.0) * 14.0 + 10.0).round() as usize).max(6);
+            let mut weights = Vec::with_capacity(span + 1);
+            let inv_span = 1.0 / (span as f32 + 1.0);
+            for d in 0..=span {
+                let falloff = (1.0 - d as f32 * inv_span).powi(2);
+                weights.push(falloff);
+            }
             let mut out = rgba.to_vec();
-            for y in 0..h {
-                for x in 0..w {
-                    let mut streak = 0.0f32;
-                    let x0 = (x as isize - span).max(0) as usize;
-                    let x1 = (x as isize + span).min(w as isize - 1) as usize;
-                    for xx in x0..=x1 {
-                        let idx = (y * w + xx) * 4;
-                        let l = 0.2126 * rgba[idx] as f32
-                            + 0.7152 * rgba[idx + 1] as f32
-                            + 0.0722 * rgba[idx + 2] as f32;
+            out.par_chunks_exact_mut(w * 4)
+                .enumerate()
+                .for_each(|(y, row)| {
+                    let src_row = &rgba[y * w * 4..(y + 1) * w * 4];
+                    let mut excess = vec![0.0f32; w];
+                    let mut any_bright = false;
+                    for (x, ex_slot) in excess.iter_mut().enumerate().take(w) {
+                        let idx = x * 4;
+                        let l = 0.2126 * src_row[idx] as f32
+                            + 0.7152 * src_row[idx + 1] as f32
+                            + 0.0722 * src_row[idx + 2] as f32;
                         if l > 210.0 {
-                            let dist = (xx as isize - x as isize).abs() as f32;
-                            let falloff = (1.0 - dist / (span as f32 + 1.0)).powi(2);
-                            streak += (l - 210.0) * falloff;
+                            *ex_slot = l - 210.0;
+                            any_bright = true;
                         }
                     }
-                    if streak > 0.0 {
-                        let i = (y * w + x) * 4;
-                        let boost = streak * strength * 0.65;
-                        out[i] = (out[i] as f32 + boost * 0.35).clamp(0.0, 255.0) as u8;
-                        out[i + 1] = (out[i + 1] as f32 + boost * 0.75).clamp(0.0, 255.0) as u8;
-                        out[i + 2] = (out[i + 2] as f32 + boost * 1.25).clamp(0.0, 255.0) as u8;
+                    if !any_bright {
+                        return;
                     }
-                }
-            }
+                    for x in 0..w {
+                        let mut streak = 0.0f32;
+                        let x0 = x.saturating_sub(span);
+                        let x1 = (x + span).min(w - 1);
+                        for (xx, &ex) in excess.iter().enumerate().take(x1 + 1).skip(x0) {
+                            if ex > 0.0 {
+                                streak += ex * weights[xx.abs_diff(x)];
+                            }
+                        }
+                        if streak > 0.0 {
+                            let i = x * 4;
+                            let boost = streak * strength * 0.65;
+                            row[i] = (row[i] as f32 + boost * 0.35).clamp(0.0, 255.0) as u8;
+                            row[i + 1] = (row[i + 1] as f32 + boost * 0.75).clamp(0.0, 255.0) as u8;
+                            row[i + 2] = (row[i + 2] as f32 + boost * 1.25).clamp(0.0, 255.0) as u8;
+                        }
+                    }
+                });
             out
         }
         8 => {
             // Orton Landscape Glow: dreamy soft-focus screen blend of blurred + contrast-boosted image
+            use rayon::prelude::*;
             let strength = if p1 > 0.0 { p1.clamp(0.05, 1.0) } else { 0.55 };
-            let radius = ((p2.clamp(0.0, 1.0) * 4.0 + 2.0).round() as isize).max(2);
-            let mut out = rgba.to_vec();
-            for y in 0..h {
-                for x in 0..w {
-                    let mut sr = 0.0f32;
-                    let mut sg = 0.0f32;
-                    let mut sb = 0.0f32;
-                    let mut wt = 0.0f32;
-                    let y0 = (y as isize - radius).max(0) as usize;
-                    let y1 = (y as isize + radius).min(h as isize - 1) as usize;
-                    let x0 = (x as isize - radius).max(0) as usize;
-                    let x1 = (x as isize + radius).min(w as isize - 1) as usize;
-                    for yy in y0..=y1 {
-                        for xx in x0..=x1 {
-                            let d2 = ((yy as isize - y as isize).pow(2)
-                                + (xx as isize - x as isize).pow(2))
-                                as f32;
-                            let wgt = (-d2 / (2.0 * (radius as f32 * 0.6).powi(2))).exp();
-                            let p = (yy * w + xx) * 4;
-                            // Contrast-boosted glow layer
-                            let r = (rgba[p] as f32 / 255.0).powf(0.85) * 255.0;
-                            let g = (rgba[p + 1] as f32 / 255.0).powf(0.85) * 255.0;
-                            let b = (rgba[p + 2] as f32 / 255.0).powf(0.85) * 255.0;
-                            sr += r * wgt;
-                            sg += g * wgt;
-                            sb += b * wgt;
-                            wt += wgt;
-                        }
+            let radius = ((p2.clamp(0.0, 1.0) * 4.0 + 2.0).round() as usize).max(2);
+            let gamma_lut: [f32; 256] =
+                std::array::from_fn(|i| (i as f32 / 255.0).powf(0.85) * 255.0);
+            let mut boosted = vec![0.0f32; w * h * 3];
+            boosted
+                .par_chunks_exact_mut(w * 3)
+                .enumerate()
+                .for_each(|(y, brow)| {
+                    let src_row = &rgba[y * w * 4..(y + 1) * w * 4];
+                    for x in 0..w {
+                        let i = x * 4;
+                        let p = x * 3;
+                        brow[p] = gamma_lut[src_row[i] as usize];
+                        brow[p + 1] = gamma_lut[src_row[i + 1] as usize];
+                        brow[p + 2] = gamma_lut[src_row[i + 2] as usize];
                     }
-                    if wt > 0.0 {
-                        let i = (y * w + x) * 4;
-                        let gr = (sr / wt).clamp(0.0, 255.0) / 255.0;
-                        let gg = (sg / wt).clamp(0.0, 255.0) / 255.0;
-                        let gb = (sb / wt).clamp(0.0, 255.0) / 255.0;
-                        let br = rgba[i] as f32 / 255.0;
-                        let bg = rgba[i + 1] as f32 / 255.0;
-                        let bb = rgba[i + 2] as f32 / 255.0;
+                });
+            let blurred = separable_gaussian_rgb_f32(&boosted, w, h, radius, radius as f32 * 0.6);
+            let mut out = rgba.to_vec();
+            out.par_chunks_exact_mut(w * 4)
+                .enumerate()
+                .for_each(|(y, row)| {
+                    let b_row = &blurred[y * w * 3..(y + 1) * w * 3];
+                    for x in 0..w {
+                        let i = x * 4;
+                        let p = x * 3;
+                        let gr = b_row[p].clamp(0.0, 255.0) / 255.0;
+                        let gg = b_row[p + 1].clamp(0.0, 255.0) / 255.0;
+                        let gb = b_row[p + 2].clamp(0.0, 255.0) / 255.0;
+                        let br = row[i] as f32 / 255.0;
+                        let bg = row[i + 1] as f32 / 255.0;
+                        let bb = row[i + 2] as f32 / 255.0;
                         let scr_r = 1.0 - (1.0 - br) * (1.0 - gr);
                         let scr_g = 1.0 - (1.0 - bg) * (1.0 - gg);
                         let scr_b = 1.0 - (1.0 - bb) * (1.0 - gb);
-                        out[i] = ((br * (1.0 - strength) + scr_r * strength) * 255.0)
+                        row[i] = ((br * (1.0 - strength) + scr_r * strength) * 255.0)
                             .clamp(0.0, 255.0) as u8;
-                        out[i + 1] = ((bg * (1.0 - strength) + scr_g * strength) * 255.0)
+                        row[i + 1] = ((bg * (1.0 - strength) + scr_g * strength) * 255.0)
                             .clamp(0.0, 255.0) as u8;
-                        out[i + 2] = ((bb * (1.0 - strength) + scr_b * strength) * 255.0)
+                        row[i + 2] = ((bb * (1.0 - strength) + scr_b * strength) * 255.0)
                             .clamp(0.0, 255.0) as u8;
                     }
-                }
-            }
+                });
             out
         }
         _ => rgba.to_vec(),
     }
+}
+
+/// Separable normalized 2D Gaussian blur for interleaved RGB `f32` buffers.
+fn separable_gaussian_rgb_f32(
+    src: &[f32],
+    w: usize,
+    h: usize,
+    radius: usize,
+    sigma: f32,
+) -> Vec<f32> {
+    if w == 0 || h == 0 || radius == 0 {
+        return src.to_vec();
+    }
+    use rayon::prelude::*;
+    let inv_two_sigma2 = 1.0 / (2.0 * sigma.max(0.5) * sigma.max(0.5));
+    let mut k = Vec::with_capacity(radius + 1);
+    for d in 0..=radius {
+        k.push((-(d as f32 * d as f32) * inv_two_sigma2).exp());
+    }
+
+    let mut horiz = vec![0.0f32; w * h * 3];
+    horiz
+        .par_chunks_exact_mut(w * 3)
+        .enumerate()
+        .for_each(|(y, out_row)| {
+            let in_row = &src[y * w * 3..(y + 1) * w * 3];
+            for x in 0..w {
+                let x0 = x.saturating_sub(radius);
+                let x1 = (x + radius).min(w - 1);
+                let (mut sr, mut sg, mut sb, mut wt) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                for xx in x0..=x1 {
+                    let wgt = k[xx.abs_diff(x)];
+                    let p = xx * 3;
+                    sr += in_row[p] * wgt;
+                    sg += in_row[p + 1] * wgt;
+                    sb += in_row[p + 2] * wgt;
+                    wt += wgt;
+                }
+                let inv = if wt > 0.0 { 1.0 / wt } else { 0.0 };
+                let p = x * 3;
+                out_row[p] = sr * inv;
+                out_row[p + 1] = sg * inv;
+                out_row[p + 2] = sb * inv;
+            }
+        });
+
+    let mut out = vec![0.0f32; w * h * 3];
+    out.par_chunks_exact_mut(w * 3)
+        .enumerate()
+        .for_each(|(y, out_row)| {
+            let y0 = y.saturating_sub(radius);
+            let y1 = (y + radius).min(h - 1);
+            for x in 0..w {
+                let (mut sr, mut sg, mut sb, mut wt) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                for yy in y0..=y1 {
+                    let wgt = k[yy.abs_diff(y)];
+                    let p = (yy * w + x) * 3;
+                    sr += horiz[p] * wgt;
+                    sg += horiz[p + 1] * wgt;
+                    sb += horiz[p + 2] * wgt;
+                    wt += wgt;
+                }
+                let inv = if wt > 0.0 { 1.0 / wt } else { 0.0 };
+                let p = x * 3;
+                out_row[p] = sr * inv;
+                out_row[p + 1] = sg * inv;
+                out_row[p + 2] = sb * inv;
+            }
+        });
+    out
 }
 
 /// Applies the full spatial pass with optional focus mask attenuation for blur protection.
@@ -2160,10 +2275,15 @@ pub fn vignette_tile_advanced(
                     0.0
                 };
 
-                let f = (1.0 - amount * falloff * (1.0 - protect)).max(0.0);
-                row[i] = (r * f).clamp(0.0, 255.0) as u8;
-                row[i + 1] = (g * f).clamp(0.0, 255.0) as u8;
-                row[i + 2] = (b * f).clamp(0.0, 255.0) as u8;
+                let f_ev = (-amount * falloff * (1.0 - protect) * 1.4).clamp(-3.5, 2.5);
+                let gain = 2f32.powf(f_ev);
+                for c in 0..3 {
+                    let lin = crate::color::srgb_u8_to_linear(row[i + c]);
+                    let vig = (lin * gain).max(0.0);
+                    row[i + c] = (crate::color::linear_to_srgb(vig) * 255.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                }
             }
         });
 }

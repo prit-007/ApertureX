@@ -29,6 +29,7 @@ import 'api/optics.dart';
 import 'api/output.dart';
 import 'api/panorama.dart';
 import 'api/place.dart';
+import 'api/plugin_exec.dart';
 import 'api/preview.dart';
 import 'api/query.dart';
 import 'api/raw.dart';
@@ -477,6 +478,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PhotoInfo dco_decode_photo_info(dynamic raw);
+
+  @protected
+  PluginImageResult dco_decode_plugin_image_result(dynamic raw);
 
   @protected
   PresetInfo dco_decode_preset_info(dynamic raw);
@@ -1056,6 +1060,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PhotoInfo sse_decode_photo_info(SseDeserializer deserializer);
+
+  @protected
+  PluginImageResult sse_decode_plugin_image_result(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PresetInfo sse_decode_preset_info(SseDeserializer deserializer);
@@ -1796,6 +1805,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_photo_info(PhotoInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_image_result(
+    PluginImageResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_preset_info(PresetInfo self, SseSerializer serializer);

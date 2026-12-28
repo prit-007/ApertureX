@@ -335,7 +335,7 @@ class _OnboardingSlide extends StatelessWidget {
         children: [
           const SizedBox(height: Insets.xs),
           if (demoType != null) ...[
-            GestureAnimationPlayer(type: demoType!, height: 132),
+            GestureAnimationPlayer(type: demoType!, height: 172),
             const SizedBox(height: Insets.md),
           ] else ...[
             Container(
@@ -343,7 +343,7 @@ class _OnboardingSlide extends StatelessWidget {
               height: 72,
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-                borderRadius: Radii.pillAll,
+                borderRadius: Radii.smAll,
                 border: Border.all(
                   color: scheme.primary.withValues(alpha: 0.85),
                   width: 1.0,
@@ -354,25 +354,31 @@ class _OnboardingSlide extends StatelessWidget {
             const SizedBox(height: Insets.md),
           ],
 
-          // Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.16),
-              borderRadius: Radii.pillAll,
-              border: Border.all(
-                color: scheme.primary.withValues(alpha: 0.85),
-                width: 1.0,
+          // Quiet darkroom hairline section label (no generic pill-badge clutter)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 14,
+                height: 1,
+                color: scheme.primary.withValues(alpha: 0.7),
               ),
-            ),
-            child: Text(
-              badge,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
-                color: scheme.primary,
+              const SizedBox(width: 8),
+              Text(
+                badge,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.1,
+                  color: scheme.primary,
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Container(
+                width: 14,
+                height: 1,
+                color: scheme.primary.withValues(alpha: 0.7),
+              ),
+            ],
           ),
           const SizedBox(height: Insets.sm),
 
@@ -400,16 +406,13 @@ class _OnboardingSlide extends StatelessWidget {
 
           ?customContent,
 
-          // Feature highlights card
+          // Feature highlights panel
           Container(
             padding: const EdgeInsets.all(Insets.md),
-            decoration: BoxDecoration(
+            decoration: ProSurface.panel(
+              scheme,
+              borderRadius: Radii.smAll,
               color: scheme.surfaceContainerLow,
-              borderRadius: Radii.lgAll,
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.45),
-                width: 0.75,
-              ),
             ),
             child: Column(
               children: [

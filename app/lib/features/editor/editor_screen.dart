@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:universal_io/io.dart';
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -19,7 +20,10 @@ import '../../color/spatial_spec.dart';
 import '../../core/log/activity_log.dart';
 import '../../core/log/log_providers.dart';
 import '../../color/imported_lut.dart';
+import '../../core/theme/aperture_transition.dart';
 import '../../core/theme/design_tokens.dart';
+import '../../core/theme/window_size_class.dart';
+import '../../ui/desktop/desktop_workspace_home.dart' show recordDesktopRecentFile;
 import 'background_export_worker.dart';
 import 'editor_shortcuts.dart';
 import 'export_progress.dart';
@@ -1500,6 +1504,41 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         icon: const Icon(Icons.more_vert),
       ),
     );
+    final isWideViewport =
+        windowSizeClassFor(MediaQuery.sizeOf(context).width) !=
+        WindowSizeClass.compact;
+    final openAnother = isWideViewport
+        ? IconButton(
+            key: const Key('editor-open-another-btn'),
+            tooltip: 'Open Image…',
+            onPressed: () async {
+              try {
+                final picked = await FilePicker.pickFile(type: FileType.image);
+                if (picked == null || !context.mounted) return;
+                final path = picked.path;
+                if (path != null && path.isNotEmpty) {
+                  await recordDesktopRecentFile(path);
+                }
+                final bytes = await picked.readAsBytes();
+                if (!context.mounted) return;
+                Navigator.of(context).pushReplacement(
+                  AperturePageRoute<void>(
+                    builder: (_) => EditorScreen(imageBytes: bytes),
+                  ),
+                );
+              } catch (e, st) {
+                axLog(
+                  LogDomain.editor,
+                  'Open image from editor failed: $e',
+                  level: LogLevel.warning,
+                  error: '$e',
+                  stack: '$st',
+                );
+              }
+            },
+            icon: const Icon(Icons.file_open_outlined, size: 20),
+          )
+        : const SizedBox.shrink();
     final shellKind = ref.watch(shellPreferenceProvider);
     final shellSwitch = IconButton(
       key: const Key('editor-shell-switch-btn'),
@@ -1527,7 +1566,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           ? 'Double tap to cancel the current export'
           : 'Double tap to open export options',
       button: true,
-      child: FilledButton.tonalIcon(
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          visualDensity: VisualDensity.compact,
+          shape: const RoundedRectangleBorder(borderRadius: Radii.smAll),
+        ),
         onPressed: _bytes == null
             ? null
             : _exporting
@@ -1542,7 +1586,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   semanticsLabel: 'Exporting in progress',
                 ),
               )
-            : const Icon(Icons.ios_share, size: 18),
+            : const Icon(Icons.ios_share, size: 16),
         label: Text(_exporting ? 'Cancel' : strings.export),
       ),
     );
@@ -1581,6 +1625,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     ],
                   ),
                   actions: [
+                    if (isWideViewport) openAnother,
                     shellSwitch,
                     export,
                     const SizedBox(width: 4),
