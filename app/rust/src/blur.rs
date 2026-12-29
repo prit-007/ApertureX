@@ -539,6 +539,50 @@ pub fn apply_lens_blur_f32(
     out
 }
 
+/// Fast 3x3 luma-guided joint bilateral pass that snaps coarse depth boundaries
+/// to high-contrast image edges, reducing halo bleed around hair and subjects.
+pub fn refine_depth_joint_bilateral(depth: &[f32], rgba: &[u8], w: usize, h: usize) -> Vec<f32> {
+    if w < 3 || h < 3 || depth.len() != w * h || rgba.len() != w * h * 4 {
+        return depth.to_vec();
+    }
+    let luma: Vec<f32> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|px| (0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32) / 255.0)
+        .collect();
+    const INV_TWO_SIGMA2: f32 = 1.0 / (2.0 * 0.08 * 0.08);
+    let mut out = depth.to_vec();
+    for y in 1..(h - 1) {
+        for x in 1..(w - 1) {
+            let ci = y * w + x;
+            let cl = luma[ci];
+            let mut sum_w = 0.0f32;
+            let mut sum_d = 0.0f32;
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    let ni = (y as isize + dy) as usize * w + (x as isize + dx) as usize;
+                    let dl = luma[ni] - cl;
+                    let spatial = if dx == 0 && dy == 0 {
+                        1.0
+                    } else if dx == 0 || dy == 0 {
+                        0.75
+                    } else {
+                        0.5
+                    };
+                    let weight = spatial * (-(dl * dl) * INV_TWO_SIGMA2).exp();
+                    sum_w += weight;
+                    sum_d += weight * depth[ni];
+                }
+            }
+            if sum_w > 1e-6 {
+                out[ci] = (sum_d / sum_w).clamp(0.0, 1.0);
+            }
+        }
+    }
+    out
+}
+
 #[inline(always)]
 fn sample_linear_bilinear(rgba: &[u8], w: usize, h: usize, fx: f32, fy: f32) -> (f32, f32, f32) {
     let x0 = (fx.floor() as isize).clamp(0, w as isize - 1) as usize;
@@ -604,7 +648,7 @@ fn apply_lens_blur_inner(
     let mut out = vec![0u8; w * h * 4];
 
     // Precalculate depth buffer (either from provided map or optical perspective gradient)
-    let depth_buffer: Vec<f32> = if let Some(dm) = depth_map {
+    let mut depth_buffer: Vec<f32> = if let Some(dm) = depth_map {
         if dm.len() == w * h {
             dm.iter().map(|d| d.clamp(0.0, 1.0)).collect()
         } else {
@@ -617,6 +661,9 @@ fn apply_lens_blur_inner(
     } else {
         generate_synthetic_depth_map(w, h, params.focal_point)
     };
+    if depth_map.is_some() && w * h <= 4_000_000 {
+        depth_buffer = refine_depth_joint_bilateral(&depth_buffer, rgba, w, h);
+    }
 
     // Adaptive depth-edge threshold: computed from 2nd and 98th percentile depth spread
     // so flat scenes protect subtle edges while high-contrast scenes use a looser guard.
@@ -1995,5 +2042,29 @@ mod tests {
         };
         let out = apply_lens_blur(&src, w, h, params, None);
         assert_ne!(out, src, "textured scene without depth map must apply blur");
+    }
+
+    #[test]
+    fn joint_bilateral_depth_preserves_sharp_color_edge() {
+        let w = 8usize;
+        let h = 8usize;
+        let mut rgba = vec![0u8; w * h * 4];
+        let mut depth = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                let is_right = x >= 4;
+                let c = if is_right { 230 } else { 20 };
+                rgba[i * 4] = c;
+                rgba[i * 4 + 1] = c;
+                rgba[i * 4 + 2] = c;
+                rgba[i * 4 + 3] = 255;
+                depth[i] = if is_right { 0.9 } else { 0.1 };
+            }
+        }
+        let refined = refine_depth_joint_bilateral(&depth, &rgba, w, h);
+        // Strong color edge between col 3 and col 4 must keep foreground (0.1) and background (0.9) separated.
+        assert!(refined[3 * w + 3] < 0.2);
+        assert!(refined[3 * w + 4] > 0.8);
     }
 }

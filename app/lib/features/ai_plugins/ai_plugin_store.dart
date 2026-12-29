@@ -195,6 +195,13 @@ const List<AiPluginModel> kCommunityModularPlugins = [
       lightroomSection: 'effects',
       actionLabel: 'Apply Orton Glow',
     ),
+    documentation:
+        'Applies classic landscape Orton highlight bloom using pure Rust luminance math without requiring any external ONNX model.',
+    howToUse: [
+      'Open the Effects panel (or Snapseed Tools) after installing.',
+      'Scrub Dreamy Glow between 0.30 and 0.55 for soft backlit foliage and clouds.',
+      'Lower contrast slightly if highlights bloom too strongly.',
+    ],
     controls: [
       AiPluginControl(
         id: 'glow',
@@ -220,6 +227,12 @@ const List<AiPluginModel> kCommunityModularPlugins = [
       lightroomSection: 'light',
       actionLabel: 'Apply Filmic Curve',
     ),
+    documentation:
+        'Binds a custom midtone S-curve directly to the Lightroom/Snapseed Contrast parameter for instant 60 FPS GPU LUT scrubbing.',
+    howToUse: [
+      'Adjust S-Curve Gain in the Light panel to add punchy filmic midtone separation.',
+      'Use negative values (-0.2 to -0.4) for faded analog matte shadows.',
+    ],
     controls: [
       AiPluginControl(
         id: 'gain',
@@ -248,6 +261,12 @@ const List<AiPluginModel> kCommunityModularPlugins = [
       actionLabel: 'Apply Optical Vignette',
       hideParameters: ['vignette'],
     ),
+    documentation:
+        'Replaces the built-in vignette slider with a quadratic radial falloff formula evaluated in normalized (x, y) coordinates.',
+    howToUse: [
+      'Notice the default Vignette slider is hidden automatically to avoid duplicate controls.',
+      'Scrub Falloff Strength (0.25–0.50) to draw attention toward the frame center.',
+    ],
     controls: [
       AiPluginControl(
         id: 'strength',
@@ -273,6 +292,13 @@ const List<AiPluginModel> kCommunityModularPlugins = [
       lightroomSection: 'effects',
       actionLabel: 'Expand Canvas',
     ),
+    documentation:
+        'Extends image borders using ping-pong content-aware reflection or any compatible outpainting ONNX model, with aspect-ratio targeting and border clarity control.',
+    howToUse: [
+      'Choose a target Aspect Ratio (16:9, 9:16, 4:5, 1:1) or set Expand Border pixels.',
+      'Adjust Border Clarity (0–100%) to balance crisp texture continuity against soft atmospheric diffusion.',
+      'Tap Expand Canvas to composite and inspect the expanded frame.',
+    ],
     rustPipeline: RustPipelineSpec(
       preOp: 'pad_canvas',
       padControlId: 'expand_px',
@@ -290,6 +316,78 @@ const List<AiPluginModel> kCommunityModularPlugins = [
         min: 16,
         max: 256,
         defaultValue: 64,
+        unit: 'px',
+      ),
+      AiPluginControl(
+        id: 'aspect_ratio',
+        label: 'Aspect Preset (0=Free, 1=1:1, 2=4:5, 3=16:9, 4=9:16)',
+        min: 0,
+        max: 4,
+        defaultValue: 0,
+      ),
+      AiPluginControl(
+        id: 'clarity',
+        label: 'Border Clarity',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.65,
+      ),
+    ],
+  ),
+  AiPluginModel(
+    id: 'community-highres-upscale',
+    name: 'High-Res 2x/4x Super-Resolution',
+    description:
+        'On-device neural super-resolution & detail sharpening plugin that upscales low-res captures cleanly without ringing.',
+    author: 'ApertureX Community',
+    task: AiTask.superResolution,
+    kind: PluginKind.onnx,
+    rustOutputType: RustOutputType.upscaledRgba,
+    sourceUrl: 'https://huggingface.co/aperturex-community/realesrgan-compact-x2.onnx',
+    downloadUrl: 'https://huggingface.co/aperturex-community/realesrgan-compact-x2.onnx',
+    uiPlacement: PluginUiPlacement(
+      lightroomSection: 'detail',
+      actionLabel: 'Upscale High-Res',
+    ),
+    documentation:
+        'Routes the image through the Rust super-resolution ONNX slot with tunable scale factor, micro-detail clarity, and pre-upscale denoise protection.',
+    howToUse: [
+      'Open the Detail panel after installing High-Res 2x/4x Super-Resolution.',
+      'Set Scale Factor (2x for crisp mobile/web, 4x for large prints) and Detail Clarity.',
+      'Increase Denoise Guard on noisy high-ISO photos before running Upscale High-Res.',
+    ],
+    rustPipeline: RustPipelineSpec(
+      preOp: 'none',
+      inputs: [
+        {'source': 'image_rgb', 'layout': 'nchw', 'norm': 'zero_one'},
+      ],
+      outputKind: 'rgba_image',
+      composite: 'replace',
+    ),
+    controls: [
+      AiPluginControl(
+        id: 'scale',
+        label: 'Upscale Factor',
+        min: 1.5,
+        max: 4.0,
+        defaultValue: 2.0,
+        unit: 'x',
+      ),
+      AiPluginControl(
+        id: 'detail_clarity',
+        label: 'Detail Clarity',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.70,
+        targetParameter: 'clarity',
+      ),
+      AiPluginControl(
+        id: 'denoise_guard',
+        label: 'Denoise Guard',
+        min: 0.0,
+        max: 1.0,
+        defaultValue: 0.35,
+        targetParameter: 'denoiseLuma',
       ),
     ],
   ),

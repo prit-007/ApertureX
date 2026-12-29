@@ -84,11 +84,29 @@ pub fn complete(rgba: &[u8], mask: &[u8], w: usize, h: usize) -> Vec<u8> {
         }
     }
 
-    // 2. Deterministic PatchMatch refinement (3x3 patch SSD against non-hole sources).
-    let valid_sources: Vec<(usize, usize)> = (1..h.saturating_sub(1))
+    // 2. Deterministic PatchMatch refinement (5x5 patch SSD against clean non-hole sources).
+    let clean_neighborhood = |x: usize, y: usize| -> bool {
+        for dy in -1isize..=1 {
+            for dx in -1isize..=1 {
+                let nx = (x as isize + dx) as usize;
+                let ny = (y as isize + dy) as usize;
+                if hole[ny * w + nx] {
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    let mut valid_sources: Vec<(usize, usize)> = (1..h.saturating_sub(1))
         .flat_map(|y| (1..w.saturating_sub(1)).map(move |x| (x, y)))
-        .filter(|&(x, y)| !hole[y * w + x])
+        .filter(|&(x, y)| clean_neighborhood(x, y))
         .collect();
+    if valid_sources.is_empty() {
+        valid_sources = (1..h.saturating_sub(1))
+            .flat_map(|y| (1..w.saturating_sub(1)).map(move |x| (x, y)))
+            .filter(|&(x, y)| !hole[y * w + x])
+            .collect();
+    }
 
     if valid_sources.is_empty() {
         return out;
@@ -154,7 +172,7 @@ pub fn complete(rgba: &[u8], mask: &[u8], w: usize, h: usize) -> Vec<u8> {
                 }
 
                 // Random search
-                for _ in 0..4 {
+                for _ in 0..8 {
                     let cand = valid_sources[rng.next_usize(valid_sources.len())];
                     let err = patch_ssd(&out, w, h, x, y, cand.0, cand.1);
                     if err < nnf_err[idx] {
@@ -173,13 +191,40 @@ pub fn complete(rgba: &[u8], mask: &[u8], w: usize, h: usize) -> Vec<u8> {
         }
     }
 
+    // 3. 1-ring boundary feathering along the hole perimeter so removed objects
+    // blend into surrounding background without a hard 1px cutout seam.
+    let pre_feather = out.clone();
+    for y in 1..h.saturating_sub(1) {
+        for x in 1..w.saturating_sub(1) {
+            let idx = y * w + x;
+            if !hole[idx] {
+                continue;
+            }
+            let touches_bg = !hole[(y - 1) * w + x]
+                || !hole[(y + 1) * w + x]
+                || !hole[y * w + (x - 1)]
+                || !hole[y * w + (x + 1)];
+            if !touches_bg {
+                continue;
+            }
+            for c in 0..3 {
+                let acc = pre_feather[idx * 4 + c] as u32 * 2
+                    + pre_feather[((y - 1) * w + x) * 4 + c] as u32
+                    + pre_feather[((y + 1) * w + x) * 4 + c] as u32
+                    + pre_feather[(y * w + (x - 1)) * 4 + c] as u32
+                    + pre_feather[(y * w + (x + 1)) * 4 + c] as u32;
+                out[idx * 4 + c] = ((acc + 3) / 6) as u8;
+            }
+        }
+    }
+
     out
 }
 
 fn patch_ssd(rgba: &[u8], w: usize, h: usize, ax: usize, ay: usize, bx: usize, by: usize) -> u64 {
     let mut sum = 0u64;
-    for dy in -1isize..=1 {
-        for dx in -1isize..=1 {
+    for dy in -2isize..=2 {
+        for dx in -2isize..=2 {
             let x0 = (ax as isize + dx).clamp(0, w as isize - 1) as usize;
             let y0 = (ay as isize + dy).clamp(0, h as isize - 1) as usize;
             let x1 = (bx as isize + dx).clamp(0, w as isize - 1) as usize;

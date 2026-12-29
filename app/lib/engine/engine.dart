@@ -2501,7 +2501,8 @@ class AxEngine {
   static Future<double> exportProgressFraction(int token) async =>
       (await exportProgressGet(token)) / 1000.0;
 
-  /// Expands canvas margins using [mode] (0: Smart, 1: White, 2: Black, 3: Reflect).
+  /// Expands canvas margins using [mode] (0: Smart, 1: White, 2: Black, 3: Reflect)
+  /// and [clarity] (0.0 = soft diffusion, 1.0 = crisp detail).
   static Future<Uint8List> expandCanvas({
     required Uint8List rgba,
     required int width,
@@ -2511,8 +2512,9 @@ class AxEngine {
     required int padRight,
     required int padBottom,
     int mode = 0,
+    double clarity = 0.65,
   }) =>
-      rust_expand.expandCanvas(
+      rust_expand.expandCanvasEx(
         rgba: rgba,
         width: width,
         height: height,
@@ -2521,6 +2523,7 @@ class AxEngine {
         padRight: padRight,
         padBottom: padBottom,
         modeIndex: mode,
+        clarity: clarity,
       );
 
   /// Estimates 3D head orientation (yaw, pitch, roll) from facial landmarks.

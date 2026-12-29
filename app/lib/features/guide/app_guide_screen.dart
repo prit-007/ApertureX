@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../ui/common/pro_controls.dart';
 import '../../ui/settings/workspace_customizer_screen.dart';
+import '../ai_plugins/ai_plugin_model.dart';
+import '../ai_plugins/ai_plugin_store.dart';
 import '../ai_plugins/plugin_builder_screen.dart';
 import 'gesture_animation_player.dart';
 import 'tool_guide_model.dart';
@@ -74,15 +77,29 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
     super.dispose();
   }
 
-  List<ToolGuideModel> _getFilteredGuides() {
+  List<ToolGuideModel> _getFilteredGuides(List<AiPluginModel> installedPlugins) {
+    final dynamicGuides = _guidesFromInstalledPlugins(installedPlugins);
+    final all = <ToolGuideModel>[
+      ...ToolGuideRegistry.allGuides,
+      ...dynamicGuides,
+    ];
     List<ToolGuideModel> list;
     final query = _searchController.text.trim();
     if (query.isNotEmpty) {
-      list = ToolGuideRegistry.search(query);
+      final q = query.toLowerCase();
+      list = all
+          .where(
+            (g) =>
+                g.title.toLowerCase().contains(q) ||
+                g.summary.toLowerCase().contains(q) ||
+                g.description.toLowerCase().contains(q) ||
+                g.proTips.any((t) => t.toLowerCase().contains(q)),
+          )
+          .toList();
     } else if (_selectedCategory != null) {
-      list = ToolGuideRegistry.getByCategory(_selectedCategory!);
+      list = all.where((g) => g.category == _selectedCategory).toList();
     } else {
-      list = ToolGuideRegistry.allGuides;
+      list = all;
     }
 
     if (_selectedCategory != null && query.isNotEmpty) {
@@ -91,11 +108,71 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
     return list;
   }
 
+  List<ToolGuideModel> _guidesFromInstalledPlugins(
+    List<AiPluginModel> installedPlugins,
+  ) {
+    final builtInIds = ToolGuideRegistry.allGuides.map((g) => g.id).toSet();
+    final out = <ToolGuideModel>[];
+    for (final p in installedPlugins) {
+      if (!p.isInstalled || p.isBuiltIn || builtInIds.contains(p.id)) {
+        continue;
+      }
+      final firstCtrl = p.controls.isNotEmpty ? p.controls.first : null;
+      final doc = (p.documentation != null && p.documentation!.trim().isNotEmpty)
+          ? p.documentation!.trim()
+          : p.description;
+      final tips = <String>[
+        ...p.howToUse,
+        if (p.howToUse.isEmpty && p.controls.isNotEmpty)
+          'Controls: ${p.controls.map((c) => c.label).join(', ')}.',
+        if (p.uiPlacement != null)
+          'Appears in ${p.uiPlacement!.lightroomSection} panel as "${p.uiPlacement!.actionLabel}".',
+      ];
+      out.add(
+        ToolGuideModel(
+          id: p.id,
+          title: p.name,
+          category: ToolCategory.plugins,
+          icon: p.kind == PluginKind.formula
+              ? Icons.functions_rounded
+              : Icons.extension_outlined,
+          summary: p.description,
+          description: doc,
+          proTips: tips,
+          bestUsedFor: '${p.task.label} · v${p.version} by ${p.author}',
+          demoMin: firstCtrl?.min,
+          demoMax: firstCtrl?.max,
+          demoDefault: firstCtrl?.defaultValue,
+          demoUnit: firstCtrl?.unit != null ? ' ${firstCtrl!.unit}' : null,
+        ),
+      );
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasProviderScope =
+        context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() != null ||
+            context.findAncestorWidgetOfExactType<ProviderScope>() != null;
+    if (hasProviderScope) {
+      return Consumer(
+        builder: (context, ref, _) {
+          final installed = ref.watch(aiPluginProvider).installedPlugins;
+          return _buildWithInstalled(context, installed);
+        },
+      );
+    }
+    return _buildWithInstalled(context, const []);
+  }
+
+  Widget _buildWithInstalled(
+    BuildContext context,
+    List<AiPluginModel> installedPlugins,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final guides = _getFilteredGuides();
+    final guides = _getFilteredGuides(installedPlugins);
 
     final content = Column(
       children: [
