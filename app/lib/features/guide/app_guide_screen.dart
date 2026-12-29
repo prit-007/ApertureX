@@ -8,6 +8,7 @@ import '../ai_plugins/plugin_builder_screen.dart';
 import 'gesture_animation_player.dart';
 import 'tool_guide_model.dart';
 import 'tool_guide_registry.dart';
+import 'tool_visual_simulator.dart';
 
 /// Full-screen interactive user guide and learning academy for ApertureX.
 class AppGuideScreen extends StatefulWidget {
@@ -284,7 +285,12 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
         title: const Text('ApertureX Academy'),
         centerTitle: false,
       ),
-      body: content,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: content,
+        ),
+      ),
     );
   }
 }
@@ -509,69 +515,9 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                           ],
                         ),
                         const SizedBox(height: Insets.xs),
-                        // Live interactive swatch gradient
-                        ClipRRect(
-                          borderRadius: Radii.smAll,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 120),
-                            height: 54,
-                            decoration: BoxDecoration(
-                              borderRadius: Radii.smAll,
-                              border: Border.all(
-                                color: scheme.outlineVariant.withValues(alpha: 0.45),
-                                width: 0.75,
-                              ),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color.lerp(
-                                    scheme.surfaceContainerHigh,
-                                    scheme.primaryContainer,
-                                    ((_demoValue - guide.demoMin!) /
-                                            ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
-                                                ? 1.0
-                                                : (guide.demoMax! - guide.demoMin!)))
-                                        .clamp(0.0, 1.0),
-                                  )!,
-                                  Color.lerp(
-                                    scheme.surfaceContainerHighest,
-                                    scheme.tertiaryContainer,
-                                    ((_demoValue - guide.demoMin!) /
-                                            ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
-                                                ? 1.0
-                                                : (guide.demoMax! - guide.demoMin!)))
-                                        .clamp(0.0, 1.0),
-                                  )!,
-                                ],
-                              ),
-                            ),
-                            child: Center(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.90),
-                                  borderRadius: Radii.pillAll,
-                                  border: Border.all(
-                                    color: scheme.outlineVariant.withValues(alpha: 0.5),
-                                    width: 0.75,
-                                  ),
-                                ),
-                                child: Text(
-                                  'Live Preview · ${_demoValue.toStringAsFixed(2)}${guide.demoUnit ?? ''}',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: scheme.onSurface,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        ToolVisualSimulator(
+                          guide: guide,
+                          value: _demoValue,
                         ),
                         const SizedBox(height: Insets.xs),
                         ProScrubTrack(
