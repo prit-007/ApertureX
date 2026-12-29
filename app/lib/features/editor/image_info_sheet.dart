@@ -99,6 +99,20 @@ class _ImageInfoSheetState extends ConsumerState<ImageInfoSheet> {
     }
   }
 
+  String _formatOrientation(int orientation) {
+    return switch (orientation) {
+      1 => 'Normal (1)',
+      2 => 'Flip Horizontal (2)',
+      3 => 'Rotate 180° (3)',
+      4 => 'Flip Vertical (4)',
+      5 => 'Transpose (5)',
+      6 => 'Rotate 90° CW (6)',
+      7 => 'Transverse (7)',
+      8 => 'Rotate 270° CW (8)',
+      _ => 'Unknown ($orientation)',
+    };
+  }
+
   String _formatFileSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -139,7 +153,16 @@ class _ImageInfoSheetState extends ConsumerState<ImageInfoSheet> {
     if (meta?.width != null && meta?.height != null) {
       buffer.writeln('Dimensions: ${meta!.width} × ${meta.height}');
     }
+    if (meta?.orientation != null) {
+      buffer.writeln('Orientation: ${_formatOrientation(meta!.orientation!)}');
+    }
+    if (meta?.colorSpace != null) {
+      buffer.writeln('Color Space: ${meta!.colorSpace}');
+    }
     buffer.writeln('Size: ${_formatFileSize(widget.imageBytes.length)}');
+    if (meta?.software != null) buffer.writeln('Software: ${meta!.software}');
+    if (meta?.artist != null) buffer.writeln('Artist: ${meta!.artist}');
+    if (meta?.copyright != null) buffer.writeln('Copyright: ${meta!.copyright}');
     if (meta?.make != null || meta?.model != null) {
       buffer.writeln('Camera: ${meta?.make ?? ''} ${meta?.model ?? ''}');
     }
@@ -260,6 +283,19 @@ class _ImageInfoSheetState extends ConsumerState<ImageInfoSheet> {
                 label: 'File Size',
                 value: _formatFileSize(bytesLen),
               ),
+              if (meta?.orientation != null)
+                _InfoRow(
+                  label: 'Orientation',
+                  value: _formatOrientation(meta!.orientation!),
+                ),
+              if (meta?.colorSpace != null)
+                _InfoRow(label: 'Color Space', value: meta!.colorSpace!),
+              if (meta?.software != null)
+                _InfoRow(label: 'Software', value: meta!.software!),
+              if (meta?.artist != null)
+                _InfoRow(label: 'Artist', value: meta!.artist!),
+              if (meta?.copyright != null)
+                _InfoRow(label: 'Copyright', value: meta!.copyright!),
               if (meta?.whiteBalanceMode != null)
                 _InfoRow(label: 'White Balance', value: meta!.whiteBalanceMode!),
               if (meta?.meteringMode != null)
@@ -446,7 +482,7 @@ class _ImageInfoSheetState extends ConsumerState<ImageInfoSheet> {
               _buildDetailRow(
                 theme,
                 'AI Saliency',
-                'On-device Neural Saliency & RMBG available for AI masking',
+                'On-device Neural Saliency (IS-Net / U2-NetP / BiSeNet) available for AI masking',
               ),
             ],
           ],
@@ -485,6 +521,12 @@ class _ImageInfoSheetState extends ConsumerState<ImageInfoSheet> {
               ],
             ),
             const Divider(height: Insets.md),
+            if (meta?.dateTime == null && !hasGps)
+              _buildDetailRow(
+                theme,
+                'Metadata',
+                'No capture date or GPS coordinates in EXIF',
+              ),
             if (meta?.dateTime != null)
               _buildDetailRow(theme, 'Capture Date', meta!.dateTime!),
             if (hasGps) ...[

@@ -1,8 +1,8 @@
 # ApertureX
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Status](https://img.shields.io/badge/status-v0.5.5-blue.svg)](docs/ROADMAP.md)
-[![Latest Release](https://img.shields.io/badge/release-v0.5.5-brightgreen.svg)](https://github.com/prit-007/ApertureX/releases/latest)
+[![Status](https://img.shields.io/badge/status-v0.6.0-blue.svg)](docs/ROADMAP.md)
+[![Latest Release](https://img.shields.io/badge/release-v0.6.0-brightgreen.svg)](https://github.com/prit-007/ApertureX/releases/latest)
 [![F-Droid](https://img.shields.io/badge/F--Droid-Ready%20for%20Publish-blue?logo=fdroid)](https://github.com/prit-007/ApertureX/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Desktop-lightgrey.svg)](#)
 [![Website](https://img.shields.io/badge/website-prit--007.github.io%2FApertureX-6BEAF7)](https://prit-007.github.io/ApertureX/)
@@ -19,8 +19,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/prit-007/ApertureX/releases/latest"><b>📥 Download Latest APK (v0.5.5)</b></a> •
+  <a href="https://github.com/prit-007/ApertureX/releases/latest"><b>📥 Download Latest APK (v0.6.0)</b></a> •
   <a href="https://prit-007.github.io/ApertureX/"><b>🌐 Interactive Website &amp; Studio Tour</b></a> •
+  <a href="docs/PLUGINS.md"><b>🧩 Plugin Studio Guide</b></a> •
   <a href="docs/ROADMAP.md"><b>🗺️ Roadmap &amp; Features</b></a> •
   <a href="THIRD_PARTY.md"><b>📜 Open-Source Licenses</b></a>
 </p>
@@ -85,16 +86,16 @@ ApertureX is production-ready for Android devices and available for sideloading,
 
 ---
 
-### 6. What's New in v0.5.5
-- **Orientation, Before/After & Live Export Fixes:** Upright RAW/camera portrait decoding, aligned Before/After compare, real `sourceWidth`/`sourceHeight`, and live geometry/spatial/quality export preview matching exported watermarks.
-- **No Stale Vignette/Grade/AI Caches:** Completed `plan_geo_hash`, `BlurStageKey.depth_ptr`, `gradeKeyOf` (`gradeGlobal*`), `SpatialSpec.isNeutral` (`shaderLabPreset`), and `EditRecipe.settingsHash`.
-- **Faster AI Plugins & Crisp Zoom:** Cached ONNX `ort::session::Session` instances with square output plane support, stale active-plugin cleanup, cached JPEG ROI decoding, and desktop `2560` preview ceiling.
-- **Desktop Gallery & Calm Export:** Desktop `NavigationRail` + 7-column photo grid and streamlined Lightroom-style export split view.
-- **Built on v4.5.1 / v4.5.0:** Lower-latency `17³ → 65³` GPU 3D LUT scrubbing, AI Lens Blur creamy bokeh, draggable Lightroom bottom sheet, typed `EngineSession`, 6-language UI (EN/HI/GU/JA/DE/ES), and Vivo Android 11 gallery fix.
+### 6. What's New in v0.6.0 — *"Your Darkroom. Your Math. Your AI."*
+- **Modular Plugin & Control Studio:** Build custom math/AI plugins in-app via `PluginBuilderScreen` or JSON manifests, customize visible sliders/tools per shell in `WorkspaceCustomizerScreen`, and run Rust `formula.rs` expressions & declarative `RustPipelineSpec` steps identically in preview and export (see [`docs/PLUGINS.md`](docs/PLUGINS.md)).
+- **Interactive Darkroom Guide & Formula Playground:** Live interactive guide (`AppGuideScreen`) with real-time formula & tone curve previews.
+- **Foldable Tabletop Flex & Desktop Studio:** Hinge-aware tabletop flex mode for foldables, desktop `NavigationRail` + `SettingsScreen` sidebar with `Escape` navigation, and Photoshop-style desktop workspace home.
+- **Engine Depth (Phases 22–30):** Persisted offline GeoNames/GPX Place Awareness, block-matching optical flow + deghosted HDR merge, live Double Exposure preview & export compositing, RAW gain tables & DNG semantic mattes, `LensDb` profile runtime, and Rust catalogue stack sync.
+- **Built on v0.5.5:** Upright RAW/camera portrait orientation, aligned Before/After compare, cached ONNX plugin sessions, cached JPEG ROI zoom, and calibrated brass darkroom UI.
 
 ---
 
-> **Status: v0.5.5 (Release).** See [`CHANGELOG.md`](CHANGELOG.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and [`docs/PARITY.md`](docs/PARITY.md).
+> **Status: v0.6.0 (Release).** See [`CHANGELOG.md`](CHANGELOG.md), [`docs/PLUGINS.md`](docs/PLUGINS.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and [`docs/PARITY.md`](docs/PARITY.md).
 
 > **Naming:** the product is **ApertureX** and every identifier is canonical:
 > Dart package `aperturex`, applicationId/bundle id `com.devparadise.aperturex`,

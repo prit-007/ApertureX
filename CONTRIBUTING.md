@@ -5,7 +5,7 @@ with a Rust engine behind `flutter_rust_bridge`. **TDD is the house standard.**
 
 ## Setup
 
-- **Flutter** 3.44.x (Dart 3.12.x)
+- **Flutter** 3.50.x (Dart 3.14.x)
 - **Rust** 1.99.x (`. "$HOME/.cargo/env"`)
 - `flutter_rust_bridge_codegen` 2.13.0 (matches the `flutter_rust_bridge` dep)
 - Android SDK + NDK (for `app/`); Xcode only if you touch iOS.
@@ -33,10 +33,14 @@ flutter_rust_bridge_codegen generate
 - **Keep the tree green**: `analyze`, `flutter test`, `cargo test/fmt/clippy`,
   and `flutter build apk --debug` must all pass before a PR.
 - **No new dependency without a `THIRD_PARTY.md` row** (name, license, URL).
+- **Sync vendored Rust crates** whenever `app/rust/Cargo.lock` changes by running `bash tool/ci/rust_vendor.sh` (verified by `tool/ci/rust_vendor.sh --check` in CI).
+- **Doc-truth & i18n guards**: `python3 tool/ci/check_doc_truth.py` must pass, and UI strings in gallery/export/print/settings screens must use `AppStrings.of(context)` (enforced by `app/test/l10n/i18n_guard_test.dart`).
+- **No silent catches**: log recoverable fallbacks via `axLog` rather than empty `catch (_) {}` blocks.
 - **The recipe is the single source of truth.** UIs (shells) must not own edit
   state; they read/write one `RecipeController` (ADR 0008).
 - **Preview == export**: grading math lives once in Rust; the preview LUT and
   the export path share it.
+- **Plugin authoring**: see [`docs/PLUGINS.md`](docs/PLUGINS.md) for the modular plugin manifest & formula/pipeline contract.
 
 ## Branches, commits, PRs
 

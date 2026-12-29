@@ -10389,6 +10389,11 @@ impl SseDecode for crate::exif::ImageMetadata {
         let mut var_width = <Option<u32>>::sse_decode(deserializer);
         let mut var_height = <Option<u32>>::sse_decode(deserializer);
         let mut var_formatName = <Option<String>>::sse_decode(deserializer);
+        let mut var_orientation = <Option<u16>>::sse_decode(deserializer);
+        let mut var_software = <Option<String>>::sse_decode(deserializer);
+        let mut var_artist = <Option<String>>::sse_decode(deserializer);
+        let mut var_copyright = <Option<String>>::sse_decode(deserializer);
+        let mut var_colorSpace = <Option<String>>::sse_decode(deserializer);
         return crate::exif::ImageMetadata {
             make: var_make,
             model: var_model,
@@ -10411,6 +10416,11 @@ impl SseDecode for crate::exif::ImageMetadata {
             width: var_width,
             height: var_height,
             format_name: var_formatName,
+            orientation: var_orientation,
+            software: var_software,
+            artist: var_artist,
+            copyright: var_copyright,
+            color_space: var_colorSpace,
         };
     }
 }
@@ -11129,6 +11139,17 @@ impl SseDecode for Option<crate::api::query::PhotoInfo> {
     }
 }
 
+impl SseDecode for Option<u16> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u16>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11596,6 +11617,13 @@ impl SseDecode for crate::advanced::Treatment {
             1 => crate::advanced::Treatment::Bw,
             _ => unreachable!("Invalid variant for Treatment: {}", inner),
         };
+    }
+}
+
+impl SseDecode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u16::<NativeEndian>().unwrap()
     }
 }
 
@@ -13593,6 +13621,11 @@ impl flutter_rust_bridge::IntoDart for crate::exif::ImageMetadata {
             self.width.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
             self.format_name.into_into_dart().into_dart(),
+            self.orientation.into_into_dart().into_dart(),
+            self.software.into_into_dart().into_dart(),
+            self.artist.into_into_dart().into_dart(),
+            self.copyright.into_into_dart().into_dart(),
+            self.color_space.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15120,6 +15153,11 @@ impl SseEncode for crate::exif::ImageMetadata {
         <Option<u32>>::sse_encode(self.width, serializer);
         <Option<u32>>::sse_encode(self.height, serializer);
         <Option<String>>::sse_encode(self.format_name, serializer);
+        <Option<u16>>::sse_encode(self.orientation, serializer);
+        <Option<String>>::sse_encode(self.software, serializer);
+        <Option<String>>::sse_encode(self.artist, serializer);
+        <Option<String>>::sse_encode(self.copyright, serializer);
+        <Option<String>>::sse_encode(self.color_space, serializer);
     }
 }
 
@@ -15677,6 +15715,16 @@ impl SseEncode for Option<crate::api::query::PhotoInfo> {
     }
 }
 
+impl SseEncode for Option<u16> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u16>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -15982,6 +16030,13 @@ impl SseEncode for crate::advanced::Treatment {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u16::<NativeEndian>(self).unwrap();
     }
 }
 
