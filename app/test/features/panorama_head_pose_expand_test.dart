@@ -96,5 +96,39 @@ void main() {
       await tester.tap(find.text('White'));
       await tester.pumpAndSettle();
     });
+
+    testWidgets(
+        'ExpandCanvasSheet supports aspect ratios, clarity slider, and per-side margins',
+        (tester) async {
+      final dummyRgba = Uint8List(100 * 100 * 4);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ExpandCanvasSheet(
+                  rgba: dummyRgba,
+                  width: 100,
+                  height: 100,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('16:9'), findsOneWidget);
+      expect(find.text('9:16'), findsOneWidget);
+      expect(find.textContaining('Border Clarity'), findsOneWidget);
+
+      await tester.tap(find.text('16:9'));
+      await tester.pumpAndSettle();
+      expect(find.text('100 × 100 → 178 × 100'), findsOneWidget);
+
+      await tester.tap(find.text('9:16'));
+      await tester.pumpAndSettle();
+      expect(find.text('100 × 100 → 100 × 178'), findsOneWidget);
+    });
   });
 }

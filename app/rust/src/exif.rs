@@ -557,6 +557,11 @@ pub struct ImageMetadata {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub format_name: Option<String>,
+    pub orientation: Option<u16>,
+    pub software: Option<String>,
+    pub artist: Option<String>,
+    pub copyright: Option<String>,
+    pub color_space: Option<String>,
 }
 
 struct TiffReader<'a> {
@@ -717,9 +722,29 @@ fn parse_ifd(
             match tag {
                 0x010F => meta.make = reader.ascii(val_offset, count).or(meta.make.take()),
                 0x0110 => meta.model = reader.ascii(val_offset, count).or(meta.model.take()),
+                0x0112 => {
+                    if meta.orientation.is_none() {
+                        meta.orientation = reader.u16(val_offset);
+                    }
+                }
+                0x0131 => {
+                    if meta.software.is_none() {
+                        meta.software = reader.ascii(val_offset, count);
+                    }
+                }
                 0x0132 => {
                     if meta.date_time.is_none() {
                         meta.date_time = reader.ascii(val_offset, count);
+                    }
+                }
+                0x013B => {
+                    if meta.artist.is_none() {
+                        meta.artist = reader.ascii(val_offset, count);
+                    }
+                }
+                0x8298 => {
+                    if meta.copyright.is_none() {
+                        meta.copyright = reader.ascii(val_offset, count);
                     }
                 }
                 0x0100 => {
@@ -809,6 +834,16 @@ fn parse_ifd(
                         if den > 0 {
                             meta.focal_length = Some(num as f32 / den as f32);
                         }
+                    }
+                }
+                0xA001 => {
+                    if meta.color_space.is_none() {
+                        meta.color_space = reader.u16(val_offset).map(|cs| match cs {
+                            1 => "sRGB".to_string(),
+                            2 => "Adobe RGB".to_string(),
+                            65535 => "Uncalibrated".to_string(),
+                            other => format!("ColorSpace ({other})"),
+                        });
                     }
                 }
                 0xA002 => {
@@ -1345,5 +1380,73 @@ mod tests {
         assert_eq!(parse_orientation(&app1), Some(3));
         assert!(rewrite_orientation_to_normal(&mut app1));
         assert_eq!(parse_orientation(&app1), Some(1));
+    }
+
+    #[test]
+    fn test_parse_image_metadata_extracts_extended_exif_tags() {
+        // Minimal little-endian TIFF wrapped in JPEG SOI + APP1 Exif header:
+        // IFD0 at offset 8 with 4 entries:
+        //   0x0112 Orientation (SHORT = 6)
+        //   0x0131 Software ("AX\0\0", 4 bytes inline)
+        //   0x013B Artist ("PV\0\0", 4 bytes inline)
+        //   0x8769 ExifIFD pointer (LONG = 62)
+        // ExifIFD at offset 62 with 1 entry:
+        //   0xA001 ColorSpace (SHORT = 1 -> sRGB)
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"II");
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes());
+
+        // IFD0: 4 entries -> 2 + 4*12 + 4 = 54 bytes (ends at offset 62)
+        tiff.extend_from_slice(&4u16.to_le_bytes());
+        // 0x0112 Orientation SHORT 1 -> 6
+        tiff.extend_from_slice(&0x0112u16.to_le_bytes());
+        tiff.extend_from_slice(&3u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&[6, 0, 0, 0]);
+        // 0x0131 Software ASCII 3 -> "AX\0"
+        tiff.extend_from_slice(&0x0131u16.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        tiff.extend_from_slice(&3u32.to_le_bytes());
+        tiff.extend_from_slice(b"AX\0\0");
+        // 0x013B Artist ASCII 3 -> "PV\0"
+        tiff.extend_from_slice(&0x013Bu16.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        tiff.extend_from_slice(&3u32.to_le_bytes());
+        tiff.extend_from_slice(b"PV\0\0");
+        // 0x8769 ExifIFD LONG 1 -> 62
+        tiff.extend_from_slice(&0x8769u16.to_le_bytes());
+        tiff.extend_from_slice(&4u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&62u32.to_le_bytes());
+        // Next IFD = 0
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+
+        // ExifIFD at 62: 1 entry
+        tiff.extend_from_slice(&1u16.to_le_bytes());
+        tiff.extend_from_slice(&0xA001u16.to_le_bytes());
+        tiff.extend_from_slice(&3u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&[1, 0, 0, 0]);
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+
+        let payload_len = 6 + tiff.len();
+        let mut jpeg = vec![
+            0xFF,
+            0xD8,
+            0xFF,
+            0xE1,
+            ((payload_len + 2) >> 8) as u8,
+            ((payload_len + 2) & 0xFF) as u8,
+        ];
+        jpeg.extend_from_slice(b"Exif\0\0");
+        jpeg.extend_from_slice(&tiff);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+
+        let meta = parse_image_metadata(&jpeg);
+        assert_eq!(meta.orientation, Some(6));
+        assert_eq!(meta.software.as_deref(), Some("AX"));
+        assert_eq!(meta.artist.as_deref(), Some("PV"));
+        assert_eq!(meta.color_space.as_deref(), Some("sRGB"));
     }
 }

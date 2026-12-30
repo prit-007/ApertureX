@@ -406,6 +406,8 @@ class AiPluginModel {
     this.fileSizeBytes = 0,
     this.version = '1.0.0',
     this.license,
+    this.documentation,
+    this.howToUse = const [],
   });
 
   factory AiPluginModel.fromJson(Map<String, dynamic> json) {
@@ -470,6 +472,10 @@ class AiPluginModel {
       fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt() ?? 0,
       version: json['version'] as String? ?? '1.0.0',
       license: json['license'] as String?,
+      documentation: json['documentation'] as String?,
+      howToUse: (json['howToUse'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 
@@ -499,6 +505,8 @@ class AiPluginModel {
   final int fileSizeBytes;
   final String version;
   final String? license;
+  final String? documentation;
+  final List<String> howToUse;
 
   AiPluginModel copyWith({
     String? id,
@@ -527,6 +535,8 @@ class AiPluginModel {
     int? fileSizeBytes,
     String? version,
     String? license,
+    String? documentation,
+    List<String>? howToUse,
   }) {
     return AiPluginModel(
       id: id ?? this.id,
@@ -555,6 +565,8 @@ class AiPluginModel {
       fileSizeBytes: fileSizeBytes ?? this.fileSizeBytes,
       version: version ?? this.version,
       license: license ?? this.license,
+      documentation: documentation ?? this.documentation,
+      howToUse: howToUse ?? this.howToUse,
     );
   }
 
@@ -572,6 +584,8 @@ class AiPluginModel {
       if (formulaExpression != null) 'formulaExpression': formulaExpression,
       if (uiPlacement != null) 'uiPlacement': uiPlacement!.toJson(),
       if (rustPipeline != null) 'rustPipeline': rustPipeline!.toJson(),
+      if (documentation != null) 'documentation': documentation,
+      if (howToUse.isNotEmpty) 'howToUse': howToUse,
         'controls': controls.map((c) => c.toJson()).toList(),
         'input_shape': [1, inputChannels, inputHeight, inputWidth],
         'isBuiltIn': isBuiltIn,

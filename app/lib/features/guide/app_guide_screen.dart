@@ -1,13 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../ui/common/pro_controls.dart';
 import '../../ui/settings/workspace_customizer_screen.dart';
+import '../ai_plugins/ai_plugin_model.dart';
+import '../ai_plugins/ai_plugin_store.dart';
 import '../ai_plugins/plugin_builder_screen.dart';
 import 'gesture_animation_player.dart';
 import 'tool_guide_model.dart';
 import 'tool_guide_registry.dart';
+import 'tool_visual_simulator.dart';
 
 /// Full-screen interactive user guide and learning academy for ApertureX.
 class AppGuideScreen extends StatefulWidget {
@@ -73,15 +77,29 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
     super.dispose();
   }
 
-  List<ToolGuideModel> _getFilteredGuides() {
+  List<ToolGuideModel> _getFilteredGuides(List<AiPluginModel> installedPlugins) {
+    final dynamicGuides = _guidesFromInstalledPlugins(installedPlugins);
+    final all = <ToolGuideModel>[
+      ...ToolGuideRegistry.allGuides,
+      ...dynamicGuides,
+    ];
     List<ToolGuideModel> list;
     final query = _searchController.text.trim();
     if (query.isNotEmpty) {
-      list = ToolGuideRegistry.search(query);
+      final q = query.toLowerCase();
+      list = all
+          .where(
+            (g) =>
+                g.title.toLowerCase().contains(q) ||
+                g.summary.toLowerCase().contains(q) ||
+                g.description.toLowerCase().contains(q) ||
+                g.proTips.any((t) => t.toLowerCase().contains(q)),
+          )
+          .toList();
     } else if (_selectedCategory != null) {
-      list = ToolGuideRegistry.getByCategory(_selectedCategory!);
+      list = all.where((g) => g.category == _selectedCategory).toList();
     } else {
-      list = ToolGuideRegistry.allGuides;
+      list = all;
     }
 
     if (_selectedCategory != null && query.isNotEmpty) {
@@ -90,11 +108,71 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
     return list;
   }
 
+  List<ToolGuideModel> _guidesFromInstalledPlugins(
+    List<AiPluginModel> installedPlugins,
+  ) {
+    final builtInIds = ToolGuideRegistry.allGuides.map((g) => g.id).toSet();
+    final out = <ToolGuideModel>[];
+    for (final p in installedPlugins) {
+      if (!p.isInstalled || p.isBuiltIn || builtInIds.contains(p.id)) {
+        continue;
+      }
+      final firstCtrl = p.controls.isNotEmpty ? p.controls.first : null;
+      final doc = (p.documentation != null && p.documentation!.trim().isNotEmpty)
+          ? p.documentation!.trim()
+          : p.description;
+      final tips = <String>[
+        ...p.howToUse,
+        if (p.howToUse.isEmpty && p.controls.isNotEmpty)
+          'Controls: ${p.controls.map((c) => c.label).join(', ')}.',
+        if (p.uiPlacement != null)
+          'Appears in ${p.uiPlacement!.lightroomSection} panel as "${p.uiPlacement!.actionLabel}".',
+      ];
+      out.add(
+        ToolGuideModel(
+          id: p.id,
+          title: p.name,
+          category: ToolCategory.plugins,
+          icon: p.kind == PluginKind.formula
+              ? Icons.functions_rounded
+              : Icons.extension_outlined,
+          summary: p.description,
+          description: doc,
+          proTips: tips,
+          bestUsedFor: '${p.task.label} · v${p.version} by ${p.author}',
+          demoMin: firstCtrl?.min,
+          demoMax: firstCtrl?.max,
+          demoDefault: firstCtrl?.defaultValue,
+          demoUnit: firstCtrl?.unit != null ? ' ${firstCtrl!.unit}' : null,
+        ),
+      );
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasProviderScope =
+        context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() != null ||
+            context.findAncestorWidgetOfExactType<ProviderScope>() != null;
+    if (hasProviderScope) {
+      return Consumer(
+        builder: (context, ref, _) {
+          final installed = ref.watch(aiPluginProvider).installedPlugins;
+          return _buildWithInstalled(context, installed);
+        },
+      );
+    }
+    return _buildWithInstalled(context, const []);
+  }
+
+  Widget _buildWithInstalled(
+    BuildContext context,
+    List<AiPluginModel> installedPlugins,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final guides = _getFilteredGuides();
+    final guides = _getFilteredGuides(installedPlugins);
 
     final content = Column(
       children: [
@@ -284,7 +362,12 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
         title: const Text('ApertureX Academy'),
         centerTitle: false,
       ),
-      body: content,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: content,
+        ),
+      ),
     );
   }
 }
@@ -509,69 +592,9 @@ class _ToolGuideCardState extends State<_ToolGuideCard> {
                           ],
                         ),
                         const SizedBox(height: Insets.xs),
-                        // Live interactive swatch gradient
-                        ClipRRect(
-                          borderRadius: Radii.smAll,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 120),
-                            height: 54,
-                            decoration: BoxDecoration(
-                              borderRadius: Radii.smAll,
-                              border: Border.all(
-                                color: scheme.outlineVariant.withValues(alpha: 0.45),
-                                width: 0.75,
-                              ),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color.lerp(
-                                    scheme.surfaceContainerHigh,
-                                    scheme.primaryContainer,
-                                    ((_demoValue - guide.demoMin!) /
-                                            ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
-                                                ? 1.0
-                                                : (guide.demoMax! - guide.demoMin!)))
-                                        .clamp(0.0, 1.0),
-                                  )!,
-                                  Color.lerp(
-                                    scheme.surfaceContainerHighest,
-                                    scheme.tertiaryContainer,
-                                    ((_demoValue - guide.demoMin!) /
-                                            ((guide.demoMax! - guide.demoMin!).abs() < 1e-6
-                                                ? 1.0
-                                                : (guide.demoMax! - guide.demoMin!)))
-                                        .clamp(0.0, 1.0),
-                                  )!,
-                                ],
-                              ),
-                            ),
-                            child: Center(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.90),
-                                  borderRadius: Radii.pillAll,
-                                  border: Border.all(
-                                    color: scheme.outlineVariant.withValues(alpha: 0.5),
-                                    width: 0.75,
-                                  ),
-                                ),
-                                child: Text(
-                                  'Live Preview · ${_demoValue.toStringAsFixed(2)}${guide.demoUnit ?? ''}',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: scheme.onSurface,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        ToolVisualSimulator(
+                          guide: guide,
+                          value: _demoValue,
                         ),
                         const SizedBox(height: Insets.xs),
                         ProScrubTrack(

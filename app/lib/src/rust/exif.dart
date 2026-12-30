@@ -29,6 +29,11 @@ class ImageMetadata {
   final int? width;
   final int? height;
   final String? formatName;
+  final int? orientation;
+  final String? software;
+  final String? artist;
+  final String? copyright;
+  final String? colorSpace;
 
   const ImageMetadata({
     this.make,
@@ -52,6 +57,11 @@ class ImageMetadata {
     this.width,
     this.height,
     this.formatName,
+    this.orientation,
+    this.software,
+    this.artist,
+    this.copyright,
+    this.colorSpace,
   });
 
   @override
@@ -76,7 +86,12 @@ class ImageMetadata {
       gpsAltitude.hashCode ^
       width.hashCode ^
       height.hashCode ^
-      formatName.hashCode;
+      formatName.hashCode ^
+      orientation.hashCode ^
+      software.hashCode ^
+      artist.hashCode ^
+      copyright.hashCode ^
+      colorSpace.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -103,5 +118,10 @@ class ImageMetadata {
           gpsAltitude == other.gpsAltitude &&
           width == other.width &&
           height == other.height &&
-          formatName == other.formatName;
+          formatName == other.formatName &&
+          orientation == other.orientation &&
+          software == other.software &&
+          artist == other.artist &&
+          copyright == other.copyright &&
+          colorSpace == other.colorSpace;
 }

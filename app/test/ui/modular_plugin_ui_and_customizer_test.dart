@@ -652,4 +652,72 @@ void main() {
       expect(find.text('Plugin Studio: Custom Math Formulas'), findsOneWidget);
     },
   );
+
+  test(
+    'kCommunityModularPlugins includes High-Res Upscale & every plugin has documentation + howToUse',
+    () {
+      final upscale = kCommunityModularPlugins.firstWhere(
+        (p) => p.id == 'community-highres-upscale',
+      );
+      expect(upscale.task, AiTask.superResolution);
+      expect(upscale.rustOutputType, RustOutputType.upscaledRgba);
+      expect(upscale.controls.length, greaterThanOrEqualTo(3));
+
+      final expand = kCommunityModularPlugins.firstWhere(
+        (p) => p.id == 'community-ai-canvas-expand',
+      );
+      expect(expand.controls.length, greaterThanOrEqualTo(3));
+
+      for (final p in kCommunityModularPlugins) {
+        expect(p.documentation, isNotNull, reason: '${p.id} missing documentation');
+        expect(p.documentation!.trim(), isNotEmpty, reason: '${p.id} empty documentation');
+        expect(p.howToUse, isNotEmpty, reason: '${p.id} missing howToUse steps');
+      }
+    },
+  );
+
+  testWidgets(
+    'AppGuideScreen dynamically shows installed plugin documentation and removes it on uninstall',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: AppGuideScreen(initialCategory: ToolCategory.plugins),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Not installed yet -> should not appear in guide.
+      expect(find.text('High-Res 2x/4x Super-Resolution'), findsNothing);
+
+      // Install High-Res plugin -> guide card appears automatically.
+      final upscale = kCommunityModularPlugins.firstWhere(
+        (p) => p.id == 'community-highres-upscale',
+      );
+      await container.read(aiPluginProvider.notifier).installManifestPlugin(
+            upscale.copyWith(isInstalled: true),
+          );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('High-Res 2x/4x Super-Resolution'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('High-Res 2x/4x Super-Resolution'), findsOneWidget);
+
+      // Uninstall -> guide card disappears.
+      await container
+          .read(aiPluginProvider.notifier)
+          .deletePlugin('community-highres-upscale');
+      await tester.pumpAndSettle();
+
+      expect(find.text('High-Res 2x/4x Super-Resolution'), findsNothing);
+    },
+  );
 }

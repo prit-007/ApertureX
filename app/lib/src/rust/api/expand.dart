@@ -25,3 +25,26 @@ Future<Uint8List> expandCanvas({
   padBottom: padBottom,
   modeIndex: modeIndex,
 );
+
+/// Expands the canvas with explicit `clarity` (`0.0` = soft diffusion, `1.0` = crisp detail).
+Future<Uint8List> expandCanvasEx({
+  required List<int> rgba,
+  required int width,
+  required int height,
+  required int padLeft,
+  required int padTop,
+  required int padRight,
+  required int padBottom,
+  required int modeIndex,
+  required double clarity,
+}) => RustLib.instance.api.crateApiExpandExpandCanvasEx(
+  rgba: rgba,
+  width: width,
+  height: height,
+  padLeft: padLeft,
+  padTop: padTop,
+  padRight: padRight,
+  padBottom: padBottom,
+  modeIndex: modeIndex,
+  clarity: clarity,
+);

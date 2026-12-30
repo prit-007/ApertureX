@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aperturex/features/guide/app_guide_screen.dart';
+import 'package:aperturex/features/guide/tool_visual_simulator.dart';
 import 'package:aperturex/ui/common/pro_controls.dart';
 
 void main() {
@@ -35,11 +36,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Interactive Simulator'), findsOneWidget);
+      expect(find.byType(ToolVisualSimulator), findsOneWidget);
+      expect(find.text('Before'), findsOneWidget);
+      expect(find.text('After'), findsOneWidget);
       expect(find.text('0 EV'), findsOneWidget);
 
       // Find slider in the simulator and drag it
       final sliderFinder = find.byType(ProScrubTrack);
       expect(sliderFinder, findsOneWidget);
+      await tester.ensureVisible(sliderFinder);
+      await tester.pumpAndSettle();
 
       await tester.drag(sliderFinder, const Offset(60, 0));
       await tester.pumpAndSettle();
@@ -47,6 +53,8 @@ void main() {
       // Tap Reset icon
       final resetFinder = find.byTooltip('Reset simulator');
       if (resetFinder.evaluate().isNotEmpty) {
+        await tester.ensureVisible(resetFinder);
+        await tester.pumpAndSettle();
         await tester.tap(resetFinder);
         await tester.pumpAndSettle();
         expect(find.text('0 EV'), findsOneWidget);
