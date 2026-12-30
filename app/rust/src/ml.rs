@@ -1279,38 +1279,147 @@ fn try_neural_depth_inference(
     // Use fast guided upsampling against the target-resolution RGB guide so
     // fine hair strands, cups, and gaps between people align with RGB edges
     // on both preview (<=1024) and full-resolution export.
-    if target_w == src_w && target_h == src_h && rgba.len() >= target_w * target_h * 4 {
-        Ok(guided_upsample_depth(
-            &active_depth,
-            crop_w,
-            crop_h,
-            rgba,
-            target_w,
-            target_h,
-            4,
-            1e-4,
-        ))
-    } else if rgba.len() >= src_w * src_h * 4 && target_w <= 2048 && target_h <= 2048 {
-        let guide = resize_rgba_bilinear(rgba, src_w, src_h, target_w, target_h);
-        Ok(guided_upsample_depth(
-            &active_depth,
-            crop_w,
-            crop_h,
-            &guide,
-            target_w,
-            target_h,
-            4,
-            1e-4,
-        ))
-    } else {
-        Ok(resize_mask(
-            &active_depth,
-            crop_w,
-            crop_h,
-            target_w,
-            target_h,
-        ))
+    let upsampled =
+        if target_w == src_w && target_h == src_h && rgba.len() >= target_w * target_h * 4 {
+            guided_upsample_depth(
+                &active_depth,
+                crop_w,
+                crop_h,
+                rgba,
+                target_w,
+                target_h,
+                4,
+                1e-4,
+            )
+        } else if rgba.len() >= src_w * src_h * 4 && target_w <= 2048 && target_h <= 2048 {
+            let guide = resize_rgba_bilinear(rgba, src_w, src_h, target_w, target_h);
+            guided_upsample_depth(
+                &active_depth,
+                crop_w,
+                crop_h,
+                &guide,
+                target_w,
+                target_h,
+                4,
+                1e-4,
+            )
+        } else {
+            resize_mask(&active_depth, crop_w, crop_h, target_w, target_h)
+        };
+    Ok(suppress_depth_outliers(&upsampled, target_w, target_h))
+}
+
+/// Suppresses isolated 1–2 px depth outliers (e.g. glossy sky reflections on
+/// metallic surfaces) using a 3x3 median spike clamp while preserving real edges.
+pub fn suppress_depth_outliers(depth: &[f32], w: usize, h: usize) -> Vec<f32> {
+    if w < 3 || h < 3 || depth.len() != w * h {
+        return depth.to_vec();
     }
+    let mut out = depth.to_vec();
+    for y in 1..(h - 1) {
+        for x in 1..(w - 1) {
+            let mut win = [0.0f32; 9];
+            let mut k = 0usize;
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    let ni = (y as isize + dy) as usize * w + (x as isize + dx) as usize;
+                    win[k] = depth[ni];
+                    k += 1;
+                }
+            }
+            win.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let med = win[4];
+            let ci = y * w + x;
+            // Only clamp true isolated spikes (e.g. 1–2 px glossy reflections) where
+            // at least 6 of 9 window pixels cluster around `med`, leaving corners of
+            // real objects/subjects untouched.
+            let near_med_count = win.iter().filter(|&&v| (v - med).abs() < 0.08).count();
+            if near_med_count >= 6 && (depth[ci] - med).abs() > 0.12 {
+                out[ci] = med;
+            }
+        }
+    }
+    out
+}
+
+/// Softly fuses U²-NetP subject saliency into the depth map without creating
+/// a hard cutoff cliff that shears off adjacent foreground objects.
+pub fn smooth_u2netp_depth_fusion(depth: &mut [f32], subj: &[f32]) {
+    if depth.len() != subj.len() {
+        return;
+    }
+    let mut fg_depths: Vec<f32> = subj
+        .iter()
+        .zip(depth.iter())
+        .filter(|(&a, _)| a > 0.65)
+        .map(|(_, &d)| d)
+        .collect();
+    if fg_depths.len() < 16 {
+        return;
+    }
+    let mid = fg_depths.len() / 2;
+    fg_depths.select_nth_unstable_by(mid, |a, b| {
+        a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let fg_median = fg_depths[mid];
+    for (d, &a) in depth.iter_mut().zip(subj.iter()) {
+        let diff = (*d - fg_median).abs();
+        if a > 0.25 && diff < 0.24 {
+            let t = ((a - 0.25) / 0.60).clamp(0.0, 1.0);
+            let s = t * t * (3.0 - 2.0 * t);
+            let dist_w = (1.0 - (diff / 0.24).powi(2)).clamp(0.0, 1.0);
+            let w = s * dist_w * 0.25;
+            *d = (*d * (1.0 - w) + fg_median * w).clamp(0.0, 1.0);
+        }
+    }
+}
+
+/// Runs YuNet face detection on `rgba` and returns `(focal_point, focal_range)`
+/// spanning all detected faces when >1 face is found; returns `None` for 0–1 faces.
+pub fn compute_multi_face_focus(
+    rgba: &[u8],
+    src_w: usize,
+    src_h: usize,
+    depth_map: &[f32],
+    dw: usize,
+    dh: usize,
+    margin: f32,
+) -> Option<(f32, f32)> {
+    #[cfg(feature = "ai")]
+    {
+        if src_w >= 8 && src_h >= 8 {
+            if let Ok(faces) = crate::yunet::detect(rgba, src_w, src_h) {
+                if faces.len() > 1 {
+                    let api_faces: Vec<crate::api::mask::DetectedFace> = faces
+                        .iter()
+                        .map(|f| {
+                            let x = (f.x / src_w as f32).clamp(0.0, 1.0);
+                            let y = (f.y / src_h as f32).clamp(0.0, 1.0);
+                            let w = (f.w / src_w as f32).clamp(0.0, 1.0);
+                            let h = (f.h / src_h as f32).clamp(0.0, 1.0);
+                            crate::api::mask::DetectedFace {
+                                x,
+                                y,
+                                w,
+                                h,
+                                score: f.score,
+                                landmarks: vec![],
+                                cx: (x + w * 0.5).clamp(0.0, 1.0),
+                                cy: (y + h * 0.5).clamp(0.0, 1.0),
+                                rx: (w * 0.55).clamp(0.02, 0.5),
+                                ry: (h * 0.65).clamp(0.02, 0.5),
+                            }
+                        })
+                        .collect();
+                    return crate::blur::compute_group_focus_plane(
+                        depth_map, dw, dh, &api_faces, margin,
+                    );
+                }
+            }
+        }
+    }
+    let _ = (rgba, src_w, src_h, depth_map, dw, dh, margin);
+    None
 }
 
 pub fn resize_rgba_bilinear(
@@ -1570,27 +1679,7 @@ pub fn estimate_depth_map_with_plugin(
                         .segment(rgba, src_w, src_h, target_w, target_h)
                     {
                         if subj.len() == depth.len() {
-                            let mut fg_depths: Vec<f32> = subj
-                                .iter()
-                                .zip(depth.iter())
-                                .filter(|(&a, _)| a > 0.65)
-                                .map(|(_, &d)| d)
-                                .collect();
-                            if fg_depths.len() >= 16 {
-                                let mid = fg_depths.len() / 2;
-                                fg_depths.select_nth_unstable_by(mid, |a, b| {
-                                    a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
-                                });
-                                let fg_median = fg_depths[mid];
-                                for (d, &a) in depth.iter_mut().zip(subj.iter()) {
-                                    // Preserve distinct depth planes in multi-person group photos
-                                    // while keeping each subject's cohesive focal band smooth.
-                                    if a > 0.55 && (*d - fg_median).abs() < 0.18 {
-                                        let w = ((a - 0.55) / 0.45).clamp(0.0, 1.0) * 0.25;
-                                        *d = (*d * (1.0 - w) + fg_median * w).clamp(0.0, 1.0);
-                                    }
-                                }
-                            }
+                            smooth_u2netp_depth_fusion(&mut depth, &subj);
                         }
                     }
                 }
@@ -2044,5 +2133,51 @@ mod tests {
             "Lower-salience clothing (0.35 raw) must be lifted above 0.50: {clothing_score}"
         );
         assert!(bg_score < 0.15, "Background must stay near 0: {bg_score}");
+    }
+
+    #[test]
+    fn suppress_depth_outliers_removes_reflective_spike() {
+        let w = 7usize;
+        let h = 7usize;
+        let mut depth = vec![0.25f32; w * h];
+        // Isolated glossy reflection spike in the middle of the tank plane
+        depth[3 * w + 3] = 0.95;
+        let cleaned = suppress_depth_outliers(&depth, w, h);
+        assert!(
+            (cleaned[3 * w + 3] - 0.25).abs() < 0.05,
+            "isolated reflective spike should be clamped to ~0.25, got {}",
+            cleaned[3 * w + 3]
+        );
+    }
+
+    #[test]
+    fn smooth_u2netp_depth_fusion_avoids_hard_cutoff_cliff() {
+        let mut depth = vec![0.35f32; 32];
+        let mut subj = vec![0.80f32; 32];
+        // Two adjacent pixels straddling the old 0.55 cutoff with identical initial depth 0.35
+        // while foreground median is 0.20.
+        for i in 0..20 {
+            depth[i] = 0.20;
+            subj[i] = 0.90;
+        }
+        subj[20] = 0.56;
+        subj[21] = 0.54;
+        depth[20] = 0.35;
+        depth[21] = 0.35;
+        smooth_u2netp_depth_fusion(&mut depth, &subj);
+        let cliff = (depth[20] - depth[21]).abs();
+        assert!(
+            cliff < 0.01,
+            "depth transition across a=0.56/0.54 must be smooth, got cliff={cliff:.4} ({} vs {})",
+            depth[20],
+            depth[21]
+        );
+    }
+
+    #[test]
+    fn compute_multi_face_focus_returns_none_on_blank_frame() {
+        let rgba = vec![128u8; 32 * 32 * 4];
+        let depth = vec![0.4f32; 32 * 32];
+        assert!(compute_multi_face_focus(&rgba, 32, 32, &depth, 32, 32, 0.12).is_none());
     }
 }

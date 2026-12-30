@@ -36,6 +36,7 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
   String _selectedCategory = 'All';
   String _searchQuery = '';
   bool _searchOpen = false;
+  bool _gridView = false;
   bool _synced = false;
   ToolDefinition? _activePresetTool;
   double _activePresetAmount = 1.0;
@@ -209,35 +210,58 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
           child: Row(
             children: [
               Icon(Icons.movie_filter_outlined, size: 18, color: scheme.primary),
-              const SizedBox(width: 8),
-              Text(
-                'Looks & Presets',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
+              const SizedBox(width: 6),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Looks & Presets',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: ProSurface.pill(scheme, selected: true),
+                      child: Text(
+                        '${allItems.length}',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: ProSurface.pill(scheme, selected: true),
-                child: Text(
-                  '${allItems.length}',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: scheme.primary,
-                  ),
+              IconButton(
+                key: const Key('preset-layout-toggle'),
+                icon: Icon(
+                  _gridView ? Icons.view_carousel_outlined : Icons.grid_view_rounded,
+                  size: 18,
                 ),
+                tooltip: _gridView ? 'Filmstrip View' : 'Grid View',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                onPressed: () => setState(() => _gridView = !_gridView),
               ),
-              const Spacer(),
               IconButton(
                 key: const Key('preset-save-custom-btn'),
                 icon: const Icon(Icons.bookmark_add_outlined, size: 18),
                 tooltip: 'Save Current Look',
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 onPressed: () => _saveCurrentLook(context, ref),
               ),
               IconButton(
@@ -245,6 +269,8 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 icon: Icon(_searchOpen ? Icons.close : Icons.search, size: 18),
                 tooltip: 'Search Presets',
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 onPressed: () {
                   setState(() {
                     _searchOpen = !_searchOpen;
@@ -257,6 +283,8 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 icon: const Icon(Icons.colorize_outlined, size: 18),
                 tooltip: 'Steal Look from Photo',
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 onPressed: () => _stealLookFromPhoto(context, ref),
               ),
               IconButton(
@@ -264,6 +292,8 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
                 icon: const Icon(Icons.qr_code_scanner, size: 18),
                 tooltip: 'Scan QR Look',
                 visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 onPressed: () => showAppSheet(context, const LooksSheet()),
               ),
             ],
@@ -396,20 +426,67 @@ class _LooksPresetsPanelState extends ConsumerState<LooksPresetsPanel> {
               ),
             ),
           ),
-        // Horizontal film scroll view
+        // Responsive film scroll view / desktop & foldable grid view
         Expanded(
           child: allItems.isNotEmpty
-              ? ListView.builder(
-                  key: const Key('preset-filmstrip-list'),
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(Insets.md, Insets.xs, Insets.md, Insets.sm),
-                  itemCount: allItems.length,
-                  itemBuilder: (context, idx) {
-                    final item = allItems[idx];
-                    return _PresetStripItem(
-                      item: item,
-                      notifier: notifier,
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (_gridView) {
+                      final maxExtent = constraints.maxWidth >= 840
+                          ? 172.0
+                          : (constraints.maxWidth >= 560 ? 152.0 : 138.0);
+                      return GridView.builder(
+                        key: const Key('preset-responsive-grid'),
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(
+                          Insets.md,
+                          Insets.xs,
+                          Insets.md,
+                          Insets.sm,
+                        ),
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: maxExtent,
+                          mainAxisSpacing: Insets.sm,
+                          crossAxisSpacing: Insets.sm,
+                          childAspectRatio: 0.86,
+                        ),
+                        itemCount: allItems.length,
+                        itemBuilder: (context, idx) => _PresetStripItem(
+                          item: allItems[idx],
+                          notifier: notifier,
+                          inGrid: true,
+                        ),
+                      );
+                    }
+                    final baseCardWidth = constraints.maxWidth >= 840
+                        ? 172.0
+                        : (constraints.maxWidth >= 560 ? 148.0 : 118.0);
+                    final heightFit = (constraints.maxHeight * 0.78).clamp(
+                      104.0,
+                      176.0,
+                    );
+                    final cardWidth = constraints.maxHeight < 260
+                        ? heightFit
+                        : baseCardWidth;
+                    return ListView.builder(
+                      key: const Key('preset-filmstrip-list'),
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.md,
+                        Insets.xs,
+                        Insets.md,
+                        Insets.sm,
+                      ),
+                      itemCount: allItems.length,
+                      itemBuilder: (context, idx) {
+                        final item = allItems[idx];
+                        return _PresetStripItem(
+                          item: item,
+                          notifier: notifier,
+                          cardWidth: cardWidth,
+                        );
+                      },
                     );
                   },
                 )
@@ -636,10 +713,14 @@ class _PresetStripItem extends ConsumerWidget {
   const _PresetStripItem({
     required this.item,
     required this.notifier,
+    this.cardWidth = 140,
+    this.inGrid = false,
   });
 
   final _PresetItem item;
   final RecipeController notifier;
+  final double cardWidth;
+  final bool inGrid;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -662,8 +743,8 @@ class _PresetStripItem extends ConsumerWidget {
         );
       },
       child: Container(
-        width: 140,
-        margin: const EdgeInsets.only(right: Insets.sm),
+        width: inGrid ? null : cardWidth,
+        margin: inGrid ? EdgeInsets.zero : const EdgeInsets.only(right: Insets.sm),
         decoration: BoxDecoration(
           color: scheme.surfaceContainer,
           borderRadius: BorderRadius.circular(Radii.md),

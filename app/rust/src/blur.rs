@@ -167,10 +167,14 @@ pub fn circle_of_confusion(depth: f32, focal_point: f32, focal_range: f32, amoun
     };
 
     let aperture = amount;
+    // Attenuate near-field (inv_z > inv_focus) CoC because 1/z steepens
+    // hyperbolically toward z -> 0, preventing near foreground objects from
+    // smearing into mush while preserving creamy far-field bokeh.
+    let near_attenuation = if inv_z > inv_focus { 0.24 } else { 1.0 };
     // Calibrated so CoC ramps smoothly across the full 0.0..1.0 slider range
     // instead of saturating to 1.0 at low aperture settings.
     let base_scale = 0.45;
-    let defocus_coc = aperture * delta_diopter * base_scale * (1.0 + falloff);
+    let defocus_coc = aperture * delta_diopter * base_scale * near_attenuation * (1.0 + falloff);
 
     // Diffraction: f/1.2..f/22 mapped from amount; small but nonzero at high f-numbers.
     let f_number = 22.0 * (1.0 - amount.clamp(0.0, 1.0)) + 1.2;
@@ -498,6 +502,63 @@ pub fn fuse_face_depth_plateau(
     }
 }
 
+/// Computes `(focal_point, focal_range)` for multi-person group portraits (>1 face).
+///
+/// Finds the 5x5 median depth of each valid face box to determine `min_face_depth`
+/// and `max_face_depth`, returning `((min + max) / 2.0, (max - min) + margin)`.
+/// Returns `None` when 0 or 1 faces are provided so single-face lock is preserved.
+pub fn compute_group_focus_plane(
+    depth_map: &[f32],
+    w: usize,
+    h: usize,
+    faces: &[crate::api::mask::DetectedFace],
+    margin: f32,
+) -> Option<(f32, f32)> {
+    if w == 0 || h == 0 || depth_map.len() != w * h || faces.len() <= 1 {
+        return None;
+    }
+
+    let mut min_depth = f32::INFINITY;
+    let mut max_depth = f32::NEG_INFINITY;
+    let mut valid_count = 0usize;
+
+    for face in faces {
+        if !face.cx.is_finite() || !face.cy.is_finite() {
+            continue;
+        }
+        let px = (face.cx.clamp(0.0, 1.0) * (w - 1) as f32).round() as isize;
+        let py = (face.cy.clamp(0.0, 1.0) * (h - 1) as f32).round() as isize;
+
+        let mut face_depths = Vec::with_capacity(25);
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                let sx = (px + dx).clamp(0, (w - 1) as isize) as usize;
+                let sy = (py + dy).clamp(0, (h - 1) as isize) as usize;
+                let d = depth_map[sy * w + sx];
+                if d.is_finite() {
+                    face_depths.push(d.clamp(0.0, 1.0));
+                }
+            }
+        }
+        if face_depths.is_empty() {
+            continue;
+        }
+        face_depths.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let med = face_depths[face_depths.len() / 2];
+        min_depth = min_depth.min(med);
+        max_depth = max_depth.max(med);
+        valid_count += 1;
+    }
+
+    if valid_count <= 1 {
+        return None;
+    }
+
+    let focal_point = ((min_depth + max_depth) * 0.5).clamp(0.0, 1.0);
+    let focal_range = ((max_depth - min_depth) + margin.max(0.0)).clamp(0.08, 0.75);
+    Some((focal_point, focal_range))
+}
+
 /// Applies depth-guided lens blur with synthetic bokeh.
 ///
 /// `sample_count` controls the bokeh kernel size: use 12 during interactive
@@ -662,7 +723,8 @@ fn apply_lens_blur_inner(
         generate_synthetic_depth_map(w, h, params.focal_point)
     };
     if depth_map.is_some() && w * h <= 4_000_000 {
-        depth_buffer = refine_depth_joint_bilateral(&depth_buffer, rgba, w, h);
+        let cleaned = crate::ml::suppress_depth_outliers(&depth_buffer, w, h);
+        depth_buffer = refine_depth_joint_bilateral(&cleaned, rgba, w, h);
     }
 
     // Adaptive depth-edge threshold: computed from 2nd and 98th percentile depth spread
@@ -915,10 +977,11 @@ fn apply_lens_blur_inner(
                         let s_y = ny as usize;
                         let sample_depth = depth_buffer[s_y * w + s_x];
                         // Occlusion-aware gather: asymmetric depth weighting prevents background-to-foreground
-                        // bleed, eliminates sharp halos, and permits foreground out-of-focus bokeh bleed.
+                        // bleed, eliminates sharp halos, and prevents sharp foreground edges from bleeding outward.
                         let depth_delta = sample_depth - pixel_depth;
                         let edge_lo = depth_edge_threshold * 0.45;
                         let edge_hi = depth_edge_threshold * 1.35;
+                        let mut sample_coc_for_mip = 0.0f32;
                         let depth_weight = if depth_delta >= edge_hi {
                             // Sample is in the distant background behind this pixel.
                             // Background cannot bleed forward over foreground or in-focus subjects.
@@ -928,7 +991,7 @@ fn apply_lens_blur_inner(
                             let t = ((depth_delta - edge_lo) / (edge_hi - edge_lo).max(1e-5))
                                 .clamp(0.0, 1.0);
                             let smooth = 1.0 - t * t * (3.0 - 2.0 * t);
-                            if is_sharp {
+                            if is_sharp || effective_coc <= 0.08 {
                                 if sample.dx == 0.0 && sample.dy == 0.0 {
                                     1.0f32
                                 } else {
@@ -939,21 +1002,29 @@ fn apply_lens_blur_inner(
                             }
                         } else if depth_delta < -depth_edge_threshold {
                             // Sample is in the foreground in front of this pixel.
-                            // Bleeds naturally over this pixel (even if this pixel is sharp in-focus!)
+                            // Only out-of-focus foreground samples may bleed; sharp in-focus
+                            // foreground edges (e.g. handlebar/mirror) must not bleed outward.
                             let sample_coc = circle_of_confusion(
                                 sample_depth,
                                 params.focal_point,
                                 params.focal_range,
                                 params.amount,
                             );
-                            let sample_r = (sample_coc * max_radius).max(1.0);
-                            let dist = ((sample.dx * kernel_r).powi(2)
-                                + (sample.dy * kernel_r).powi(2))
-                            .sqrt();
-                            if sample_r >= dist && sample_r > 0.0 {
-                                ((sample_r - dist) / sample_r).clamp(0.0, 1.0)
-                            } else {
+                            sample_coc_for_mip = sample_coc;
+                            if sample_coc <= 1e-3 {
                                 0.0f32
+                            } else {
+                                let sample_r = (sample_coc * max_radius).max(1.0);
+                                let dist = ((sample.dx * kernel_r).powi(2)
+                                    + (sample.dy * kernel_r).powi(2))
+                                .sqrt();
+                                if sample_r >= dist && sample_r > 0.0 {
+                                    let cliff_atten =
+                                        (depth_edge_threshold / (-depth_delta)).clamp(0.25, 1.0);
+                                    ((sample_r - dist) / sample_r).clamp(0.0, 1.0) * cliff_atten
+                                } else {
+                                    0.0f32
+                                }
                             }
                         } else {
                             // Sample is in the same focal plane as this pixel
@@ -972,28 +1043,30 @@ fn apply_lens_blur_inner(
                             continue;
                         }
 
-                        let (mut sr, mut sg, mut sb) =
-                            if kernel_r >= 10.0 && depth_delta <= -depth_edge_threshold {
-                                if let Some((ref half, hw, hh)) = half_rgba.as_ref() {
-                                    let hsx = (s_x / 2).min(hw - 1);
-                                    let hsy = (s_y / 2).min(hh - 1);
-                                    let h_idx = (hsy * hw + hsx) * 4;
-                                    (
-                                        crate::color::srgb_u8_to_linear(half[h_idx]),
-                                        crate::color::srgb_u8_to_linear(half[h_idx + 1]),
-                                        crate::color::srgb_u8_to_linear(half[h_idx + 2]),
-                                    )
-                                } else {
-                                    let s_idx = (s_y * w + s_x) * 4;
-                                    (
-                                        crate::color::srgb_u8_to_linear(rgba[s_idx]),
-                                        crate::color::srgb_u8_to_linear(rgba[s_idx + 1]),
-                                        crate::color::srgb_u8_to_linear(rgba[s_idx + 2]),
-                                    )
-                                }
+                        let (mut sr, mut sg, mut sb) = if kernel_r >= 10.0
+                            && depth_delta <= -depth_edge_threshold
+                            && sample_coc_for_mip > 0.15
+                        {
+                            if let Some((ref half, hw, hh)) = half_rgba.as_ref() {
+                                let hsx = (s_x / 2).min(hw - 1);
+                                let hsy = (s_y / 2).min(hh - 1);
+                                let h_idx = (hsy * hw + hsx) * 4;
+                                (
+                                    crate::color::srgb_u8_to_linear(half[h_idx]),
+                                    crate::color::srgb_u8_to_linear(half[h_idx + 1]),
+                                    crate::color::srgb_u8_to_linear(half[h_idx + 2]),
+                                )
                             } else {
-                                sample_linear_bilinear(rgba, w, h, fx, fy)
-                            };
+                                let s_idx = (s_y * w + s_x) * 4;
+                                (
+                                    crate::color::srgb_u8_to_linear(rgba[s_idx]),
+                                    crate::color::srgb_u8_to_linear(rgba[s_idx + 1]),
+                                    crate::color::srgb_u8_to_linear(rgba[s_idx + 2]),
+                                )
+                            }
+                        } else {
+                            sample_linear_bilinear(rgba, w, h, fx, fy)
+                        };
 
                         // Specular highlight boost: smooth knee above 72% of p99_luma for creamy telephoto bokeh discs
                         if params.bokeh_boost > 0.0 {
@@ -2066,5 +2139,120 @@ mod tests {
         // Strong color edge between col 3 and col 4 must keep foreground (0.1) and background (0.9) separated.
         assert!(refined[3 * w + 3] < 0.2);
         assert!(refined[3 * w + 4] > 0.8);
+    }
+
+    #[test]
+    fn sharp_foreground_vs_background_edge_has_zero_dark_bleed() {
+        let w = 48usize;
+        let h = 48usize;
+        let mut rgba = vec![0u8; w * h * 4];
+        let mut depth = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                let is_fg = x < 24;
+                let c = if is_fg { 15u8 } else { 235u8 };
+                rgba[i * 4] = c;
+                rgba[i * 4 + 1] = c;
+                rgba[i * 4 + 2] = c;
+                rgba[i * 4 + 3] = 255;
+                depth[i] = if is_fg { 0.25 } else { 0.90 };
+            }
+        }
+        let params = LensBlurParams {
+            enabled: true,
+            amount: 0.95,
+            focal_point: 0.25,
+            focal_range: 0.20,
+            bokeh_shape: BokehShape::Circle,
+            bokeh_boost: 0.0,
+            background_blur: false,
+            sample_count: 36,
+        };
+        let out = apply_lens_blur(&rgba, w, h, params, Some(&depth));
+        // Background pixels just outside the sharp dark foreground edge must not get dark-haloed.
+        for x in 25..30 {
+            let r = out[(24 * w + x) * 4];
+            assert!(
+                r >= 225,
+                "dark foreground bled into bright background at x={x}: R={r}"
+            );
+        }
+        // Foreground pixels just inside the edge must stay dark and sharp.
+        for x in 20..23 {
+            let r = out[(24 * w + x) * 4];
+            assert!(
+                r <= 25,
+                "bright background bled onto dark foreground at x={x}: R={r}"
+            );
+        }
+    }
+
+    #[test]
+    fn near_field_coc_is_attenuated_compared_to_far_field_coc() {
+        let focal_point = 0.45;
+        let focal_range = 0.20;
+        let amount = 0.80;
+        let coc_near = circle_of_confusion(0.20, focal_point, focal_range, amount);
+        let coc_far = circle_of_confusion(0.70, focal_point, focal_range, amount);
+        assert!(coc_near > 0.0, "near out-of-focus plane should still blur");
+        assert!(
+            coc_near < coc_far,
+            "near-field CoC ({coc_near:.4}) should be gentler than equal-offset far-field CoC ({coc_far:.4})"
+        );
+    }
+
+    #[test]
+    fn compute_group_focus_plane_spans_multi_face_depths_and_preserves_single_face() {
+        let w = 32usize;
+        let h = 32usize;
+        let mut depth_map = vec![0.90f32; w * h];
+        // Face 1 at depth 0.25 (left), Face 2 at depth 0.45 (right)
+        for y in 8..16 {
+            for x in 4..12 {
+                depth_map[y * w + x] = 0.25;
+            }
+            for x in 20..28 {
+                depth_map[y * w + x] = 0.45;
+            }
+        }
+
+        let face1 = crate::api::mask::DetectedFace {
+            x: 4.0 / 32.0,
+            y: 8.0 / 32.0,
+            w: 8.0 / 32.0,
+            h: 8.0 / 32.0,
+            score: 0.95,
+            landmarks: vec![],
+            cx: 8.0 / 32.0,
+            cy: 12.0 / 32.0,
+            rx: 0.14,
+            ry: 0.16,
+        };
+        let face2 = crate::api::mask::DetectedFace {
+            x: 20.0 / 32.0,
+            y: 8.0 / 32.0,
+            w: 8.0 / 32.0,
+            h: 8.0 / 32.0,
+            score: 0.92,
+            landmarks: vec![],
+            cx: 24.0 / 32.0,
+            cy: 12.0 / 32.0,
+            rx: 0.14,
+            ry: 0.16,
+        };
+
+        // Single face -> None (preserves single-face lock path)
+        assert!(
+            compute_group_focus_plane(&depth_map, w, h, std::slice::from_ref(&face1), 0.12)
+                .is_none()
+        );
+
+        // Multi-face -> midpoint (0.35), range (0.20 + 0.12 = 0.32)
+        let (focal_point, focal_range) =
+            compute_group_focus_plane(&depth_map, w, h, &[face1, face2], 0.12)
+                .expect("multi-face focus plane");
+        assert!((focal_point - 0.35).abs() < 1e-3, "got {focal_point}");
+        assert!((focal_range - 0.32).abs() < 1e-3, "got {focal_range}");
     }
 }

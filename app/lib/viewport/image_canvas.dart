@@ -48,6 +48,7 @@ import 'split_compare.dart';
 import 'exposure_assist.dart';
 import 'canvas_transform.dart';
 import 'canvas_painter.dart';
+import 'depth_visualizer_overlay.dart';
 import 'focus_ring.dart';
 import 'exif_orientation.dart';
 import 'live_warp.dart';
@@ -1970,68 +1971,76 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                   final effectiveMaskBlend = zoneMask.isTargeting
                       ? 1.0
                       : math.max(_maskPeek.value, rubyPeeks ? 0.85 : 0.0);
-                  return PreviewSurface(
-                    // Issue #54 / Flaw 22: actually display the texture Rust is
-                    // writing into; assist modes (zebras, wiper, split compare, soft proof)
-                    // composite as overlays without dropping zero-copy texture.
-                    textureId: effectiveUseTexture ? _textureId : null,
-                    zebraActive: exposureAssist.isActive,
-                    zebraMode: exposureAssist.mode,
-                    zebraTime: _zebraTicker.value * 1.0,
-                    zebraHigh: exposureAssist.zebraHigh,
-                    zebraLow: exposureAssist.zebraLow,
-                    wiperActive: wiper.isActive,
-                    wiperPosition: wiper.position,
-                    wiperOrientation: wiper.orientation,
-                    splitCompareActive: splitCompare.isEnabled,
-                    splitCompareOrientation: splitCompare.orientation,
-                    softProofActive: softProof.enabled,
-                    softProof: softProof,
-                    zoneTargeting: zoneMask.isTargeting,
-                    compareSource: compareSource,
-                    fallback: (_) {
-                      if (lut == null) {
-                        return SizedBox.fromSize(
-                          size: fitted,
-                          child: RawImage(
-                            image: proxySource,
-                            fit: BoxFit.contain,
-                          ),
-                        );
-                      }
-                      return CustomPaint(
-                        size: fitted,
-                        painter: CanvasPainter(
-                          shader: fragShader,
-                          source: proxySource,
-                          compareSource: compareSource,
-                          // Only ever built when `!zeroCopy`, where the
-                          // placeholder gate proved the LUT exists.
-                          lut: lut,
-                          lutSize: _activeLutSize.toDouble(),
-                          dst: Offset.zero & fitted,
-                          blend: _compare.value,
-                          maskBlend: effectiveMaskBlend,
-                          zoneLo: zLo,
-                          zoneHi: zHi,
-                          wiperActive: wiper.isActive,
-                          wiperPosition: wiper.position,
-                          wiperOrientation: wiper.orientation,
-                          splitCompareActive: splitCompare.isEnabled,
-                          splitCompareOrientation: splitCompare.orientation,
-                          zebraMode: exposureAssist.mode,
-                          time: _zebraTicker.value * 1.0,
-                          zebraHigh: exposureAssist.zebraHigh,
-                          zebraLow: exposureAssist.zebraLow,
-                          softProof: softProof,
-                          tiles: tiles,
-                          compareRotation: useSnapshotCompare ? 0 : activeRecipe.rotation,
-                          compareFlipH: useSnapshotCompare ? false : activeRecipe.flipH,
-                          compareFlipV: useSnapshotCompare ? false : activeRecipe.flipV,
-                          compareCrop: useSnapshotCompare ? fullCrop : activeRecipe.crop,
-                        ),
-                      );
-                    },
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PreviewSurface(
+                        // Issue #54 / Flaw 22: actually display the texture Rust is
+                        // writing into; assist modes (zebras, wiper, split compare, soft proof)
+                        // composite as overlays without dropping zero-copy texture.
+                        textureId: effectiveUseTexture ? _textureId : null,
+                        zebraActive: exposureAssist.isActive,
+                        zebraMode: exposureAssist.mode,
+                        zebraTime: _zebraTicker.value * 1.0,
+                        zebraHigh: exposureAssist.zebraHigh,
+                        zebraLow: exposureAssist.zebraLow,
+                        wiperActive: wiper.isActive,
+                        wiperPosition: wiper.position,
+                        wiperOrientation: wiper.orientation,
+                        splitCompareActive: splitCompare.isEnabled,
+                        splitCompareOrientation: splitCompare.orientation,
+                        softProofActive: softProof.enabled,
+                        softProof: softProof,
+                        zoneTargeting: zoneMask.isTargeting,
+                        compareSource: compareSource,
+                        fallback: (_) {
+                          if (lut == null) {
+                            return SizedBox.fromSize(
+                              size: fitted,
+                              child: RawImage(
+                                image: proxySource,
+                                fit: BoxFit.contain,
+                              ),
+                            );
+                          }
+                          return CustomPaint(
+                            size: fitted,
+                            painter: CanvasPainter(
+                              shader: fragShader,
+                              source: proxySource,
+                              compareSource: compareSource,
+                              // Only ever built when `!zeroCopy`, where the
+                              // placeholder gate proved the LUT exists.
+                              lut: lut,
+                              lutSize: _activeLutSize.toDouble(),
+                              dst: Offset.zero & fitted,
+                              blend: _compare.value,
+                              maskBlend: effectiveMaskBlend,
+                              zoneLo: zLo,
+                              zoneHi: zHi,
+                              wiperActive: wiper.isActive,
+                              wiperPosition: wiper.position,
+                              wiperOrientation: wiper.orientation,
+                              splitCompareActive: splitCompare.isEnabled,
+                              splitCompareOrientation: splitCompare.orientation,
+                              zebraMode: exposureAssist.mode,
+                              time: _zebraTicker.value * 1.0,
+                              zebraHigh: exposureAssist.zebraHigh,
+                              zebraLow: exposureAssist.zebraLow,
+                              softProof: softProof,
+                              tiles: tiles,
+                              compareRotation: useSnapshotCompare ? 0 : activeRecipe.rotation,
+                              compareFlipH: useSnapshotCompare ? false : activeRecipe.flipH,
+                              compareFlipV: useSnapshotCompare ? false : activeRecipe.flipV,
+                              compareCrop: useSnapshotCompare ? fullCrop : activeRecipe.crop,
+                            ),
+                          );
+                        },
+                      ),
+                      const Positioned.fill(
+                        child: DepthVisualizerOverlay(),
+                      ),
+                    ],
                   );
                 },
               ),
