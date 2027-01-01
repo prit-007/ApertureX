@@ -20,6 +20,7 @@ import '../../settings/ai_consent.dart';
 import '../../src/rust/api/mask.dart' as rust_mask;
 import '../../edit/node_editor.dart' show nodeEditorProvider;
 import '../edit_activity.dart';
+import 'focus_range_bar.dart';
 import 'mask_controls.dart';
 import 'parameter_control.dart';
 import 'pro_controls.dart';
@@ -136,29 +137,61 @@ class BlurControls extends ConsumerWidget {
                       ),
                       Consumer(
                         builder: (context, ref, _) {
+                          final pinning = ref.watch(
+                            lensBlurControllerProvider
+                                .select((s) => s.pinSecondPersonMode),
+                          );
+                          return FilterChip(
+                            key: const Key('blur-pin-second-person'),
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(Icons.group_add_outlined, size: 14),
+                            label: Text(
+                              pinning ? 'Tap 2nd Face…' : 'Pin 2nd Person',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            selected: pinning,
+                            onSelected: (val) => ref
+                                .read(lensBlurControllerProvider.notifier)
+                                .togglePinSecondPerson(val),
+                          );
+                        },
+                      ),
+                      Consumer(
+                        builder: (context, ref, _) {
                           final confidence = ref.watch(
                             lensBlurControllerProvider.select((s) => s.depthConfidence),
                           );
                           if (confidence <= 0.0) return const SizedBox.shrink();
                           final isLow = confidence < 0.35;
-                          return Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                isLow ? Icons.warning_amber_rounded : Icons.auto_awesome,
-                                size: 13,
-                                color: isLow
-                                    ? Theme.of(context).colorScheme.error
-                                    : Theme.of(context).colorScheme.primary,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                isLow
-                                    ? AppStrings.of(context).blurConfidenceLow
-                                    : AppStrings.of(context).blurConfidenceReliable((confidence * 100).round()),
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
-                              ),
-                            ],
+                          return Tooltip(
+                            triggerMode: TooltipTriggerMode.tap,
+                            message:
+                                'Depth confidence based on scene contrast & subject separation; use Refine Brush if edges look soft.',
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isLow ? Icons.warning_amber_rounded : Icons.auto_awesome,
+                                  size: 13,
+                                  color: isLow
+                                      ? Theme.of(context).colorScheme.error
+                                      : Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  isLow
+                                      ? AppStrings.of(context).blurConfidenceLow
+                                      : AppStrings.of(context).blurConfidenceReliable((confidence * 100).round()),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.info_outline,
+                                  size: 12,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -229,6 +262,7 @@ class BlurControls extends ConsumerWidget {
                   },
                 ),
                 const _ParamPad(Parameter.blurAmount),
+                const FocusRangeBar(),
                 const _ParamPad(Parameter.blurFocalPoint),
                 const _ParamPad(Parameter.blurFocalRange),
               ],
