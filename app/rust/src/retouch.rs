@@ -1,9 +1,17 @@
-//! Retouching engine: Clone Stamp and Seamless Healing Brush.
+//! Retouching engine: Clone Stamp, Poisson Seamless Healing, Frequency-Separation
+//! Skin Smooth, Oklab-Targeted Eye/Teeth Retouch, and Content-Aware Fill.
 //!
-//! Non-destructive parametric patch repair:
+//! Non-destructive parametric patch & freehand polyline stroke repair:
 //! - `Clone`: Direct feathered copy from source to target.
-//! - `Heal`: Poisson/Laplacian gradient blending transferring source texture
-//!   while smoothly matching target boundary illumination and chrominance.
+//! - `Heal` / `Remove`: Linear-RGB Red-Black Gauss-Seidel SOR Poisson solver
+//!   ($\nabla^2 f = \nabla^2 S$ inside $\Omega$, $f|_{\partial \Omega} = T|_{\partial \Omega}$).
+//! - `SkinSmooth`: Guided-filter frequency separation in linear RGB preserving
+//!   high-frequency pores/micro-texture while smoothing low-frequency blotches.
+//! - `EyeBrighten` / `TeethWhiten`: Oklab chroma/luminance-gated portrait retouch.
+//! - `Fill`: Neural LaMa inpainting with PatchMatch fallback over polyline masks.
+
+use crate::color::{linear_to_srgb, oklab_to_srgb, srgb_to_linear, srgb_to_oklab};
+use crate::spatial::guided_filter_channel;
 
 /// Mode of retouching.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,8 +25,8 @@ pub enum RetouchMode {
     Fill,
 }
 
-/// A single retouch patch (normalized coordinates `0..1`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A single retouch patch or freehand polyline stroke (normalized coordinates `0..1`).
+#[derive(Clone, Debug, PartialEq)]
 pub struct RetouchPatch {
     pub target_x: f32,
     pub target_y: f32,
@@ -28,6 +36,9 @@ pub struct RetouchPatch {
     pub feather: f32,
     pub opacity: f32,
     pub mode: RetouchMode,
+    /// Optional polyline stroke vertices in normalized `[0..1]` space.
+    /// When empty, `(target_x, target_y)` is evaluated as a single circular spot.
+    pub points: Vec<(f32, f32)>,
 }
 
 /// Bilinear channel sample with clamp.
@@ -63,13 +74,360 @@ fn feather_weight(d: f32, r: f32, feather: f32, opacity: f32) -> f32 {
         1.0
     } else {
         let f = (d - r_in) / (r - r_in);
-        // Smooth Hermite cubic interpolation
         1.0 - (f * f * (3.0 - 2.0 * f))
     };
     (t * opacity.clamp(0.0, 1.0)).clamp(0.0, 1.0)
 }
 
-/// Applies a single retouch patch onto the RGBA image.
+/// Returns the patch vertices in pixel coordinates (`[(px, py), ...]`).
+fn patch_points_px(patch: &RetouchPatch, w: usize, h: usize) -> Vec<(f32, f32)> {
+    let wf = (w - 1) as f32;
+    let hf = (h - 1) as f32;
+    if patch.points.is_empty() {
+        vec![(patch.target_x * wf, patch.target_y * hf)]
+    } else {
+        patch
+            .points
+            .iter()
+            .map(|&(nx, ny)| (nx * wf, ny * hf))
+            .collect()
+    }
+}
+
+/// Minimum Euclidean distance from `(px, py)` to the polyline `pts` (capsule SDF).
+#[inline]
+fn dist_to_polyline_px(px: f32, py: f32, pts: &[(f32, f32)]) -> f32 {
+    if pts.is_empty() {
+        return f32::MAX;
+    }
+    if pts.len() == 1 {
+        let dx = px - pts[0].0;
+        let dy = py - pts[0].1;
+        return (dx * dx + dy * dy).sqrt();
+    }
+    let mut min_d2 = f32::MAX;
+    for seg in pts.windows(2) {
+        let (ax, ay) = seg[0];
+        let (bx, by) = seg[1];
+        let abx = bx - ax;
+        let aby = by - ay;
+        let len2 = abx * abx + aby * aby;
+        let d2 = if len2 <= 1e-8 {
+            (px - ax) * (px - ax) + (py - ay) * (py - ay)
+        } else {
+            let t = (((px - ax) * abx + (py - ay) * aby) / len2).clamp(0.0, 1.0);
+            let cx = ax + t * abx;
+            let cy = ay + t * aby;
+            (px - cx) * (px - cx) + (py - cy) * (py - cy)
+        };
+        if d2 < min_d2 {
+            min_d2 = d2;
+        }
+    }
+    min_d2.sqrt()
+}
+
+/// Computes the clamped ROI bounding box `(x0, y0, x1, y1)` for a patch + radius.
+fn patch_roi_bounds(
+    pts_px: &[(f32, f32)],
+    r_px: f32,
+    w: usize,
+    h: usize,
+    pad: f32,
+) -> (usize, usize, usize, usize) {
+    let mut min_x = f32::MAX;
+    let mut max_x = f32::MIN;
+    let mut min_y = f32::MAX;
+    let mut max_y = f32::MIN;
+    for &(x, y) in pts_px {
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let reach = r_px + pad;
+    let x0 = (min_x - reach).floor().max(0.0) as usize;
+    let x1 = (max_x + reach).ceil().min((w - 1) as f32) as usize;
+    let y0 = (min_y - reach).floor().max(0.0) as usize;
+    let y1 = (max_y + reach).ceil().min((h - 1) as f32) as usize;
+    (x0, y0, x1, y1)
+}
+
+/// Solves $\nabla^2 f = \nabla^2 S$ inside `inside` mask with Dirichlet boundary
+/// $f|_{\partial \Omega} = T|_{\partial \Omega}$ via Red-Black Gauss-Seidel SOR.
+#[allow(clippy::too_many_arguments)]
+fn apply_poisson_heal(
+    rgba: &mut [u8],
+    w: usize,
+    h: usize,
+    pts_px: &[(f32, f32)],
+    r_px: f32,
+    patch: &RetouchPatch,
+    dx: f32,
+    dy: f32,
+) {
+    // Include a 1px boundary ring outside r_px so Dirichlet values sit on clean target pixels.
+    let (x0, y0, x1, y1) = patch_roi_bounds(pts_px, r_px, w, h, 2.0);
+    let rw = x1.saturating_sub(x0) + 1;
+    let rh = y1.saturating_sub(y0) + 1;
+    if rw < 3 || rh < 3 {
+        return;
+    }
+
+    let n = rw * rh;
+    let mut target_lin = vec![[0.0f32; 3]; n];
+    let mut source_lin = vec![[0.0f32; 3]; n];
+    let mut weights = vec![0.0f32; n];
+    let mut inside = vec![false; n];
+
+    for ly in 0..rh {
+        let gy = y0 + ly;
+        let py = gy as f32;
+        for lx in 0..rw {
+            let gx = x0 + lx;
+            let px = gx as f32;
+            let li = ly * rw + lx;
+            let gi = (gy * w + gx) * 4;
+
+            target_lin[li] = [
+                srgb_to_linear(rgba[gi] as f32 / 255.0),
+                srgb_to_linear(rgba[gi + 1] as f32 / 255.0),
+                srgb_to_linear(rgba[gi + 2] as f32 / 255.0),
+            ];
+            let sr = sample_channel_bilinear(rgba, w, h, px + dx, py + dy, 0) / 255.0;
+            let sg = sample_channel_bilinear(rgba, w, h, px + dx, py + dy, 1) / 255.0;
+            let sb = sample_channel_bilinear(rgba, w, h, px + dx, py + dy, 2) / 255.0;
+            source_lin[li] = [srgb_to_linear(sr), srgb_to_linear(sg), srgb_to_linear(sb)];
+
+            let dist = dist_to_polyline_px(px, py, pts_px);
+            let w_val = feather_weight(dist, r_px, patch.feather, patch.opacity);
+            weights[li] = w_val;
+            if dist < r_px && lx > 0 && lx + 1 < rw && ly > 0 && ly + 1 < rh {
+                inside[li] = true;
+            }
+        }
+    }
+
+    // Precompute guidance divergence div(grad S) = 4*S(c) - S(N) - S(S) - S(W) - S(E).
+    let mut div_s = vec![[0.0f32; 3]; n];
+    for ly in 1..(rh - 1) {
+        for lx in 1..(rw - 1) {
+            let li = ly * rw + lx;
+            if !inside[li] {
+                continue;
+            }
+            let c = source_lin[li];
+            let l = source_lin[li - 1];
+            let r = source_lin[li + 1];
+            let u = source_lin[li - rw];
+            let d = source_lin[li + rw];
+            for ch in 0..3 {
+                div_s[li][ch] = 4.0 * c[ch] - l[ch] - r[ch] - u[ch] - d[ch];
+            }
+        }
+    }
+
+    // Red-Black Gauss-Seidel with Successive Over-Relaxation (omega = 1.85).
+    let mut f = target_lin.clone();
+    const OMEGA: f32 = 1.85;
+    let iters = (rw.max(rh) / 2).clamp(36, 80);
+
+    for _ in 0..iters {
+        for color_pass in 0..2 {
+            for ly in 1..(rh - 1) {
+                let start_lx = 1 + ((ly + color_pass) & 1);
+                let mut lx = start_lx;
+                while lx < rw - 1 {
+                    let li = ly * rw + lx;
+                    if inside[li] {
+                        let fl = f[li - 1];
+                        let fr = f[li + 1];
+                        let fu = f[li - rw];
+                        let fd = f[li + rw];
+                        let dv = div_s[li];
+                        for ch in 0..3 {
+                            let gs = 0.25 * (fl[ch] + fr[ch] + fu[ch] + fd[ch] + dv[ch]);
+                            f[li][ch] = (f[li][ch] + OMEGA * (gs - f[li][ch])).clamp(0.0, 4.0);
+                        }
+                    }
+                    lx += 2;
+                }
+            }
+        }
+    }
+
+    // Feather-blend solved membrane into target buffer.
+    for ly in 0..rh {
+        let gy = y0 + ly;
+        for lx in 0..rw {
+            let gx = x0 + lx;
+            let li = ly * rw + lx;
+            let w_val = weights[li];
+            if w_val <= 0.0 {
+                continue;
+            }
+            let gi = (gy * w + gx) * 4;
+            for ch in 0..3 {
+                let blended_lin = f[li][ch] * w_val + target_lin[li][ch] * (1.0 - w_val);
+                rgba[gi + ch] = (linear_to_srgb(blended_lin.clamp(0.0, 1.0)) * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+/// Frequency separation skin smoothing in linear RGB using guided filtering.
+fn apply_skin_smooth(
+    rgba: &mut [u8],
+    w: usize,
+    h: usize,
+    pts_px: &[(f32, f32)],
+    r_px: f32,
+    feather: f32,
+    opacity: f32,
+) {
+    let gf_radius = (r_px * 0.25).round().clamp(2.0, 12.0) as usize;
+    let (x0, y0, x1, y1) = patch_roi_bounds(pts_px, r_px, w, h, gf_radius as f32 + 2.0);
+    let rw = x1.saturating_sub(x0) + 1;
+    let rh = y1.saturating_sub(y0) + 1;
+    if rw < 3 || rh < 3 {
+        return;
+    }
+
+    let n = rw * rh;
+    let mut r_ch = vec![0.0f32; n];
+    let mut g_ch = vec![0.0f32; n];
+    let mut b_ch = vec![0.0f32; n];
+
+    for ly in 0..rh {
+        let gy = y0 + ly;
+        for lx in 0..rw {
+            let gx = x0 + lx;
+            let li = ly * rw + lx;
+            let gi = (gy * w + gx) * 4;
+            r_ch[li] = srgb_to_linear(rgba[gi] as f32 / 255.0);
+            g_ch[li] = srgb_to_linear(rgba[gi + 1] as f32 / 255.0);
+            b_ch[li] = srgb_to_linear(rgba[gi + 2] as f32 / 255.0);
+        }
+    }
+
+    // Split into low-frequency tonal base and high-frequency pore/texture detail.
+    let r_low = guided_filter_channel(&r_ch, &r_ch, rw, rh, gf_radius, 0.015);
+    let g_low = guided_filter_channel(&g_ch, &g_ch, rw, rh, gf_radius, 0.015);
+    let b_low = guided_filter_channel(&b_ch, &b_ch, rw, rh, gf_radius, 0.015);
+
+    // Smooth the low-frequency layer once more to even out blotches while preserving 82% of high detail.
+    let r_low2 = guided_filter_channel(&r_low, &r_low, rw, rh, gf_radius, 0.04);
+    let g_low2 = guided_filter_channel(&g_low, &g_low, rw, rh, gf_radius, 0.04);
+    let b_low2 = guided_filter_channel(&b_low, &b_low, rw, rh, gf_radius, 0.04);
+    const DETAIL_KEEP: f32 = 0.82;
+
+    for ly in 0..rh {
+        let gy = y0 + ly;
+        let py = gy as f32;
+        for lx in 0..rw {
+            let gx = x0 + lx;
+            let px = gx as f32;
+            let dist = dist_to_polyline_px(px, py, pts_px);
+            let w_val = feather_weight(dist, r_px, feather, opacity);
+            if w_val <= 0.0 {
+                continue;
+            }
+            let li = ly * rw + lx;
+            let gi = (gy * w + gx) * 4;
+
+            let r_freq = (r_low2[li] + (r_ch[li] - r_low[li]) * DETAIL_KEEP).clamp(0.0, 1.0);
+            let g_freq = (g_low2[li] + (g_ch[li] - g_low[li]) * DETAIL_KEEP).clamp(0.0, 1.0);
+            let b_freq = (b_low2[li] + (b_ch[li] - b_low[li]) * DETAIL_KEEP).clamp(0.0, 1.0);
+
+            let r_out = r_freq * w_val + r_ch[li] * (1.0 - w_val);
+            let g_out = g_freq * w_val + g_ch[li] * (1.0 - w_val);
+            let b_out = b_freq * w_val + b_ch[li] * (1.0 - w_val);
+
+            rgba[gi] = (linear_to_srgb(r_out) * 255.0).round().clamp(0.0, 255.0) as u8;
+            rgba[gi + 1] = (linear_to_srgb(g_out) * 255.0).round().clamp(0.0, 255.0) as u8;
+            rgba[gi + 2] = (linear_to_srgb(b_out) * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+/// Oklab-targeted Eye Brighten (luminance-gated so pupils/lashes stay black + subtle micro-contrast).
+fn apply_eye_brighten(
+    rgba: &mut [u8],
+    w: usize,
+    h: usize,
+    pts_px: &[(f32, f32)],
+    r_px: f32,
+    feather: f32,
+    opacity: f32,
+) {
+    let (x0, y0, x1, y1) = patch_roi_bounds(pts_px, r_px, w, h, 2.0);
+    let rw = x1.saturating_sub(x0) + 1;
+    let rh = y1.saturating_sub(y0) + 1;
+    if rw == 0 || rh == 0 {
+        return;
+    }
+
+    let n = rw * rh;
+    let mut lab_buf = vec![[0.0f32; 3]; n];
+    let mut l_plane = vec![0.0f32; n];
+    for ly in 0..rh {
+        let gy = y0 + ly;
+        for lx in 0..rw {
+            let gx = x0 + lx;
+            let li = ly * rw + lx;
+            let gi = (gy * w + gx) * 4;
+            let lab = srgb_to_oklab(
+                rgba[gi] as f32 / 255.0,
+                rgba[gi + 1] as f32 / 255.0,
+                rgba[gi + 2] as f32 / 255.0,
+            );
+            lab_buf[li] = lab;
+            l_plane[li] = lab[0];
+        }
+    }
+    let l_blur = if rw >= 3 && rh >= 3 {
+        guided_filter_channel(&l_plane, &l_plane, rw, rh, 2, 0.01)
+    } else {
+        l_plane.clone()
+    };
+
+    for ly in 0..rh {
+        let gy = y0 + ly;
+        let py = gy as f32;
+        for lx in 0..rw {
+            let gx = x0 + lx;
+            let px = gx as f32;
+            let dist = dist_to_polyline_px(px, py, pts_px);
+            let w_val = feather_weight(dist, r_px, feather, opacity);
+            if w_val <= 0.0 {
+                continue;
+            }
+            let li = ly * rw + lx;
+            let lab = lab_buf[li];
+            // Gate strictly on L* > 0.15 so pupils and eyelashes stay jet black.
+            let luma_gate = ((lab[0] - 0.15) / 0.15).clamp(0.0, 1.0);
+            if luma_gate <= 0.0 {
+                continue;
+            }
+            let l_high = lab[0] - l_blur[li];
+            let l_new =
+                (lab[0] + (0.10 * (1.0 - lab[0]) + 0.20 * l_high) * luma_gate).clamp(0.0, 1.0);
+            let chroma_boost = 1.0 + 0.18 * luma_gate;
+            let enhanced = oklab_to_srgb([l_new, lab[1] * chroma_boost, lab[2] * chroma_boost]);
+
+            let gi = (gy * w + gx) * 4;
+            for ch in 0..3 {
+                let orig = rgba[gi + ch] as f32 / 255.0;
+                let out_c = enhanced[ch] * w_val + orig * (1.0 - w_val);
+                rgba[gi + ch] = (out_c * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+/// Applies a single retouch patch or polyline stroke onto the RGBA image.
 pub fn apply_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
     if w == 0 || h == 0 || patch.radius <= 0.0 || patch.opacity <= 0.0 {
         return;
@@ -77,6 +435,7 @@ pub fn apply_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
 
     let min_dim = w.min(h) as f32;
     let r_px = (patch.radius * min_dim).max(1.0);
+    let pts_px = patch_points_px(patch, w, h);
     let tx = patch.target_x * (w - 1) as f32;
     let ty = patch.target_y * (h - 1) as f32;
     let sx = patch.source_x * (w - 1) as f32;
@@ -84,98 +443,66 @@ pub fn apply_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
     let dx = sx - tx;
     let dy = sy - ty;
 
-    let x0 = (tx - r_px).floor().max(0.0) as usize;
-    let x1 = (tx + r_px).ceil().min((w - 1) as f32) as usize;
-    let y0 = (ty - r_px).floor().max(0.0) as usize;
-    let y1 = (ty + r_px).ceil().min((h - 1) as f32) as usize;
-
-    // For heal mode: sample the boundary perimeter of the target and source to
-    // calculate average color offset (Laplacian membrane base).
-    let mut color_offset = [0.0f32; 3];
-    if patch.mode == RetouchMode::Heal {
-        let num_samples = 32;
-        let mut target_sum = [0.0f32; 3];
-        let mut source_sum = [0.0f32; 3];
-        let sample_r = r_px * 0.95;
-
-        for i in 0..num_samples {
-            let angle = (i as f32 / num_samples as f32) * std::f32::consts::TAU;
-            let cos_a = angle.cos();
-            let sin_a = angle.sin();
-
-            let b_tx = tx + cos_a * sample_r;
-            let b_ty = ty + sin_a * sample_r;
-            let b_sx = sx + cos_a * sample_r;
-            let b_sy = sy + sin_a * sample_r;
-
-            for c in 0..3 {
-                target_sum[c] += sample_channel_bilinear(rgba, w, h, b_tx, b_ty, c);
-                source_sum[c] += sample_channel_bilinear(rgba, w, h, b_sx, b_sy, c);
-            }
+    match patch.mode {
+        RetouchMode::Heal | RetouchMode::Remove => {
+            apply_poisson_heal(rgba, w, h, &pts_px, r_px, patch, dx, dy);
+            return;
         }
-
-        for c in 0..3 {
-            color_offset[c] = (target_sum[c] - source_sum[c]) / num_samples as f32;
+        RetouchMode::SkinSmooth => {
+            apply_skin_smooth(rgba, w, h, &pts_px, r_px, patch.feather, patch.opacity);
+            return;
         }
+        RetouchMode::EyeBrighten => {
+            apply_eye_brighten(rgba, w, h, &pts_px, r_px, patch.feather, patch.opacity);
+            return;
+        }
+        _ => {}
     }
 
-    // Blend pixels inside target disc
+    let (x0, y0, x1, y1) = patch_roi_bounds(&pts_px, r_px, w, h, 0.0);
+
     for y in y0..=y1 {
         let py = y as f32;
         for x in x0..=x1 {
             let px = x as f32;
-            let dist = ((px - tx) * (px - tx) + (py - ty) * (py - ty)).sqrt();
+            let dist = dist_to_polyline_px(px, py, &pts_px);
             let w_val = feather_weight(dist, r_px, patch.feather, patch.opacity);
             if w_val <= 0.0 {
                 continue;
             }
 
-            let src_px = px + dx;
-            let src_py = py + dy;
-
-            let s_r = sample_channel_bilinear(rgba, w, h, src_px, src_py, 0);
-            let s_g = sample_channel_bilinear(rgba, w, h, src_px, src_py, 1);
-            let s_b = sample_channel_bilinear(rgba, w, h, src_px, src_py, 2);
-
-            let (val_r, val_g, val_b) = match patch.mode {
-                RetouchMode::Clone => (s_r, s_g, s_b),
-                RetouchMode::Heal | RetouchMode::Remove => (
-                    (s_r + color_offset[0]).clamp(0.0, 255.0),
-                    (s_g + color_offset[1]).clamp(0.0, 255.0),
-                    (s_b + color_offset[2]).clamp(0.0, 255.0),
-                ),
-                RetouchMode::Fill => (
-                    (s_r + color_offset[0]).clamp(0.0, 255.0),
-                    (s_g + color_offset[1]).clamp(0.0, 255.0),
-                    (s_b + color_offset[2]).clamp(0.0, 255.0),
-                ),
-                RetouchMode::SkinSmooth => {
-                    let luma = 0.299 * s_r + 0.587 * s_g + 0.114 * s_b;
-                    (
-                        (s_r * 0.7 + luma * 0.3).clamp(0.0, 255.0),
-                        (s_g * 0.7 + luma * 0.3).clamp(0.0, 255.0),
-                        (s_b * 0.7 + luma * 0.3).clamp(0.0, 255.0),
-                    )
-                }
-                RetouchMode::EyeBrighten => (
-                    (s_r * 1.25).clamp(0.0, 255.0),
-                    (s_g * 1.25).clamp(0.0, 255.0),
-                    (s_b * 1.25).clamp(0.0, 255.0),
-                ),
-                RetouchMode::TeethWhiten => {
-                    let luma = 0.299 * s_r + 0.587 * s_g + 0.114 * s_b;
-                    (
-                        (s_r * 0.65 + luma * 0.4).clamp(0.0, 255.0),
-                        (s_g * 0.65 + luma * 0.4).clamp(0.0, 255.0),
-                        (s_b * 0.8 + luma * 0.25).clamp(0.0, 255.0),
-                    )
-                }
-            };
-
             let idx = (y * w + x) * 4;
             let orig_r = rgba[idx] as f32;
             let orig_g = rgba[idx + 1] as f32;
             let orig_b = rgba[idx + 2] as f32;
+
+            let (val_r, val_g, val_b) = match patch.mode {
+                RetouchMode::Clone => {
+                    let src_px = px + dx;
+                    let src_py = py + dy;
+                    (
+                        sample_channel_bilinear(rgba, w, h, src_px, src_py, 0),
+                        sample_channel_bilinear(rgba, w, h, src_px, src_py, 1),
+                        sample_channel_bilinear(rgba, w, h, src_px, src_py, 2),
+                    )
+                }
+                RetouchMode::TeethWhiten => {
+                    // Oklab yellow-gated teeth whitening: target b* > 0 with low redness a*
+                    // so lips and gums remain untouched.
+                    let lab = srgb_to_oklab(orig_r / 255.0, orig_g / 255.0, orig_b / 255.0);
+                    let yellow_gate = (lab[2] / 0.04).clamp(0.0, 1.0)
+                        * (1.0 - ((lab[1] - 0.03) / 0.05).clamp(0.0, 1.0));
+                    if yellow_gate <= 0.0 {
+                        (orig_r, orig_g, orig_b)
+                    } else {
+                        let b_new = lab[2] * (1.0 - 0.65 * yellow_gate);
+                        let l_new = (lab[0] + 0.09 * yellow_gate * (1.0 - lab[0])).clamp(0.0, 1.0);
+                        let rgb = oklab_to_srgb([l_new, lab[1], b_new]);
+                        (rgb[0] * 255.0, rgb[1] * 255.0, rgb[2] * 255.0)
+                    }
+                }
+                _ => (orig_r, orig_g, orig_b),
+            };
 
             rgba[idx] = (val_r * w_val + orig_r * (1.0 - w_val))
                 .round()
@@ -190,7 +517,7 @@ pub fn apply_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
     }
 }
 
-/// Applies a slice of retouch patches onto an RGBA buffer in order.
+/// Applies a slice of retouch patches onto an RGBA image buffer in order.
 pub fn apply_retouch(rgba: &[u8], w: usize, h: usize, patches: &[RetouchPatch]) -> Vec<u8> {
     if patches.is_empty() || w == 0 || h == 0 {
         return rgba.to_vec();
@@ -213,7 +540,7 @@ pub fn apply_retouch(rgba: &[u8], w: usize, h: usize, patches: &[RetouchPatch]) 
                 patch.radius,
                 &[],
             );
-            let mut resolved = *patch;
+            let mut resolved = patch.clone();
             resolved.source_x = sx;
             resolved.source_y = sy;
             apply_patch(&mut out, w, h, &resolved);
@@ -230,12 +557,13 @@ fn apply_fill_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
     }
     let min_dim = w.min(h) as f32;
     let r_px = (patch.radius * min_dim).max(1.0);
-    let tx = patch.target_x * (w - 1) as f32;
-    let ty = patch.target_y * (h - 1) as f32;
+    let pts_px = patch_points_px(patch, w, h);
+    let (x0, y0, x1, y1) = patch_roi_bounds(&pts_px, r_px, w, h, 0.0);
+
     let mut mask = vec![0u8; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let d = ((x as f32 - tx).powi(2) + (y as f32 - ty).powi(2)).sqrt();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let d = dist_to_polyline_px(x as f32, y as f32, &pts_px);
             if d <= r_px {
                 mask[y * w + x] = 255;
             }
@@ -243,9 +571,9 @@ fn apply_fill_patch(rgba: &mut [u8], w: usize, h: usize, patch: &RetouchPatch) {
     }
     let completed = crate::ml::try_neural_inpaint(rgba, &mask, w, h)
         .unwrap_or_else(|_| crate::inpaint::complete(rgba, &mask, w, h));
-    for y in 0..h {
-        for x in 0..w {
-            let d = ((x as f32 - tx).powi(2) + (y as f32 - ty).powi(2)).sqrt();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let d = dist_to_polyline_px(x as f32, y as f32, &pts_px);
             let w_val = feather_weight(d, r_px, patch.feather, patch.opacity);
             if w_val <= 0.0 {
                 continue;
@@ -365,15 +693,17 @@ pub fn window_for_reads(
     }
     let min_dim = w.min(h) as f32;
     let r_px = (patch.radius * min_dim).ceil() as usize + 2;
-    let sy = (patch.source_y * (h - 1) as f32).round() as usize;
-    let ty = (patch.target_y * (h - 1) as f32).round() as usize;
-    let t0 = ty.saturating_sub(r_px);
-    let t1 = (ty + r_px).min(h - 1);
+    let pts = patch_points_px(patch, w, h);
+    let min_ty = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min).round() as usize;
+    let max_ty = pts.iter().map(|p| p.1).fold(f32::MIN, f32::max).round() as usize;
+    let t0 = min_ty.saturating_sub(r_px);
+    let t1 = (max_ty + r_px).min(h - 1);
     if t1 < y0 || t0 > y1 {
         return (y0, y1);
     }
-    let s0 = sy.saturating_sub(r_px);
-    let s1 = (sy + r_px).min(h - 1);
+    let dy_px = ((patch.source_y - patch.target_y) * (h - 1) as f32).round() as isize;
+    let s0 = (t0 as isize + dy_px).max(0) as usize;
+    let s1 = ((t1 as isize + dy_px).max(0) as usize).min(h - 1);
     (y0.min(s0), y1.max(s1))
 }
 
@@ -392,8 +722,6 @@ mod tests {
     fn clone_mode_copies_source_to_target() {
         let (w, h) = (32, 32);
         let mut src = vec![50u8; w * h * 4];
-
-        // Fill source area around (8, 8) with solid green
         for y in 6..=10 {
             for x in 6..=10 {
                 let idx = (y * w + x) * 4;
@@ -410,23 +738,19 @@ mod tests {
             source_x: 8.0 / (w - 1) as f32,
             source_y: 8.0 / (h - 1) as f32,
             radius: 4.0 / 32.0,
-            feather: 0.0, // Hard edge for exact pixel test
+            feather: 0.0,
             opacity: 1.0,
             mode: RetouchMode::Clone,
+            points: Vec::new(),
         };
 
         let out = apply_retouch(&src, w, h, &[patch]);
-
-        // Target pixel at (24, 24) should now be green
         let target_idx = (24 * w + 24) * 4;
         assert_eq!(out[target_idx], 0);
         assert_eq!(out[target_idx + 1], 255);
         assert_eq!(out[target_idx + 2], 0);
     }
 
-    /// The patch radius is normalized against the **shorter** side — on a
-    /// landscape frame a radius of 4/32 spans 4px, not 8px, so a pixel 6px
-    /// from the target must stay untouched.
     #[test]
     fn radius_scales_from_the_shorter_side_on_a_landscape_frame() {
         let (w, h) = (64, 32);
@@ -449,21 +773,16 @@ mod tests {
             feather: 0.0,
             opacity: 1.0,
             mode: RetouchMode::Clone,
+            points: Vec::new(),
         };
 
         let out = apply_retouch(&src, w, h, &[patch]);
-
-        // d = 3 < 4: inside the disc, cloned from the white source area.
         let inside = (16 * w + 47) * 4;
         assert_eq!(out[inside], 255, "inside-disc pixel must be cloned");
-        // d = 6 > 4: outside (a width-derived radius of 8 would reach it and
-        // sample the white source area, flipping this pixel).
         let outside = (16 * w + 50) * 4;
         assert_eq!(out[outside], 40, "outside-disc pixel must stay untouched");
     }
 
-    /// Source and target offsets are per-axis: the horizontal delta shifts
-    /// only the x sample, the vertical delta only y.
     #[test]
     fn clone_offsets_the_source_by_each_axis_independently() {
         let (w, h) = (48, 48);
@@ -486,29 +805,26 @@ mod tests {
             feather: 0.0,
             opacity: 1.0,
             mode: RetouchMode::Clone,
+            points: Vec::new(),
         };
 
         let out = apply_retouch(&src, w, h, &[patch]);
-
-        // Target (30, 34) samples source (12, 18): dx = -18, dy = -16.
         let idx = (34 * w + 30) * 4;
-        assert_eq!(out[idx], 12 * 5, "x delta must reach the x sample");
-        assert_eq!(out[idx + 1], 18 * 5, "y delta must reach the y sample");
+        assert_eq!(out[idx], 12 * 5);
+        assert_eq!(out[idx + 1], 18 * 5);
         assert_eq!(out[idx + 2], 128);
     }
 
     #[test]
     fn heal_mode_blends_texture_with_target_boundary_illumination() {
         let (w, h) = (32, 32);
-        // Target area is surrounded by red (200, 50, 50)
         let mut src = vec![0u8; w * h * 4];
         for y in 0..h {
             for x in 0..w {
                 let idx = (y * w + x) * 4;
                 if x >= 16 {
-                    // Right side (target side): red background with a black spot at (24, 24)
                     if (x as i32 - 24).abs() <= 1 && (y as i32 - 24).abs() <= 1 {
-                        src[idx] = 0; // Black spot/blemish
+                        src[idx] = 0;
                         src[idx + 1] = 0;
                         src[idx + 2] = 0;
                     } else {
@@ -517,7 +833,6 @@ mod tests {
                         src[idx + 2] = 50;
                     }
                 } else {
-                    // Left side (source side): blue texture (50, 50, 200)
                     src[idx] = 50;
                     src[idx + 1] = 50;
                     src[idx + 2] = 200;
@@ -535,12 +850,10 @@ mod tests {
             feather: 0.2,
             opacity: 1.0,
             mode: RetouchMode::Heal,
+            points: Vec::new(),
         };
 
         let out = apply_retouch(&src, w, h, &[patch]);
-
-        // Target pixel at (24, 24) should no longer be black (0, 0, 0)
-        // and should have shifted towards the surrounding red illumination!
         let target_idx = (24 * w + 24) * 4;
         assert!(
             out[target_idx] > 150,
@@ -555,6 +868,158 @@ mod tests {
     }
 
     #[test]
+    fn polyline_stroke_covers_capsule_between_vertices() {
+        let (w, h) = (40, 40);
+        let mut src = vec![40u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                src[idx + 3] = 255;
+                if y < 12 {
+                    src[idx] = 0;
+                    src[idx + 1] = 220;
+                    src[idx + 2] = 0;
+                }
+            }
+        }
+        let patch = RetouchPatch {
+            target_x: 0.25,
+            target_y: 0.75,
+            source_x: 0.25,
+            source_y: 0.15,
+            radius: 0.08,
+            feather: 0.0,
+            opacity: 1.0,
+            mode: RetouchMode::Clone,
+            points: vec![(0.25, 0.75), (0.75, 0.75)],
+        };
+        let out = apply_retouch(&src, w, h, &[patch]);
+        // Midpoint along capsule at (0.50, 0.75) -> (20, 29) must be cloned green.
+        let mid_idx = (29 * w + 20) * 4;
+        assert!(out[mid_idx + 1] > 180, "capsule midpoint must be cloned");
+    }
+
+    #[test]
+    fn skin_smooth_frequency_separation_preserves_pore_detail() {
+        let (w, h) = (32, 32);
+        let mut src = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                // Low-freq blotch + high-freq alternating micro-texture.
+                let base = if x < 16 { 135i32 } else { 175i32 };
+                let pore = if (x + y) % 2 == 0 { 12 } else { -12 };
+                let v = (base + pore).clamp(0, 255) as u8;
+                src[idx] = v;
+                src[idx + 1] = (v as i32 - 20).max(0) as u8;
+                src[idx + 2] = (v as i32 - 35).max(0) as u8;
+                src[idx + 3] = 255;
+            }
+        }
+        let patch = RetouchPatch {
+            target_x: 0.5,
+            target_y: 0.5,
+            source_x: 0.5,
+            source_y: 0.5,
+            radius: 0.35,
+            feather: 0.1,
+            opacity: 1.0,
+            mode: RetouchMode::SkinSmooth,
+            points: Vec::new(),
+        };
+        let out = apply_retouch(&src, w, h, &[patch]);
+        // High-frequency contrast between adjacent pixels must remain visible (> 10).
+        let p_even = out[(16 * w + 16) * 4] as i32;
+        let p_odd = out[(16 * w + 17) * 4] as i32;
+        assert!(
+            (p_even - p_odd).abs() >= 10,
+            "frequency separation should preserve micro-texture: even={p_even}, odd={p_odd}"
+        );
+    }
+
+    #[test]
+    fn oklab_teeth_whiten_targets_yellow_and_leaves_lips_untouched() {
+        let (w, h) = (16, 16);
+        let mut src = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                if x < 8 {
+                    // Yellowish teeth
+                    src[idx] = 225;
+                    src[idx + 1] = 215;
+                    src[idx + 2] = 160;
+                } else {
+                    // Red lips
+                    src[idx] = 200;
+                    src[idx + 1] = 60;
+                    src[idx + 2] = 70;
+                }
+                src[idx + 3] = 255;
+            }
+        }
+        let patch = RetouchPatch {
+            target_x: 0.5,
+            target_y: 0.5,
+            source_x: 0.5,
+            source_y: 0.5,
+            radius: 0.45,
+            feather: 0.0,
+            opacity: 1.0,
+            mode: RetouchMode::TeethWhiten,
+            points: Vec::new(),
+        };
+        let out = apply_retouch(&src, w, h, &[patch]);
+        // Yellow tooth pixel should have higher blue channel (less yellow) and higher luma.
+        let tooth_b = out[(8 * w + 4) * 4 + 2];
+        assert!(
+            tooth_b > 175,
+            "teeth blue channel should rise: got {tooth_b}"
+        );
+        // Red lip pixel should remain essentially unchanged.
+        let lip_r = out[(8 * w + 12) * 4];
+        let lip_g = out[(8 * w + 12) * 4 + 1];
+        assert!((lip_r as i32 - 200).abs() <= 4 && (lip_g as i32 - 60).abs() <= 4);
+    }
+
+    #[test]
+    fn oklab_eye_brighten_preserves_black_pupil() {
+        let (w, h) = (16, 16);
+        let mut src = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                if x < 8 {
+                    // Jet-black pupil
+                    src[idx] = 8;
+                    src[idx + 1] = 8;
+                    src[idx + 2] = 8;
+                } else {
+                    // Iris / sclera
+                    src[idx] = 90;
+                    src[idx + 1] = 130;
+                    src[idx + 2] = 170;
+                }
+                src[idx + 3] = 255;
+            }
+        }
+        let patch = RetouchPatch {
+            target_x: 0.5,
+            target_y: 0.5,
+            source_x: 0.5,
+            source_y: 0.5,
+            radius: 0.45,
+            feather: 0.0,
+            opacity: 1.0,
+            mode: RetouchMode::EyeBrighten,
+            points: Vec::new(),
+        };
+        let out = apply_retouch(&src, w, h, &[patch]);
+        assert!(out[(8 * w + 4) * 4] <= 10, "pupil must remain jet black");
+        assert!(out[(8 * w + 12) * 4 + 2] > 175, "iris should brighten");
+    }
+
+    #[test]
     fn window_for_reads_grows_when_target_overlaps_and_skips_when_outside() {
         let patch = RetouchPatch {
             target_x: 0.5,
@@ -565,10 +1030,9 @@ mod tests {
             feather: 0.2,
             opacity: 1.0,
             mode: RetouchMode::Heal,
+            points: Vec::new(),
         };
-        // Band [0, 20] does not touch target at y=75 -> unchanged.
         assert_eq!(window_for_reads(100, 100, &patch, 0, 20), (0, 20));
-        // Band [65, 85] touches target at y=75 -> grows upward to include source around y=25.
         let (lo, hi) = window_for_reads(100, 100, &patch, 65, 85);
         assert!(lo < 25, "expected expanded start < 25, got {lo}");
         assert_eq!(hi, 85);

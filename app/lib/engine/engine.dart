@@ -1386,6 +1386,9 @@ class AxEngine {
             opacity: p.opacity,
             isClone: p.mode == RetouchMode.clone,
             modeIndex: p.mode.index,
+            points: [
+              for (final pt in p.points) ...[pt.dx, pt.dy],
+            ],
           ),
         )
         .toList();

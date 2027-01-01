@@ -9609,6 +9609,7 @@ impl SseDecode for crate::api::retouch::ApiRetouchPatch {
         let mut var_opacity = <f32>::sse_decode(deserializer);
         let mut var_isClone = <bool>::sse_decode(deserializer);
         let mut var_modeIndex = <u32>::sse_decode(deserializer);
+        let mut var_points = <Vec<f32>>::sse_decode(deserializer);
         return crate::api::retouch::ApiRetouchPatch {
             target_x: var_targetX,
             target_y: var_targetY,
@@ -9619,6 +9620,7 @@ impl SseDecode for crate::api::retouch::ApiRetouchPatch {
             opacity: var_opacity,
             is_clone: var_isClone,
             mode_index: var_modeIndex,
+            points: var_points,
         };
     }
 }
@@ -12832,6 +12834,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::retouch::ApiRetouchPatch {
             self.opacity.into_into_dart().into_dart(),
             self.is_clone.into_into_dart().into_dart(),
             self.mode_index.into_into_dart().into_dart(),
+            self.points.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -14672,6 +14675,7 @@ impl SseEncode for crate::api::retouch::ApiRetouchPatch {
         <f32>::sse_encode(self.opacity, serializer);
         <bool>::sse_encode(self.is_clone, serializer);
         <u32>::sse_encode(self.mode_index, serializer);
+        <Vec<f32>>::sse_encode(self.points, serializer);
     }
 }
 

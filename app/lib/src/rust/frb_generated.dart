@@ -10902,8 +10902,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ApiRetouchPatch dco_decode_api_retouch_patch(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return ApiRetouchPatch(
       targetX: dco_decode_f_32(arr[0]),
       targetY: dco_decode_f_32(arr[1]),
@@ -10914,6 +10914,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       opacity: dco_decode_f_32(arr[6]),
       isClone: dco_decode_bool(arr[7]),
       modeIndex: dco_decode_u_32(arr[8]),
+      points: dco_decode_list_prim_f_32_strict(arr[9]),
     );
   }
 
@@ -12891,6 +12892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_opacity = sse_decode_f_32(deserializer);
     var var_isClone = sse_decode_bool(deserializer);
     var var_modeIndex = sse_decode_u_32(deserializer);
+    var var_points = sse_decode_list_prim_f_32_strict(deserializer);
     return ApiRetouchPatch(
       targetX: var_targetX,
       targetY: var_targetY,
@@ -12901,6 +12903,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       opacity: var_opacity,
       isClone: var_isClone,
       modeIndex: var_modeIndex,
+      points: var_points,
     );
   }
 
@@ -15396,6 +15399,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.opacity, serializer);
     sse_encode_bool(self.isClone, serializer);
     sse_encode_u_32(self.modeIndex, serializer);
+    sse_encode_list_prim_f_32_strict(self.points, serializer);
   }
 
   @protected

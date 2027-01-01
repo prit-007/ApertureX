@@ -685,7 +685,7 @@ pub fn apply_calibration(c: [f32; 3], calib: &CalibrationParams) -> [f32; 3] {
 }
 
 /// sRGB-encoded `[0,1]` → Oklab (Ottosson 2020), a perceptually uniform space.
-fn srgb_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
+pub(crate) fn srgb_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
     let (r, g, b) = (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b));
     let l = 0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b;
     let m = 0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b;
@@ -699,7 +699,7 @@ fn srgb_to_oklab(r: f32, g: f32, b: f32) -> [f32; 3] {
 }
 
 /// Oklab → sRGB-encoded `[0,1]`.
-fn oklab_to_srgb(lab: [f32; 3]) -> [f32; 3] {
+pub(crate) fn oklab_to_srgb(lab: [f32; 3]) -> [f32; 3] {
     let l_ = lab[0] + 0.396_337_78 * lab[1] + 0.215_803_76 * lab[2];
     let m_ = lab[0] - 0.105_561_346 * lab[1] - 0.063_854_17 * lab[2];
     let s_ = lab[0] - 0.089_484_18 * lab[1] - 1.291_485_5 * lab[2];
