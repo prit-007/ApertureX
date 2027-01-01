@@ -34,7 +34,10 @@ class LensBlurState {
     this.status = LensBlurStatus.off,
     this.depthConfidence = 0.0,
     this.showDepthVisualizer = false,
+    this.autoPeekVisualizer = false,
+    this.pinSecondPersonMode = false,
     this.focusPointNormalized,
+    this.secondaryFocusPointNormalized,
     this.statusMessage,
     this.errorType = LensBlurErrorType.none,
     this.cachedDepth,
@@ -45,7 +48,10 @@ class LensBlurState {
   final LensBlurStatus status;
   final double depthConfidence;
   final bool showDepthVisualizer;
+  final bool autoPeekVisualizer;
+  final bool pinSecondPersonMode;
   final (double, double)? focusPointNormalized;
+  final (double, double)? secondaryFocusPointNormalized;
   final String? statusMessage;
   final LensBlurErrorType errorType;
   final Float32List? cachedDepth;
@@ -56,7 +62,11 @@ class LensBlurState {
     LensBlurStatus? status,
     double? depthConfidence,
     bool? showDepthVisualizer,
+    bool? autoPeekVisualizer,
+    bool? pinSecondPersonMode,
     (double, double)? focusPointNormalized,
+    (double, double)? secondaryFocusPointNormalized,
+    bool clearSecondaryFocus = false,
     String? statusMessage,
     LensBlurErrorType? errorType,
     Float32List? cachedDepth,
@@ -67,7 +77,12 @@ class LensBlurState {
       status: status ?? this.status,
       depthConfidence: depthConfidence ?? this.depthConfidence,
       showDepthVisualizer: showDepthVisualizer ?? this.showDepthVisualizer,
+      autoPeekVisualizer: autoPeekVisualizer ?? this.autoPeekVisualizer,
+      pinSecondPersonMode: pinSecondPersonMode ?? this.pinSecondPersonMode,
       focusPointNormalized: focusPointNormalized ?? this.focusPointNormalized,
+      secondaryFocusPointNormalized: clearSecondaryFocus
+          ? null
+          : (secondaryFocusPointNormalized ?? this.secondaryFocusPointNormalized),
       statusMessage: statusMessage ?? this.statusMessage,
       errorType: errorType ?? this.errorType,
       cachedDepth: cachedDepth ?? this.cachedDepth,
@@ -110,6 +125,51 @@ class LensBlurController extends Notifier<LensBlurState> {
 
   void toggleDepthVisualizer([bool? enabled]) {
     state = state.copyWith(showDepthVisualizer: enabled ?? !state.showDepthVisualizer);
+  }
+
+  void setAutoPeekVisualizer(bool peeking) {
+    if (state.autoPeekVisualizer == peeking) return;
+    state = state.copyWith(autoPeekVisualizer: peeking);
+  }
+
+  void togglePinSecondPerson([bool? enabled]) {
+    state = state.copyWith(
+      pinSecondPersonMode: enabled ?? !state.pinSecondPersonMode,
+    );
+  }
+
+  /// Pins a second person at `(x, y)` and expands `blurFocalPoint` + `blurFocalRange`
+  /// to span `[min(d1, d2), max(d1, d2)] + margin` so both subjects stay sharp.
+  void pinSecondaryFocusPoint(double x, double y) {
+    final nx = x.clamp(0.0, 1.0);
+    final ny = y.clamp(0.0, 1.0);
+    HapticFeedback.selectionClick();
+
+    final d1 = ref.read(recipeControllerProvider).recipe.blurFocalPoint;
+    final double d2;
+    if (state.cachedDepth != null &&
+        state.depthWidth > 0 &&
+        state.depthHeight > 0) {
+      final px = (nx * (state.depthWidth - 1)).round().clamp(0, state.depthWidth - 1);
+      final py = (ny * (state.depthHeight - 1)).round().clamp(0, state.depthHeight - 1);
+      d2 = state.cachedDepth![py * state.depthWidth + px].clamp(0.0, 1.0);
+    } else {
+      d2 = (0.20 + 0.60 * ny).clamp(0.0, 1.0);
+    }
+
+    final minD = d1 < d2 ? d1 : d2;
+    final maxD = d1 > d2 ? d1 : d2;
+    final midpoint = ((minD + maxD) * 0.5).clamp(0.0, 1.0);
+    final range = ((maxD - minD) + 0.12).clamp(0.10, 0.75);
+
+    state = state.copyWith(
+      secondaryFocusPointNormalized: (nx, ny),
+      pinSecondPersonMode: false,
+    );
+    final recipeNotifier = ref.read(recipeControllerProvider.notifier);
+    recipeNotifier.update(Parameter.blurFocalPoint, midpoint);
+    recipeNotifier.update(Parameter.blurFocalRange, range);
+    recipeNotifier.commit(label: 'Pinned 2nd subject focus');
   }
 
   void setStatusMessage(String? message) {
