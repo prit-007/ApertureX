@@ -23,12 +23,15 @@ class _CopySettingsSheetState extends ConsumerState<CopySettingsSheet> {
   late Set<RecipeSection> _selected;
   late Set<RecipeSection> _modified;
   late EditRecipe _recipe;
+  bool _autoRecomputeAiMasks = true;
 
   @override
   void initState() {
     super.initState();
     _recipe = ref.read(recipeControllerProvider).recipe;
     _modified = CopiedSettings.detectModifiedSections(_recipe);
+    _autoRecomputeAiMasks =
+        ref.read(settingsClipboardProvider.notifier).autoRecomputeAiMasks;
     // Pre-select modified sections, or all if none modified
     _selected = _modified.isNotEmpty
         ? Set<RecipeSection>.from(_modified)
@@ -44,7 +47,9 @@ class _CopySettingsSheetState extends ConsumerState<CopySettingsSheet> {
       Navigator.of(context).maybePop();
       return;
     }
-    ref.read(settingsClipboardProvider.notifier).copy(_recipe, _selected);
+    ref
+        .read(settingsClipboardProvider.notifier)
+        .copy(_recipe, _selected, _autoRecomputeAiMasks);
     axLog(
       LogDomain.editor,
       'Copied settings (${_selected.map((s) => s.name).join(', ')})',
@@ -107,6 +112,15 @@ class _CopySettingsSheetState extends ConsumerState<CopySettingsSheet> {
             },
           );
         }),
+        const Divider(),
+        ProToggleRow(
+          key: const Key('copy-settings-auto-recompute-ai'),
+          compact: true,
+          title: 'Auto-Recompute AI Masks',
+          subtitle: 'Re-run Subject, Sky & Face masks when pasting onto another photo',
+          value: _autoRecomputeAiMasks,
+          onChanged: (val) => setState(() => _autoRecomputeAiMasks = val),
+        ),
         const SizedBox(height: Insets.lg),
         FilledButton(
           key: const Key('copy-settings-confirm-btn'),
