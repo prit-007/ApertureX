@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,35 +26,100 @@ class RubylithOverlaySettings {
     this.color = RubylithColor.red,
     this.opacity = 0.5,
     this.viewMode = MaskOverlayView.color,
+    this.autoPeekOnScrub = true,
+    this.isPeeking = false,
+    this.whiteOnBlackPeek = false,
   });
 
   final bool showOverlay;
   final RubylithColor color;
   final double opacity;
   final MaskOverlayView viewMode;
+  final bool autoPeekOnScrub;
+  final bool isPeeking;
+  final bool whiteOnBlackPeek;
+
+  bool get effectiveVisible =>
+      showOverlay || whiteOnBlackPeek || (autoPeekOnScrub && isPeeking);
+
+  MaskOverlayView get effectiveViewMode =>
+      whiteOnBlackPeek ? MaskOverlayView.whiteOnBlack : viewMode;
 
   RubylithOverlaySettings copyWith({
     bool? showOverlay,
     RubylithColor? color,
     double? opacity,
     MaskOverlayView? viewMode,
+    bool? autoPeekOnScrub,
+    bool? isPeeking,
+    bool? whiteOnBlackPeek,
   }) => RubylithOverlaySettings(
     showOverlay: showOverlay ?? this.showOverlay,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     viewMode: viewMode ?? this.viewMode,
+    autoPeekOnScrub: autoPeekOnScrub ?? this.autoPeekOnScrub,
+    isPeeking: isPeeking ?? this.isPeeking,
+    whiteOnBlackPeek: whiteOnBlackPeek ?? this.whiteOnBlackPeek,
   );
 }
 
 class RubylithOverlayNotifier extends Notifier<RubylithOverlaySettings> {
+  Timer? _peekTimer;
+
   @override
-  RubylithOverlaySettings build() => const RubylithOverlaySettings();
+  RubylithOverlaySettings build() {
+    ref.onDispose(() => _peekTimer?.cancel());
+    return const RubylithOverlaySettings();
+  }
 
   void toggleShowOverlay() => state = state.copyWith(showOverlay: !state.showOverlay);
   void setShowOverlay(bool value) => state = state.copyWith(showOverlay: value);
   void setColor(RubylithColor color) => state = state.copyWith(color: color);
+
+  void cycleColor() {
+    const values = RubylithColor.values;
+    final next = values[(state.color.index + 1) % values.length];
+    state = state.copyWith(color: next);
+  }
+
   void setOpacity(double opacity) => state = state.copyWith(opacity: opacity);
   void setViewMode(MaskOverlayView viewMode) => state = state.copyWith(viewMode: viewMode);
+  void setAutoPeekOnScrub(bool value) => state = state.copyWith(autoPeekOnScrub: value);
+  void setWhiteOnBlackPeek(bool value) =>
+      state = state.copyWith(whiteOnBlackPeek: value);
+
+  void setPeeking(bool value) {
+    _peekTimer?.cancel();
+    if (state.isPeeking == value) return;
+    state = state.copyWith(isPeeking: value);
+  }
+
+  /// Brief 600ms flash when selecting a MaskGroup row.
+  void flashOverlay() {
+    if (state.showOverlay || !state.autoPeekOnScrub) return;
+    _peekTimer?.cancel();
+    state = state.copyWith(isPeeking: true);
+    _peekTimer = Timer(const Duration(milliseconds: 600), () {
+      state = state.copyWith(isPeeking: false);
+    });
+  }
+
+  /// Auto-OFF after 250ms on pointer release after range/gradient scrub.
+  void scheduleAutoHide() {
+    _peekTimer?.cancel();
+    _peekTimer = Timer(const Duration(milliseconds: 250), () {
+      state = state.copyWith(isPeeking: false);
+    });
+  }
+
+  /// Immediately hides transient overlay when dragging adjustment sliders.
+  void onAdjustmentDragStart() {
+    _peekTimer?.cancel();
+    if (state.isPeeking) {
+      state = state.copyWith(isPeeking: false);
+    }
+  }
 }
 
 final rubylithOverlayProvider =
@@ -116,6 +183,39 @@ class RubylithOverlayBar extends ConsumerWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  key: const Key('mask-overlay-peek'),
+                  onTapDown: (_) => notifier.setWhiteOnBlackPeek(true),
+                  onTapUp: (_) => notifier.setWhiteOnBlackPeek(false),
+                  onTapCancel: () => notifier.setWhiteOnBlackPeek(false),
+                  child: Tooltip(
+                    message: 'Hold to peek White-on-Black matte',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: rubylith.whiteOnBlackPeek
+                            ? scheme.primary.withValues(alpha: 0.25)
+                            : Colors.transparent,
+                        borderRadius: Radii.smAll,
+                        border: Border.all(
+                          color: rubylith.whiteOnBlackPeek
+                              ? scheme.primary
+                              : scheme.outlineVariant.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Text(
+                        'Peek B&W',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: rubylith.whiteOnBlackPeek
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                   ),
                 ),

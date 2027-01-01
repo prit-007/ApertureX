@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../edit/active_image.dart';
 import '../../edit/ai_mask_resolver.dart';
 import '../../edit/library_catalog.dart';
+import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../edit/settings_clipboard.dart';
 import '../../ui/common/mask_controls.dart';
@@ -36,6 +37,13 @@ enum EditorShortcutAction {
   flag,
   toggleClipping,
   toggleZoom100,
+  toggleMasking,
+  cycleMaskOverlay,
+  cycleMaskOverlayColor,
+  brushSizeDown,
+  brushSizeUp,
+  brushFeatherDown,
+  brushFeatherUp,
   help,
 }
 
@@ -182,6 +190,27 @@ class EditorShortcuts extends ConsumerWidget {
     SingleActivator(LogicalKeyboardKey.keyZ): EditorShortcutIntent(
       EditorShortcutAction.toggleZoom100,
     ),
+    SingleActivator(LogicalKeyboardKey.keyM): EditorShortcutIntent(
+      EditorShortcutAction.toggleMasking,
+    ),
+    SingleActivator(LogicalKeyboardKey.keyO): EditorShortcutIntent(
+      EditorShortcutAction.cycleMaskOverlay,
+    ),
+    SingleActivator(LogicalKeyboardKey.keyO, shift: true): EditorShortcutIntent(
+      EditorShortcutAction.cycleMaskOverlayColor,
+    ),
+    SingleActivator(LogicalKeyboardKey.bracketLeft): EditorShortcutIntent(
+      EditorShortcutAction.brushSizeDown,
+    ),
+    SingleActivator(LogicalKeyboardKey.bracketRight): EditorShortcutIntent(
+      EditorShortcutAction.brushSizeUp,
+    ),
+    SingleActivator(LogicalKeyboardKey.bracketLeft, shift: true): EditorShortcutIntent(
+      EditorShortcutAction.brushFeatherDown,
+    ),
+    SingleActivator(LogicalKeyboardKey.bracketRight, shift: true): EditorShortcutIntent(
+      EditorShortcutAction.brushFeatherUp,
+    ),
     SingleActivator(
       LogicalKeyboardKey.slash,
       shift: true,
@@ -286,12 +315,44 @@ class EditorShortcuts extends ConsumerWidget {
             );
       case EditorShortcutAction.toggleZoom100:
         ref.read(zoom100Provider.notifier).toggle();
+      case EditorShortcutAction.toggleMasking:
+        ref.read(nodeEditorProvider.notifier).toggle();
+      case EditorShortcutAction.cycleMaskOverlay:
+        ref.read(rubylithOverlayProvider.notifier).toggleShowOverlay();
+      case EditorShortcutAction.cycleMaskOverlayColor:
+        ref.read(rubylithOverlayProvider.notifier).cycleColor();
+      case EditorShortcutAction.brushSizeDown:
+        _adjustBrush(ref, sizeDelta: -0.01);
+      case EditorShortcutAction.brushSizeUp:
+        _adjustBrush(ref, sizeDelta: 0.01);
+      case EditorShortcutAction.brushFeatherDown:
+        _adjustBrush(ref, featherDelta: -0.08);
+      case EditorShortcutAction.brushFeatherUp:
+        _adjustBrush(ref, featherDelta: 0.08);
       case EditorShortcutAction.help:
         showDialog<void>(
           context: context,
           builder: (context) => const _ShortcutsSheet(),
         );
     }
+  }
+
+  void _adjustBrush(
+    WidgetRef ref, {
+    double sizeDelta = 0.0,
+    double featherDelta = 0.0,
+  }) {
+    final idx = ref.read(nodeEditorProvider).selected;
+    final layers = ref.read(recipeControllerProvider).recipe.layers;
+    if (idx == null || idx < 0 || idx >= layers.length) return;
+    var layer = layers[idx];
+    if (sizeDelta != 0.0) {
+      layer = layer.withBrushRadius(layer.brushRadius + sizeDelta);
+    }
+    if (featherDelta != 0.0) {
+      layer = layer.withBrushFeather(layer.brushFeather + featherDelta);
+    }
+    ref.read(recipeControllerProvider.notifier).updateLayerAt(idx, layer);
   }
 
   void _rate(WidgetRef ref, int stars) {

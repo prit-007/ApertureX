@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import 'adjustment_layer.dart';
 import 'depth_sidecar.dart';
+import 'recipe_snapshot.dart';
 import 'retouch_patch.dart';
 import 'tone_curve.dart';
 
@@ -170,6 +171,8 @@ class EditRecipe {
     this.calibrationBlueSat = 0,
     // Point Color.
     this.pointColors = const <PointColorDef>[],
+    // Snapshots.
+    this.snapshots = const <RecipeSnapshot>[],
     // Double Exposure.
     this.doubleExposure,
     // Modular dynamic plugin parameters (pluginId -> controlId -> value).
@@ -366,6 +369,10 @@ class EditRecipe {
               ?.map((e) => PointColorDef.fromJson((e as Map).cast<String, Object?>()))
               .toList() ??
           const <PointColorDef>[],
+      snapshots: (json['snapshots'] as List?)
+              ?.map((e) => RecipeSnapshot.fromJson((e as Map).cast<String, Object?>()))
+              .toList() ??
+          const <RecipeSnapshot>[],
       doubleExposure: json['doubleExposure'] is Map
           ? DoubleExposureLayer.fromJson(
               (json['doubleExposure'] as Map).cast<String, Object?>(),
@@ -664,6 +671,7 @@ class EditRecipe {
 
   // Point Color.
   final List<PointColorDef> pointColors;
+  final List<RecipeSnapshot> snapshots;
 
   // Double Exposure.
   final DoubleExposureLayer? doubleExposure;
@@ -792,6 +800,7 @@ class EditRecipe {
     double? calibrationBlueHue,
     double? calibrationBlueSat,
     List<PointColorDef>? pointColors,
+    List<RecipeSnapshot>? snapshots,
     DoubleExposureLayer? doubleExposure,
     Map<String, Map<String, double>>? pluginParams,
   }) {
@@ -918,6 +927,7 @@ class EditRecipe {
       calibrationBlueHue: calibrationBlueHue ?? this.calibrationBlueHue,
       calibrationBlueSat: calibrationBlueSat ?? this.calibrationBlueSat,
       pointColors: pointColors ?? this.pointColors,
+      snapshots: snapshots ?? this.snapshots,
       doubleExposure: doubleExposure ?? this.doubleExposure,
       pluginParams: pluginParams ?? this.pluginParams,
     );
@@ -1157,6 +1167,8 @@ class EditRecipe {
     if (calibrationBlueSat != 0) 'calibrationBlueSat': calibrationBlueSat,
     if (pointColors.isNotEmpty)
       'pointColors': [for (final p in pointColors) p.toJson()],
+    if (snapshots.isNotEmpty)
+      'snapshots': [for (final s in snapshots) s.toJson()],
     if (doubleExposure != null) 'doubleExposure': doubleExposure!.toJson(),
     if (pluginParams.isNotEmpty) 'pluginParams': pluginParams,
   };
@@ -1284,6 +1296,7 @@ class EditRecipe {
       other.calibrationBlueHue == calibrationBlueHue &&
       other.calibrationBlueSat == calibrationBlueSat &&
       listEquals(other.pointColors, pointColors) &&
+      listEquals(other.snapshots, snapshots) &&
       other.doubleExposure == doubleExposure &&
       _pluginParamsEqual(other.pluginParams, pluginParams);
 
@@ -1413,6 +1426,7 @@ class EditRecipe {
         calibrationBlueHue,
         calibrationBlueSat,
         Object.hashAll(pointColors),
+        Object.hashAll(snapshots),
         doubleExposure,
         Object.hashAll(
           pluginParams.entries.map(

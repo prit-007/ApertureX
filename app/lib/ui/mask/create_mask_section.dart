@@ -192,6 +192,19 @@ class CreateMaskCategorizedSection extends StatelessWidget {
                             },
                     ),
                   _buildToolTile(
+                    key: const Key('mask-add-object-box'),
+                    ctx: buildContext,
+                    icon: Icons.crop_free,
+                    label: 'Object Box +',
+                    isTonal: true,
+                    onPressed: isInferring
+                        ? null
+                        : () {
+                            onToolTap?.call();
+                            addAiObjectBoxMask(buildContext, ref);
+                          },
+                  ),
+                  _buildToolTile(
                     key: const Key('mask-add-face'),
                     ctx: buildContext,
                     icon: Icons.face_retouching_natural,

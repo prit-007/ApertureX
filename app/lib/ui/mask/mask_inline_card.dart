@@ -15,6 +15,7 @@ import 'mask_color_grading_section.dart';
 import '../../edit/brush_mask_params.dart';
 import 'mask_effects_sheet.dart';
 import 'range_mask_controls.dart';
+import 'rubylith_overlay.dart';
 
 const List<String> _zoneRomans = [
   '0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'
@@ -538,6 +539,10 @@ class MaskInlineCard extends ConsumerWidget {
                     i,
                     layer.withDepthRange(feather: f),
                   ),
+                  onScrubStart: () =>
+                      ref.read(rubylithOverlayProvider.notifier).setPeeking(true),
+                  onScrubEnd: () =>
+                      ref.read(rubylithOverlayProvider.notifier).setPeeking(false),
                   onUseDepthMapChanged: (use) => notifier.updateLayerAt(
                     i,
                     layer.copyWith(aiIntent: use ? 'depth' : 'no_depth'),

@@ -5,7 +5,7 @@
 
 use rayon::prelude::*;
 
-use crate::color::{hsl_to_rgb, rgb_to_hsl};
+use crate::color::rgb_to_hsl;
 
 pub mod lensdb;
 
@@ -202,7 +202,7 @@ pub fn apply_defringe(
                 let g = row[idx + 1] as f32 / 255.0;
                 let b = row[idx + 2] as f32 / 255.0;
 
-                let [h_val, s_val, l_val] = rgb_to_hsl([r, g, b]);
+                let [h_val, s_val, _l_val] = rgb_to_hsl([r, g, b]);
                 if s_val < 0.05 {
                     continue;
                 }
@@ -222,10 +222,14 @@ pub fn apply_defringe(
                 }
 
                 if (new_s - s_val).abs() > 1e-4 {
-                    let [nr, ng, nb] = hsl_to_rgb([h_val, new_s, l_val]);
-                    row[idx] = (nr * 255.0).round().clamp(0.0, 255.0) as u8;
-                    row[idx + 1] = (ng * 255.0).round().clamp(0.0, 255.0) as u8;
-                    row[idx + 2] = (nb * 255.0).round().clamp(0.0, 255.0) as u8;
+                    // Desaturate fringe in Oklab so perceptual lightness L* and hue stay locked.
+                    let keep = (new_s / s_val.max(1e-4)).clamp(0.0, 1.0);
+                    let lab = crate::color::srgb_to_oklab(r, g, b);
+                    let out_rgb =
+                        crate::color::oklab_to_srgb([lab[0], lab[1] * keep, lab[2] * keep]);
+                    row[idx] = (out_rgb[0] * 255.0).round().clamp(0.0, 255.0) as u8;
+                    row[idx + 1] = (out_rgb[1] * 255.0).round().clamp(0.0, 255.0) as u8;
+                    row[idx + 2] = (out_rgb[2] * 255.0).round().clamp(0.0, 255.0) as u8;
                 }
             }
         });

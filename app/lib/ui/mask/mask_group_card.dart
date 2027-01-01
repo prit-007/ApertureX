@@ -9,6 +9,7 @@ import 'mask_color_grading_section.dart';
 import 'mask_inline_card.dart';
 import 'mask_layer_tile.dart';
 import 'mask_thumbnails.dart';
+import 'rubylith_overlay.dart';
 
 typedef AddMaskCallback = void Function(
   BuildContext context,
@@ -109,6 +110,65 @@ class MaskGroupCard extends ConsumerWidget {
                     size: 20,
                   ),
                   onPressed: () => notifier.updateMaskGroup(group.copyWith(inverted: !group.inverted)),
+                ),
+                IconButton(
+                  key: Key('group-duplicate-invert-${group.id}'),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Duplicate & Invert Group',
+                  icon: const Icon(Icons.flip_to_back, size: 19),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    final newId = 'group_${DateTime.now().microsecondsSinceEpoch}';
+                    notifier.addMaskGroup(
+                      MaskGroup(
+                        id: newId,
+                        name: '${group.name} (Inv)',
+                        inverted: !group.inverted,
+                      ),
+                    );
+                    for (final idx in memberIndices) {
+                      notifier.addLayer(
+                        layers[idx].withoutGrade.copyWith(groupId: newId),
+                      );
+                    }
+                  },
+                ),
+                PopupMenuButton<String>(
+                  key: Key('group-overflow-${group.id}'),
+                  icon: const Icon(Icons.more_horiz, size: 18),
+                  padding: EdgeInsets.zero,
+                  onSelected: (action) {
+                    if (action == 'dup_invert') {
+                      final newId = 'group_${DateTime.now().microsecondsSinceEpoch}';
+                      notifier.addMaskGroup(
+                        MaskGroup(
+                          id: newId,
+                          name: '${group.name} (Inv)',
+                          inverted: !group.inverted,
+                        ),
+                      );
+                      for (final idx in memberIndices) {
+                        notifier.addLayer(
+                          layers[idx].withoutGrade.copyWith(groupId: newId),
+                        );
+                      }
+                    } else if (action == 'delete') {
+                      notifier.removeMaskGroup(group.id);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      key: Key('mask-duplicate-invert'),
+                      value: 'dup_invert',
+                      child: Text('Duplicate & Invert'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Delete Group'),
+                    ),
+                  ],
                 ),
                 IconButton(
                   key: Key('group-delete-${group.id}'),
@@ -290,7 +350,7 @@ class MaskGroupCard extends ConsumerWidget {
 
             const Divider(height: 16),
 
-            // Group Action Toolbar (Add / Subtract / Intersect)
+            // Quick Boolean Bar (+ Add / - Subtract / ∩ Intersect)
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -315,8 +375,12 @@ class MaskGroupCard extends ConsumerWidget {
                     PopupMenuItem(value: MaskKind.personHair, child: Text(AppStrings.of(context).maskPersonHair)),
                     PopupMenuItem(value: MaskKind.object, child: Text(AppStrings.of(context).maskObject)),
                   ],
-                  onSelected: (kind) => onAddMask(context, ref, kind, groupId: group.id, joinOp: MaskJoinOp.add),
+                  onSelected: (kind) {
+                    ref.read(rubylithOverlayProvider.notifier).flashOverlay();
+                    onAddMask(context, ref, kind, groupId: group.id, joinOp: MaskJoinOp.add);
+                  },
                   child: Chip(
+                    key: const Key('mask-boolean-add'),
                     avatar: const Icon(Icons.add, size: 14),
                     label: Text(AppStrings.of(context).maskAdd, style: const TextStyle(fontSize: 11)),
                     visualDensity: VisualDensity.compact,
@@ -342,8 +406,12 @@ class MaskGroupCard extends ConsumerWidget {
                     PopupMenuItem(value: MaskKind.personHair, child: Text(AppStrings.of(context).maskPersonHair)),
                     PopupMenuItem(value: MaskKind.object, child: Text(AppStrings.of(context).maskObject)),
                   ],
-                  onSelected: (kind) => onAddMask(context, ref, kind, groupId: group.id, joinOp: MaskJoinOp.subtract),
+                  onSelected: (kind) {
+                    ref.read(rubylithOverlayProvider.notifier).flashOverlay();
+                    onAddMask(context, ref, kind, groupId: group.id, joinOp: MaskJoinOp.subtract);
+                  },
                   child: Chip(
+                    key: const Key('mask-boolean-subtract'),
                     avatar: const Icon(Icons.remove, size: 14),
                     label: Text(AppStrings.of(context).maskSubtract, style: const TextStyle(fontSize: 11)),
                     visualDensity: VisualDensity.compact,
@@ -369,8 +437,12 @@ class MaskGroupCard extends ConsumerWidget {
                     PopupMenuItem(value: MaskKind.personHair, child: Text(AppStrings.of(context).maskPersonHair)),
                     PopupMenuItem(value: MaskKind.object, child: Text(AppStrings.of(context).maskObject)),
                   ],
-                  onSelected: (kind) => onAddMask(context, ref, kind, groupId: group.id, joinOp: MaskJoinOp.intersect),
+                  onSelected: (kind) {
+                    ref.read(rubylithOverlayProvider.notifier).flashOverlay();
+                    onAddMask(context, ref, kind, groupId: group.id, joinOp: MaskJoinOp.intersect);
+                  },
                   child: Chip(
+                    key: const Key('mask-boolean-intersect'),
                     avatar: const Icon(Icons.join_inner, size: 14),
                     label: Text(AppStrings.of(context).maskIntersect, style: const TextStyle(fontSize: 11)),
                     visualDensity: VisualDensity.compact,
