@@ -523,6 +523,7 @@ mod tests {
                 feather: 0.4,
                 opacity: 1.0,
                 mode: crate::retouch::RetouchMode::Clone,
+                points: Vec::new(),
             }],
             blur: LensBlurParams {
                 enabled: true,

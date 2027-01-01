@@ -11,6 +11,7 @@ import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
+import '../../edit/brush_mask_params.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
@@ -112,6 +113,112 @@ Future<void> addAiSubjectMask(
       exposure: inverted ? -0.4 : 0.5,
     );
   }
+}
+
+/// 1-Tap Subject / Background Lighting Split: runs subject segmentation once
+/// and creates paired Subject (+0.30 EV, +0.15 Shadows) and Background (-0.35 EV,
+/// -8 Temp) adjustment layers.
+Future<void> addAiLightingSplit(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  void addFallbackPair() {
+    final notifier = ref.read(recipeControllerProvider.notifier);
+    final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+    notifier.addLayer(
+      const AdjustmentLayer(
+        maskKind: MaskKind.subject,
+        maskParams: [0.5, 0.45, 0.28, 0.35, 0.2],
+        exposure: 0.30,
+        shadows: 0.15,
+        aiIntent: 'subject',
+      ),
+    );
+    notifier.addLayer(
+      const AdjustmentLayer(
+        maskKind: MaskKind.subject,
+        maskParams: [0.5, 0.45, 0.28, 0.35, 0.2],
+        inverted: true,
+        exposure: -0.35,
+        temperature: -8.0,
+        aiIntent: 'background',
+      ),
+    );
+    ref.read(nodeEditorProvider.notifier).enable();
+    ref.read(nodeEditorProvider.notifier).select(idx);
+    HapticFeedback.selectionClick();
+  }
+
+  final bytes = ref.read(activeImageBytesProvider);
+  if (bytes == null) {
+    addFallbackPair();
+    return;
+  }
+
+  final consent =
+      await ref.read(aiConsentProvider.notifier).requestConsentDialog(context);
+  if (!consent) {
+    if (context.mounted) addFallbackPair();
+    return;
+  }
+
+  ref.read(aiMaskInferringProvider.notifier).setInferring(true);
+  ref.read(aiMaskStatusMessageProvider.notifier).setMessage(
+      'Splitting subject & background lighting on-device…');
+  try {
+    final segmenter = ref.read(subjectSegmenterProvider);
+    final alphas = await segmenter(bytes, targetWidth: 256, targetHeight: 256);
+    if (alphas != null && alphas.isNotEmpty) {
+      final notifier = ref.read(recipeControllerProvider.notifier);
+      final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+      notifier.addLayer(
+        AdjustmentLayer.bitmap(
+          width: 256,
+          height: 256,
+          alphas: alphas,
+          inverted: false,
+          exposure: 0.30,
+          shadows: 0.15,
+          aiIntent: 'subject',
+        ),
+      );
+      notifier.addLayer(
+        AdjustmentLayer.bitmap(
+          width: 256,
+          height: 256,
+          alphas: alphas,
+          inverted: true,
+          exposure: -0.35,
+          temperature: -8.0,
+          aiIntent: 'background',
+        ),
+      );
+      ref.read(nodeEditorProvider.notifier).enable();
+      ref.read(nodeEditorProvider.notifier).select(idx);
+      HapticFeedback.selectionClick();
+      return;
+    }
+  } catch (e, st) {
+    axLog(
+      LogDomain.editor,
+      'AI lighting split failed: $e',
+      level: LogLevel.warning,
+      error: e.toString(),
+      stack: st.toString(),
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).maskAISegmentationFailed),
+        ),
+      );
+    }
+  } finally {
+    ref.read(aiMaskInferringProvider.notifier).setInferring(false);
+    ref.read(aiMaskStatusMessageProvider.notifier).setMessage(null);
+  }
+
+  if (context.mounted) addFallbackPair();
 }
 
 Future<void> addAiFaceMask(
@@ -627,6 +734,7 @@ void showCreateMaskSheet(BuildContext context, WidgetRef ref) {
                 onAddAiObject: () => addAiObjectMask(context, ref),
                 onAddSky: () => addSkyMask(context, ref),
                 onAddDepthMap: () => addDepthMapMask(context, ref),
+                onAddLightingSplit: () => addAiLightingSplit(context, ref),
                 onToolTap: () => Navigator.of(modalCtx).pop(),
               ),
             ],
@@ -635,6 +743,74 @@ void showCreateMaskSheet(BuildContext context, WidgetRef ref) {
       );
     },
   );
+}
+
+/// 1-Tap Adjustment Brush Presets (Lightroom parity).
+enum AdjustmentBrushPreset {
+  softenSkin,
+  irisEnhance,
+  teethWhiten,
+  dodge,
+  burn,
+}
+
+/// Creates a pre-configured non-destructive [MaskKind.brush] layer for [preset]
+/// and activates on-canvas painting immediately.
+void addBrushPreset(WidgetRef ref, AdjustmentBrushPreset preset) {
+  final notifier = ref.read(recipeControllerProvider.notifier);
+  final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+  final baseParams = emptyBrushParams(
+    layout: BrushMaskLayout.regular,
+    radius: 0.05,
+    feather: 0.5,
+  );
+  final layer = switch (preset) {
+    AdjustmentBrushPreset.softenSkin => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        texture: -0.45,
+        clarity: -0.20,
+        noiseReduction: 0.25,
+        aiIntent: 'brush-skin',
+      ),
+    AdjustmentBrushPreset.irisEnhance => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: 0.25,
+        clarity: 0.45,
+        saturation: 0.25,
+        sharpness: 0.35,
+        aiIntent: 'brush-iris',
+      ),
+    AdjustmentBrushPreset.teethWhiten => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: 0.20,
+        saturation: -0.35,
+        temperature: -0.15,
+        aiIntent: 'brush-teeth',
+      ),
+    AdjustmentBrushPreset.dodge => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: 0.40,
+        shadows: 0.15,
+        brushFlow: 0.35,
+        aiIntent: 'brush-dodge',
+      ),
+    AdjustmentBrushPreset.burn => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: -0.40,
+        highlights: -0.15,
+        brushFlow: 0.35,
+        aiIntent: 'brush-burn',
+      ),
+  };
+  notifier.addLayer(layer);
+  ref.read(nodeEditorProvider.notifier).enable();
+  ref.read(nodeEditorProvider.notifier).select(idx);
+  HapticFeedback.selectionClick();
 }
 
 void addMask(

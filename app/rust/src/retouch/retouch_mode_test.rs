@@ -24,6 +24,7 @@ fn retouch_heal_is_frequency_separation() {
         feather: 0.3,
         opacity: 1.0,
         mode: RetouchMode::Heal,
+        points: Vec::new(),
     };
     let out = crate::retouch::apply_retouch(&rgba, w, h, &[patch]);
     // Healed region should preserve target luminance (~180) rather than copying source (~100)

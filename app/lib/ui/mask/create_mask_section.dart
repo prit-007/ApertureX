@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/design_tokens.dart';
 import '../../edit/adjustment_layer.dart';
+import 'ai_mask_actions.dart';
 
 /// Categorized creation section grouped into AI Masks, Manual Tools, and Range Masks.
 class CreateMaskCategorizedSection extends StatelessWidget {
@@ -20,6 +21,7 @@ class CreateMaskCategorizedSection extends StatelessWidget {
     required this.onAddAiObject,
     required this.onAddSky,
     required this.onAddDepthMap,
+    this.onAddLightingSplit,
     this.onToolTap,
   });
 
@@ -34,6 +36,7 @@ class CreateMaskCategorizedSection extends StatelessWidget {
   final VoidCallback onAddAiObject;
   final VoidCallback onAddSky;
   final VoidCallback onAddDepthMap;
+  final VoidCallback? onAddLightingSplit;
   final VoidCallback? onToolTap;
 
   Widget _buildToolTile({
@@ -63,11 +66,13 @@ class CreateMaskCategorizedSection extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: isTonal ? scheme.primary : scheme.onSurfaceVariant),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            overflow: TextOverflow.ellipsis,
-            softWrap: false,
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
+              softWrap: false,
+            ),
           ),
         ],
       ),
@@ -171,6 +176,21 @@ class CreateMaskCategorizedSection extends StatelessWidget {
                             HapticFeedback.selectionClick();
                           },
                   ),
+                  if (onAddLightingSplit != null)
+                    _buildToolTile(
+                      key: const Key('mask-add-lighting-split'),
+                      ctx: buildContext,
+                      icon: Icons.contrast,
+                      label: 'Lighting Split +',
+                      isTonal: true,
+                      onPressed: isInferring
+                          ? null
+                          : () {
+                              onToolTap?.call();
+                              onAddLightingSplit!.call();
+                              HapticFeedback.selectionClick();
+                            },
+                    ),
                   _buildToolTile(
                     key: const Key('mask-add-face'),
                     ctx: buildContext,
@@ -303,6 +323,76 @@ class CreateMaskCategorizedSection extends StatelessWidget {
                     onPressed: () {
                       onToolTap?.call();
                       onAddMask(MaskKind.radial);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: Insets.sm),
+              Text(
+                '1-TAP BRUSH PRESETS',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.0,
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _buildToolTile(
+                    key: const Key('mask-brush-preset-soften-skin'),
+                    ctx: buildContext,
+                    icon: Icons.face_retouching_natural,
+                    label: 'Soften Skin',
+                    isTonal: true,
+                    onPressed: () {
+                      onToolTap?.call();
+                      addBrushPreset(ref, AdjustmentBrushPreset.softenSkin);
+                    },
+                  ),
+                  _buildToolTile(
+                    key: const Key('mask-brush-preset-iris-enhance'),
+                    ctx: buildContext,
+                    icon: Icons.remove_red_eye,
+                    label: 'Iris Enhance',
+                    isTonal: true,
+                    onPressed: () {
+                      onToolTap?.call();
+                      addBrushPreset(ref, AdjustmentBrushPreset.irisEnhance);
+                    },
+                  ),
+                  _buildToolTile(
+                    key: const Key('mask-brush-preset-teeth-whiten'),
+                    ctx: buildContext,
+                    icon: Icons.sentiment_very_satisfied,
+                    label: 'Teeth Whiten',
+                    isTonal: true,
+                    onPressed: () {
+                      onToolTap?.call();
+                      addBrushPreset(ref, AdjustmentBrushPreset.teethWhiten);
+                    },
+                  ),
+                  _buildToolTile(
+                    key: const Key('mask-brush-preset-dodge'),
+                    ctx: buildContext,
+                    icon: Icons.wb_sunny_outlined,
+                    label: 'Dodge',
+                    onPressed: () {
+                      onToolTap?.call();
+                      addBrushPreset(ref, AdjustmentBrushPreset.dodge);
+                    },
+                  ),
+                  _buildToolTile(
+                    key: const Key('mask-brush-preset-burn'),
+                    ctx: buildContext,
+                    icon: Icons.brightness_3,
+                    label: 'Burn',
+                    onPressed: () {
+                      onToolTap?.call();
+                      addBrushPreset(ref, AdjustmentBrushPreset.burn);
                     },
                   ),
                 ],

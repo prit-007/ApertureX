@@ -1,6 +1,9 @@
+import 'dart:ui' show Offset;
+import 'package:flutter/foundation.dart' show listEquals;
+
 /// Retouch repair mode: heal (Poisson gradient blending), clone (direct copy),
-/// skinSmooth (bilateral surface softening), eyeBrighten, teethWhiten,
-/// remove (auto-source heal), and fill (content-aware PatchMatch).
+/// skinSmooth (frequency separation surface softening), eyeBrighten, teethWhiten,
+/// remove (auto-source Poisson heal), and fill (content-aware PatchMatch / LaMa).
 enum RetouchMode {
   heal,
   clone,
@@ -11,7 +14,7 @@ enum RetouchMode {
   fill,
 }
 
-/// A single retouch patch for blemish removal / healing.
+/// A single retouch patch or freehand polyline stroke for blemish removal / healing.
 ///
 /// Non-destructive, parametric, normalized `[0..1]` coordinates.
 class RetouchPatch {
@@ -24,11 +27,23 @@ class RetouchPatch {
     this.feather = 0.5,
     this.opacity = 1.0,
     this.mode = RetouchMode.heal,
+    this.points = const <Offset>[],
   });
 
   factory RetouchPatch.fromJson(Map<String, Object?> json) {
     double d(String k, [double def = 0]) => (json[k] as num?)?.toDouble() ?? def;
     final modeIdx = (json['mode'] as num?)?.toInt() ?? 0;
+    final rawPts = json['points'] as List?;
+    final pts = rawPts == null
+        ? const <Offset>[]
+        : <Offset>[
+            for (final item in rawPts)
+              if (item is List && item.length >= 2)
+                Offset(
+                  (item[0] as num).toDouble(),
+                  (item[1] as num).toDouble(),
+                ),
+          ];
     return RetouchPatch(
       targetX: d('targetX'),
       targetY: d('targetY'),
@@ -38,6 +53,7 @@ class RetouchPatch {
       feather: d('feather', 0.5),
       opacity: d('opacity', 1.0),
       mode: RetouchMode.values[modeIdx.clamp(0, RetouchMode.values.length - 1)],
+      points: pts,
     );
   }
 
@@ -62,8 +78,12 @@ class RetouchPatch {
   /// Patch opacity `0..1`.
   final double opacity;
 
-  /// Repair mode (`heal` or `clone`).
+  /// Repair mode (`heal`, `clone`, `remove`, `fill`, etc.).
   final RetouchMode mode;
+
+  /// Optional normalized polyline stroke vertices (`[0..1]`). When empty,
+  /// `(targetX, targetY)` is evaluated as a single circular spot.
+  final List<Offset> points;
 
   RetouchPatch copyWith({
     double? targetX,
@@ -74,6 +94,7 @@ class RetouchPatch {
     double? feather,
     double? opacity,
     RetouchMode? mode,
+    List<Offset>? points,
   }) => RetouchPatch(
     targetX: targetX ?? this.targetX,
     targetY: targetY ?? this.targetY,
@@ -83,6 +104,7 @@ class RetouchPatch {
     feather: feather ?? this.feather,
     opacity: opacity ?? this.opacity,
     mode: mode ?? this.mode,
+    points: points ?? this.points,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -94,6 +116,10 @@ class RetouchPatch {
     'feather': feather,
     'opacity': opacity,
     'mode': mode.index,
+    if (points.isNotEmpty)
+      'points': [
+        for (final pt in points) [pt.dx, pt.dy],
+      ],
   };
 
   @override
@@ -107,7 +133,8 @@ class RetouchPatch {
           other.radius == radius &&
           other.feather == feather &&
           other.opacity == opacity &&
-          other.mode == mode;
+          other.mode == mode &&
+          listEquals(other.points, points);
 
   @override
   int get hashCode => Object.hash(
@@ -119,5 +146,6 @@ class RetouchPatch {
     feather,
     opacity,
     mode,
+    Object.hashAll(points),
   );
 }

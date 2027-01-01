@@ -228,6 +228,13 @@ pub struct LocalAdjustment {
     pub refine: f32,
     /// Optional semantic matte kind code (`MatteKind::code()`).
     pub matte_kind: Option<u8>,
+    pub texture: f32,
+    pub clarity: f32,
+    pub dehaze: f32,
+    pub sharpness: f32,
+    pub noise_reduction: f32,
+    pub brush_flow: f32,
+    pub brush_density: f32,
 }
 
 impl Default for LocalAdjustment {
@@ -243,6 +250,13 @@ impl Default for LocalAdjustment {
             group_amount: 1.0,
             refine: 0.0,
             matte_kind: None,
+            texture: 0.0,
+            clarity: 0.0,
+            dehaze: 0.0,
+            sharpness: 0.0,
+            noise_reduction: 0.0,
+            brush_flow: 1.0,
+            brush_density: 1.0,
         }
     }
 }
@@ -306,12 +320,26 @@ pub fn dist_to_segment(u: f32, v: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> (f
     (dist, t)
 }
 
-/// Evaluates geometric stroke coverage across brush points and segments.
-fn evaluate_brush_points(
+#[inline(always)]
+fn catmull_rom(p0: f32, p1: f32, p2: f32, p3: f32, t: f32) -> f32 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    0.5 * ((2.0 * p1)
+        + (-p0 + p2) * t
+        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+}
+
+/// Evaluates geometric stroke coverage with Catmull-Rom spline interpolation,
+/// uniform stamp spacing (`0.15 * radius`), Flow buildup, and Density ceiling.
+#[allow(clippy::too_many_arguments)]
+fn evaluate_brush_points_pro(
     points: &[f32],
     count: usize,
     radius: f32,
     feather: f32,
+    flow: f32,
+    density: f32,
     u: f32,
     v: f32,
 ) -> f32 {
@@ -327,65 +355,115 @@ fn evaluate_brush_points(
             max_y = max_y.max(chunk[1]);
         }
     }
-    if min_x > max_x
-        || u < min_x - radius
-        || u > max_x + radius
-        || v < min_y - radius
-        || v > max_y + radius
-    {
+    let pad = radius * 1.15;
+    if min_x > max_x || u < min_x - pad || u > max_x + pad || v < min_y - pad || v > max_y + pad {
         return 0.0;
     }
 
-    let mut max_cov = 0.0f32;
-    for i in 0..count {
-        let (x0, y0, pr0) = (
-            points[i * 3],
-            points[i * 3 + 1],
-            points[i * 3 + 2].clamp(0.0, 1.0),
-        );
-        if x0 < 0.0 || y0 < 0.0 {
-            continue;
-        }
-        let eff_r_pt = radius * pr0.max(0.1);
-        let dx = (u - x0).abs();
-        let dy = (v - y0).abs();
-        if dx <= eff_r_pt && dy <= eff_r_pt {
-            let dist_sq = dx * dx + dy * dy;
-            let eff_r_pt_sq = eff_r_pt * eff_r_pt;
-            if dist_sq < eff_r_pt_sq {
-                let dist_pt = dist_sq.sqrt();
-                let cov_pt =
-                    (1.0 - smoothstep(eff_r_pt * (1.0 - feather), eff_r_pt, dist_pt)) * pr0;
-                max_cov = max_cov.max(cov_pt);
-            }
-        }
+    let flow = flow.clamp(0.01, 1.0);
+    let density = density.clamp(0.0, 1.0);
+    let spacing = (radius * 0.15).max(0.002);
+    let mut total_cov = 0.0f32;
 
-        if i + 1 < count {
-            let (x1, y1, pr1) = (
-                points[(i + 1) * 3],
-                points[(i + 1) * 3 + 1],
-                points[(i + 1) * 3 + 2].clamp(0.0, 1.0),
-            );
-            if x1 >= 0.0 && y1 >= 0.0 {
-                let max_pr = pr0.max(pr1).max(0.1);
-                let eff_r_seg = radius * max_pr;
-                let min_seg_x = x0.min(x1) - eff_r_seg;
-                let max_seg_x = x0.max(x1) + eff_r_seg;
-                let min_seg_y = y0.min(y1) - eff_r_seg;
-                let max_seg_y = y0.max(y1) + eff_r_seg;
-                if u >= min_seg_x && u <= max_seg_x && v >= min_seg_y && v <= max_seg_y {
-                    let (dist, t) = dist_to_segment(u, v, x0, y0, x1, y1);
-                    let pr = pr0 + t * (pr1 - pr0);
-                    let eff_r = radius * pr.max(0.1);
-                    if dist < eff_r {
-                        let cov = (1.0 - smoothstep(eff_r * (1.0 - feather), eff_r, dist)) * pr;
-                        max_cov = max_cov.max(cov);
+    // Split into continuous strokes separated by negative sentinel points.
+    let mut start = 0usize;
+    while start < count {
+        while start < count && (points[start * 3] < 0.0 || points[start * 3 + 1] < 0.0) {
+            start += 1;
+        }
+        if start >= count {
+            break;
+        }
+        let mut end = start;
+        while end < count && points[end * 3] >= 0.0 && points[end * 3 + 1] >= 0.0 {
+            end += 1;
+        }
+        let seg_len = end - start;
+        let mut stroke_cov = 0.0f32;
+        let mut stroke_cap = 0.0f32;
+
+        if seg_len == 1 {
+            let x0 = points[start * 3];
+            let y0 = points[start * 3 + 1];
+            let pr0 = points[start * 3 + 2].clamp(0.0, 1.0);
+            let eff_r = radius * pr0.max(0.1);
+            let dist = ((u - x0).powi(2) + (v - y0).powi(2)).sqrt();
+            if dist < eff_r {
+                let falloff = 1.0 - smoothstep(eff_r * (1.0 - feather), eff_r, dist);
+                stroke_cov = falloff * pr0 * flow;
+                stroke_cap = pr0;
+            }
+        } else {
+            for i in 0..(seg_len - 1) {
+                let idx0 = (start + i.saturating_sub(1)) * 3;
+                let idx1 = (start + i) * 3;
+                let idx2 = (start + i + 1) * 3;
+                let idx3 = (start + (i + 2).min(seg_len - 1)) * 3;
+
+                let (x0, y0) = (points[idx0], points[idx0 + 1]);
+                let (x1, y1, p1) = (
+                    points[idx1],
+                    points[idx1 + 1],
+                    points[idx1 + 2].clamp(0.0, 1.0),
+                );
+                let (x2, y2, p2) = (
+                    points[idx2],
+                    points[idx2 + 1],
+                    points[idx2 + 2].clamp(0.0, 1.0),
+                );
+                let (x3, y3) = (points[idx3], points[idx3 + 1]);
+
+                let max_r = radius * p1.max(p2).max(0.1) * 1.15;
+                if u < x1.min(x2) - max_r
+                    || u > x1.max(x2) + max_r
+                    || v < y1.min(y2) - max_r
+                    || v > y1.max(y2) + max_r
+                {
+                    continue;
+                }
+
+                let chord = ((x2 - x1).powi(2) + (y2 - y1).powi(2)).sqrt();
+                let steps = ((chord / spacing).ceil() as usize).clamp(1, 64);
+                for s in 0..=steps {
+                    let t = s as f32 / steps as f32;
+                    let sx = catmull_rom(x0, x1, x2, x3, t);
+                    let sy = catmull_rom(y0, y1, y2, y3, t);
+                    let sp = p1 + t * (p2 - p1);
+                    let eff_r = radius * sp.max(0.1);
+                    let dx = u - sx;
+                    let dy = v - sy;
+                    if dx.abs() > eff_r || dy.abs() > eff_r {
+                        continue;
+                    }
+                    let dist2 = dx * dx + dy * dy;
+                    if dist2 < eff_r * eff_r {
+                        let dist = dist2.sqrt();
+                        let falloff = 1.0 - smoothstep(eff_r * (1.0 - feather), eff_r, dist);
+                        let stamp_a = (falloff * sp * flow).clamp(0.0, 1.0);
+                        stroke_cov = 1.0 - (1.0 - stroke_cov) * (1.0 - stamp_a);
+                        stroke_cap = stroke_cap.max(sp);
                     }
                 }
             }
         }
+        let capped = stroke_cov.min(stroke_cap.max(0.0));
+        total_cov = total_cov.max(capped);
+        start = end + 1;
     }
-    max_cov
+
+    total_cov.min(density).clamp(0.0, 1.0)
+}
+
+/// Evaluates geometric stroke coverage across brush points and segments.
+fn evaluate_brush_points(
+    points: &[f32],
+    count: usize,
+    radius: f32,
+    feather: f32,
+    u: f32,
+    v: f32,
+) -> f32 {
+    evaluate_brush_points_pro(points, count, radius, feather, 1.0, 1.0, u, v)
 }
 
 /// Mask coverage in `[0,1]` at normalised `(u,v)` (0..1) with luminance [luma].
@@ -1296,6 +1374,11 @@ struct LocalGroup<'a> {
     params: GradeParams,
     inverted: bool,
     amount: f32,
+    texture: f32,
+    clarity: f32,
+    dehaze: f32,
+    sharpness: f32,
+    noise_reduction: f32,
     members: Vec<&'a LocalAdjustment>,
 }
 
@@ -1315,6 +1398,11 @@ fn group_adjustments<'a>(layers: &'a [LocalAdjustment]) -> Vec<LocalGroup<'a>> {
                     params: layer.params,
                     inverted: layer.group_inverted,
                     amount: layer.group_amount,
+                    texture: layer.texture,
+                    clarity: layer.clarity,
+                    dehaze: layer.dehaze,
+                    sharpness: layer.sharpness,
+                    noise_reduction: layer.noise_reduction,
                     members: vec![layer],
                 });
             }
@@ -1323,6 +1411,11 @@ fn group_adjustments<'a>(layers: &'a [LocalAdjustment]) -> Vec<LocalGroup<'a>> {
                 params: layer.params,
                 inverted: false,
                 amount: 1.0,
+                texture: layer.texture,
+                clarity: layer.clarity,
+                dehaze: layer.dehaze,
+                sharpness: layer.sharpness,
+                noise_reduction: layer.noise_reduction,
                 members: vec![layer],
             });
         }
@@ -1330,10 +1423,80 @@ fn group_adjustments<'a>(layers: &'a [LocalAdjustment]) -> Vec<LocalGroup<'a>> {
     groups
 }
 
+fn member_coverage(member: &LocalAdjustment, u: f32, v: f32, luma: f32, base: [f32; 3]) -> f32 {
+    if member.mask.kind == MASK_BRUSH {
+        let p = &member.mask.params;
+        if p.len() < 3 || p[2] < 0.0 {
+            return 0.0;
+        }
+        let radius = p[0].max(1e-4);
+        let feather = p[1].clamp(1e-3, 1.0);
+        let count = p[2] as usize;
+        let required_len = match count.checked_mul(3).and_then(|c| 3usize.checked_add(c)) {
+            Some(len) => len,
+            None => return 0.0,
+        };
+        if count == 0 || p.len() < required_len {
+            return 0.0;
+        }
+        return evaluate_brush_points_pro(
+            &p[3..required_len],
+            count,
+            radius,
+            feather,
+            member.brush_flow,
+            member.brush_density,
+            u,
+            v,
+        );
+    }
+    if member.mask.kind == MASK_AUTO_BRUSH {
+        let p = &member.mask.params;
+        if p.len() < 7 || p[6] < 0.0 {
+            return 0.0;
+        }
+        let radius = p[0].max(1e-4);
+        let feather = p[1].clamp(1e-3, 1.0);
+        let tolerance = p[2].clamp(0.01, 1.0);
+        let count = p[6] as usize;
+        let required_len = match count.checked_mul(3).and_then(|c| 7usize.checked_add(c)) {
+            Some(len) => len,
+            None => return 0.0,
+        };
+        if count == 0 || p.len() < required_len {
+            return 0.0;
+        }
+        let geo_cov = evaluate_brush_points_pro(
+            &p[7..required_len],
+            count,
+            radius,
+            feather,
+            member.brush_flow,
+            member.brush_density,
+            u,
+            v,
+        );
+        if geo_cov <= 0.0 {
+            return 0.0;
+        }
+        let (sr, sg, sb) = (p[3], p[4], p[5]);
+        if sr >= 0.0 && sg >= 0.0 && sb >= 0.0 {
+            let dr = (base[0] - sr).abs();
+            let dg = (base[1] - sg).abs();
+            let db = (base[2] - sb).abs();
+            let color_dist = (0.299 * dr * dr + 0.587 * dg * dg + 0.114 * db * db).sqrt();
+            let edge_factor = 1.0 - smoothstep(tolerance * 0.4, tolerance, color_dist);
+            return geo_cov * edge_factor;
+        }
+        return geo_cov;
+    }
+    coverage_rgb(member.mask.kind, &member.mask.params, u, v, luma, base)
+}
+
 fn group_pixel_coverage(group: &LocalGroup<'_>, u: f32, v: f32, luma: f32, base: [f32; 3]) -> f32 {
     let mut group_cov = 0.0f32;
     for (m_idx, member) in group.members.iter().enumerate() {
-        let raw_cov = coverage_rgb(member.mask.kind, &member.mask.params, u, v, luma, base);
+        let raw_cov = member_coverage(member, u, v, luma, base);
         let member_cov = if member.inverted {
             1.0 - raw_cov
         } else {
@@ -1396,7 +1559,16 @@ fn apply_local_rows(
     let any_refine = groups
         .iter()
         .any(|g| g.members.iter().any(|m| m.refine > 0.0));
-    if any_refine {
+    let any_spatial = buf_w >= 3
+        && num_rows >= 3
+        && groups.iter().any(|g| {
+            g.texture.abs() > 1e-4
+                || g.clarity.abs() > 1e-4
+                || g.dehaze.abs() > 1e-4
+                || g.sharpness > 1e-4
+                || g.noise_reduction > 1e-4
+        });
+    if any_refine || any_spatial {
         for group in &groups {
             if group.members.is_empty() {
                 continue;
@@ -1431,6 +1603,156 @@ fn apply_local_rows(
             } else {
                 alphas
             };
+
+            let has_spatial = buf_w >= 3
+                && num_rows >= 3
+                && (group.texture.abs() > 1e-4
+                    || group.clarity.abs() > 1e-4
+                    || group.dehaze.abs() > 1e-4
+                    || group.sharpness > 1e-4
+                    || group.noise_reduction > 1e-4);
+
+            if has_spatial {
+                // Find tight bounding box of active mask pixels so guided filters only run on the ROI.
+                let mut bx0 = buf_w;
+                let mut bx1 = 0usize;
+                let mut by0 = num_rows;
+                let mut by1 = 0usize;
+                for y in 0..num_rows {
+                    for x in 0..buf_w {
+                        if final_alphas[y * buf_w + x] > 1e-4 {
+                            bx0 = bx0.min(x);
+                            bx1 = bx1.max(x);
+                            by0 = by0.min(y);
+                            by1 = by1.max(y);
+                        }
+                    }
+                }
+                if bx0 <= bx1 && by0 <= by1 {
+                    let pad = 8usize;
+                    let rx0 = bx0.saturating_sub(pad);
+                    let rx1 = (bx1 + pad).min(buf_w - 1);
+                    let ry0 = by0.saturating_sub(pad);
+                    let ry1 = (by1 + pad).min(num_rows - 1);
+                    let rw = rx1 - rx0 + 1;
+                    let rh = ry1 - ry0 + 1;
+                    let rn = rw * rh;
+
+                    let mut luma_roi = vec![0.0f32; rn];
+                    let mut r_roi = vec![0.0f32; rn];
+                    let mut g_roi = vec![0.0f32; rn];
+                    let mut b_roi = vec![0.0f32; rn];
+                    for ly in 0..rh {
+                        let gy = ry0 + ly;
+                        for lx in 0..rw {
+                            let gx = rx0 + lx;
+                            let li = ly * rw + lx;
+                            let gi = gy * row_len + gx * 4;
+                            let r = buf[gi] as f32 / 255.0;
+                            let g = buf[gi + 1] as f32 / 255.0;
+                            let b = buf[gi + 2] as f32 / 255.0;
+                            r_roi[li] = r;
+                            g_roi[li] = g;
+                            b_roi[li] = b;
+                            luma_roi[li] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                        }
+                    }
+
+                    let low_tex = if group.texture.abs() > 1e-4 && rw >= 3 && rh >= 3 {
+                        Some(crate::spatial::guided_filter_channel(
+                            &luma_roi, &luma_roi, rw, rh, 2, 0.01,
+                        ))
+                    } else {
+                        None
+                    };
+                    let low_cla = if (group.clarity.abs() > 1e-4 || group.dehaze.abs() > 1e-4)
+                        && rw >= 3
+                        && rh >= 3
+                    {
+                        Some(crate::spatial::guided_filter_channel(
+                            &luma_roi, &luma_roi, rw, rh, 6, 0.03,
+                        ))
+                    } else {
+                        None
+                    };
+                    let nr_rgb = if group.noise_reduction > 1e-4 && rw >= 3 && rh >= 3 {
+                        let eps = 0.025 * group.noise_reduction.clamp(0.0, 1.0);
+                        Some((
+                            crate::spatial::guided_filter_channel(
+                                &r_roi, &luma_roi, rw, rh, 2, eps,
+                            ),
+                            crate::spatial::guided_filter_channel(
+                                &g_roi, &luma_roi, rw, rh, 2, eps,
+                            ),
+                            crate::spatial::guided_filter_channel(
+                                &b_roi, &luma_roi, rw, rh, 2, eps,
+                            ),
+                        ))
+                    } else {
+                        None
+                    };
+
+                    for ly in 0..rh {
+                        let gy = ry0 + ly;
+                        for lx in 0..rw {
+                            let gx = rx0 + lx;
+                            let alpha = final_alphas[gy * buf_w + gx];
+                            let t = alpha * group.amount;
+                            if t <= 0.0 {
+                                continue;
+                            }
+                            let li = ly * rw + lx;
+                            let gi = gy * row_len + gx * 4;
+                            let mut base = [r_roi[li], g_roi[li], b_roi[li]];
+                            if let Some((ref nr_r, ref nr_g, ref nr_b)) = nr_rgb {
+                                let k = group.noise_reduction.clamp(0.0, 1.0) * 0.75;
+                                base[0] = base[0] + (nr_r[li] - base[0]) * k;
+                                base[1] = base[1] + (nr_g[li] - base[1]) * k;
+                                base[2] = base[2] + (nr_b[li] - base[2]) * k;
+                            }
+
+                            let mut delta_l = 0.0f32;
+                            if let Some(ref lt) = low_tex {
+                                delta_l += group.texture * 0.45 * (luma_roi[li] - lt[li]);
+                            }
+                            if let Some(ref lc) = low_cla {
+                                delta_l += group.clarity * 0.45 * (luma_roi[li] - lc[li]);
+                                if group.dehaze.abs() > 1e-4 {
+                                    // Local dehaze: attenuate atmospheric veil & boost local contrast.
+                                    let min_c = base[0].min(base[1]).min(base[2]);
+                                    delta_l += group.dehaze
+                                        * (0.20 * (luma_roi[li] - lc[li]) - 0.12 * min_c);
+                                }
+                            }
+                            if group.sharpness > 1e-4
+                                && lx > 0
+                                && lx + 1 < rw
+                                && ly > 0
+                                && ly + 1 < rh
+                            {
+                                let avg = (luma_roi[li - 1]
+                                    + luma_roi[li + 1]
+                                    + luma_roi[li - rw]
+                                    + luma_roi[li + rw])
+                                    * 0.25;
+                                delta_l += group.sharpness * 0.55 * (luma_roi[li] - avg);
+                            }
+
+                            let mut adjusted = grade_pointwise(base, group.params);
+                            for c in 0..3 {
+                                adjusted[c] = (adjusted[c] + delta_l).clamp(0.0, 1.0);
+                                let mixed = r_roi[li] * (if c == 0 { 1.0 } else { 0.0 })
+                                    + g_roi[li] * (if c == 1 { 1.0 } else { 0.0 })
+                                    + b_roi[li] * (if c == 2 { 1.0 } else { 0.0 });
+                                let out_c = mixed + (adjusted[c] - mixed) * t;
+                                buf[gi + c] = (out_c * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+
             buf.par_chunks_exact_mut(row_len)
                 .enumerate()
                 .for_each(|(y, row)| {
@@ -2787,6 +3109,69 @@ mod tests {
         assert!(alphas[2] > 0.9, "in-range depth has full coverage");
         assert!(alphas[3] < 0.1, "background out of range");
         assert!(alphas[4] < 0.1, "deep background out of range");
+    }
+
+    #[test]
+    fn brush_flow_builds_up_smoothly_and_density_caps_ceiling() {
+        // Two overlapping stamps at (0.5, 0.5) with flow=0.25, density=0.6.
+        let pts = [0.5f32, 0.5, 1.0, 0.505, 0.5, 1.0];
+        let cov_low_flow = evaluate_brush_points_pro(&pts, 2, 0.1, 0.2, 0.25, 0.6, 0.5, 0.5);
+        assert!(
+            cov_low_flow > 0.25 && cov_low_flow <= 0.6,
+            "flow should build up smoothly and density should cap ceiling: got {cov_low_flow}"
+        );
+        let cov_full_flow = evaluate_brush_points_pro(&pts, 2, 0.1, 0.2, 1.0, 0.45, 0.5, 0.5);
+        assert!(
+            (cov_full_flow - 0.45).abs() < 1e-4,
+            "density=0.45 must cap final coverage: got {cov_full_flow}"
+        );
+    }
+
+    #[test]
+    fn catmull_rom_brush_interpolates_smooth_curve_without_gaps() {
+        let pts = [
+            0.2f32, 0.5, 1.0, 0.4, 0.35, 1.0, 0.6, 0.35, 1.0, 0.8, 0.5, 1.0,
+        ];
+        let cov_mid = evaluate_brush_points_pro(&pts, 4, 0.08, 0.2, 1.0, 1.0, 0.5, 0.33);
+        assert!(
+            cov_mid > 0.7,
+            "Catmull-Rom curve should have solid coverage along arc: got {cov_mid}"
+        );
+    }
+
+    #[test]
+    fn local_clarity_and_texture_modify_only_masked_bbox() {
+        let (w, h) = (32, 32);
+        let mut src = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 4;
+                let v = if (x + y) % 2 == 0 { 150u8 } else { 110u8 };
+                src[i] = v;
+                src[i + 1] = v;
+                src[i + 2] = v;
+                src[i + 3] = 255;
+            }
+        }
+        let layer = LocalAdjustment {
+            mask: MaskSpec {
+                kind: MASK_RADIAL,
+                params: vec![0.25, 0.25, 0.15, 0.15, 0.1],
+            },
+            clarity: 0.8,
+            texture: 0.6,
+            ..Default::default()
+        };
+        let out = apply_local(&src, w, h, &[layer]);
+        // Unmasked corner (30, 30) must be unchanged.
+        let corner = (30 * w + 30) * 4;
+        assert_eq!(out[corner], src[corner]);
+        // Masked center (8, 8) should have boosted micro-contrast vs raw 150.
+        let center = (8 * w + 8) * 4;
+        assert!(
+            out[center] > src[center],
+            "clarity/texture should boost bright checker pixel"
+        );
     }
 }
 

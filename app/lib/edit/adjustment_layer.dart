@@ -47,6 +47,13 @@ class MaskGroup {
     this.tint = 0,
     this.highlights = 0,
     this.shadows = 0,
+    this.whites = 0,
+    this.blacks = 0,
+    this.texture = 0,
+    this.clarity = 0,
+    this.dehaze = 0,
+    this.sharpness = 0,
+    this.noiseReduction = 0,
     this.gradeShadowHue = 0,
     this.gradeShadowSat = 0,
     this.gradeShadowLum = 0,
@@ -74,6 +81,13 @@ class MaskGroup {
       tint: d('tint'),
       highlights: d('highlights'),
       shadows: d('shadows'),
+      whites: d('whites'),
+      blacks: d('blacks'),
+      texture: d('texture'),
+      clarity: d('clarity'),
+      dehaze: d('dehaze'),
+      sharpness: d('sharpness'),
+      noiseReduction: d('noiseReduction'),
       gradeShadowHue: d('gradeShadowHue'),
       gradeShadowSat: d('gradeShadowSat'),
       gradeShadowLum: d('gradeShadowLum'),
@@ -99,6 +113,13 @@ class MaskGroup {
   final double tint;
   final double highlights;
   final double shadows;
+  final double whites;
+  final double blacks;
+  final double texture;
+  final double clarity;
+  final double dehaze;
+  final double sharpness;
+  final double noiseReduction;
   final double gradeShadowHue;
   final double gradeShadowSat;
   final double gradeShadowLum;
@@ -123,6 +144,13 @@ class MaskGroup {
     double? tint,
     double? highlights,
     double? shadows,
+    double? whites,
+    double? blacks,
+    double? texture,
+    double? clarity,
+    double? dehaze,
+    double? sharpness,
+    double? noiseReduction,
     double? gradeShadowHue,
     double? gradeShadowSat,
     double? gradeShadowLum,
@@ -146,6 +174,13 @@ class MaskGroup {
     tint: tint ?? this.tint,
     highlights: highlights ?? this.highlights,
     shadows: shadows ?? this.shadows,
+    whites: whites ?? this.whites,
+    blacks: blacks ?? this.blacks,
+    texture: texture ?? this.texture,
+    clarity: clarity ?? this.clarity,
+    dehaze: dehaze ?? this.dehaze,
+    sharpness: sharpness ?? this.sharpness,
+    noiseReduction: noiseReduction ?? this.noiseReduction,
     gradeShadowHue: gradeShadowHue ?? this.gradeShadowHue,
     gradeShadowSat: gradeShadowSat ?? this.gradeShadowSat,
     gradeShadowLum: gradeShadowLum ?? this.gradeShadowLum,
@@ -171,6 +206,13 @@ class MaskGroup {
       tint == 0 &&
       highlights == 0 &&
       shadows == 0 &&
+      whites == 0 &&
+      blacks == 0 &&
+      texture == 0 &&
+      clarity == 0 &&
+      dehaze == 0 &&
+      sharpness == 0 &&
+      noiseReduction == 0 &&
       gradeShadowHue == 0 &&
       gradeShadowSat == 0 &&
       gradeShadowLum == 0 &&
@@ -193,6 +235,13 @@ class MaskGroup {
     tint: layer.tint,
     highlights: layer.highlights,
     shadows: layer.shadows,
+    whites: layer.whites,
+    blacks: layer.blacks,
+    texture: layer.texture,
+    clarity: layer.clarity,
+    dehaze: layer.dehaze,
+    sharpness: layer.sharpness,
+    noiseReduction: layer.noiseReduction,
     gradeShadowHue: layer.gradeShadowHue,
     gradeShadowSat: layer.gradeShadowSat,
     gradeShadowLum: layer.gradeShadowLum,
@@ -218,6 +267,13 @@ class MaskGroup {
     'tint': tint,
     'highlights': highlights,
     'shadows': shadows,
+    if (whites != 0) 'whites': whites,
+    if (blacks != 0) 'blacks': blacks,
+    if (texture != 0) 'texture': texture,
+    if (clarity != 0) 'clarity': clarity,
+    if (dehaze != 0) 'dehaze': dehaze,
+    if (sharpness != 0) 'sharpness': sharpness,
+    if (noiseReduction != 0) 'noiseReduction': noiseReduction,
     'gradeShadowHue': gradeShadowHue,
     'gradeShadowSat': gradeShadowSat,
     'gradeShadowLum': gradeShadowLum,
@@ -245,6 +301,13 @@ class MaskGroup {
       other.tint == tint &&
       other.highlights == highlights &&
       other.shadows == shadows &&
+      other.whites == whites &&
+      other.blacks == blacks &&
+      other.texture == texture &&
+      other.clarity == clarity &&
+      other.dehaze == dehaze &&
+      other.sharpness == sharpness &&
+      other.noiseReduction == noiseReduction &&
       other.gradeShadowHue == gradeShadowHue &&
       other.gradeShadowSat == gradeShadowSat &&
       other.gradeShadowLum == gradeShadowLum &&
@@ -376,6 +439,13 @@ class AdjustmentLayer {
     this.tint = 0,
     this.highlights = 0,
     this.shadows = 0,
+    this.whites = 0,
+    this.blacks = 0,
+    this.texture = 0,
+    this.clarity = 0,
+    this.dehaze = 0,
+    this.sharpness = 0,
+    this.noiseReduction = 0,
     this.gradeShadowHue = 0,
     this.gradeShadowSat = 0,
     this.gradeShadowLum = 0,
@@ -387,6 +457,8 @@ class AdjustmentLayer {
     this.gradeHighlightLum = 0,
     this.gradeBlending = 0.5,
     this.gradeBalance = 0,
+    this.brushFlow = 1.0,
+    this.brushDensity = 1.0,
     this.aiIntent,
     this.originAssetId,
     this.refine = 0.0,
@@ -435,6 +507,13 @@ class AdjustmentLayer {
       tint: d('tint'),
       highlights: d('highlights'),
       shadows: d('shadows'),
+      whites: d('whites'),
+      blacks: d('blacks'),
+      texture: d('texture'),
+      clarity: d('clarity'),
+      dehaze: d('dehaze'),
+      sharpness: d('sharpness'),
+      noiseReduction: d('noiseReduction'),
       gradeShadowHue: d('gradeShadowHue'),
       gradeShadowSat: d('gradeShadowSat'),
       gradeShadowLum: d('gradeShadowLum'),
@@ -446,6 +525,8 @@ class AdjustmentLayer {
       gradeHighlightLum: d('gradeHighlightLum'),
       gradeBlending: json.containsKey('gradeBlending') ? d('gradeBlending') : 0.5,
       gradeBalance: d('gradeBalance'),
+      brushFlow: json.containsKey('brushFlow') ? d('brushFlow') : 1.0,
+      brushDensity: json.containsKey('brushDensity') ? d('brushDensity') : 1.0,
       aiIntent: json['aiIntent'] as String?,
       originAssetId: json['originAssetId'] as String?,
       refine: (json['refine'] as num?)?.toDouble() ?? 0.0,
@@ -649,6 +730,13 @@ class AdjustmentLayer {
   final double tint;
   final double highlights;
   final double shadows;
+  final double whites;
+  final double blacks;
+  final double texture;
+  final double clarity;
+  final double dehaze;
+  final double sharpness;
+  final double noiseReduction;
   final double gradeShadowHue;
   final double gradeShadowSat;
   final double gradeShadowLum;
@@ -660,6 +748,8 @@ class AdjustmentLayer {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
+  final double brushFlow;
+  final double brushDensity;
 
   /// Optional AI generation intent for this layer ('subject', 'sky', 'background').
   final String? aiIntent;
@@ -687,6 +777,13 @@ class AdjustmentLayer {
     double? tint,
     double? highlights,
     double? shadows,
+    double? whites,
+    double? blacks,
+    double? texture,
+    double? clarity,
+    double? dehaze,
+    double? sharpness,
+    double? noiseReduction,
     double? gradeShadowHue,
     double? gradeShadowSat,
     double? gradeShadowLum,
@@ -698,6 +795,8 @@ class AdjustmentLayer {
     double? gradeHighlightLum,
     double? gradeBlending,
     double? gradeBalance,
+    double? brushFlow,
+    double? brushDensity,
     String? aiIntent,
     String? originAssetId,
     double? refine,
@@ -718,6 +817,13 @@ class AdjustmentLayer {
     tint: tint ?? this.tint,
     highlights: highlights ?? this.highlights,
     shadows: shadows ?? this.shadows,
+    whites: whites ?? this.whites,
+    blacks: blacks ?? this.blacks,
+    texture: texture ?? this.texture,
+    clarity: clarity ?? this.clarity,
+    dehaze: dehaze ?? this.dehaze,
+    sharpness: sharpness ?? this.sharpness,
+    noiseReduction: noiseReduction ?? this.noiseReduction,
     gradeShadowHue: gradeShadowHue ?? this.gradeShadowHue,
     gradeShadowSat: gradeShadowSat ?? this.gradeShadowSat,
     gradeShadowLum: gradeShadowLum ?? this.gradeShadowLum,
@@ -729,6 +835,8 @@ class AdjustmentLayer {
     gradeHighlightLum: gradeHighlightLum ?? this.gradeHighlightLum,
     gradeBlending: gradeBlending ?? this.gradeBlending,
     gradeBalance: gradeBalance ?? this.gradeBalance,
+    brushFlow: brushFlow ?? this.brushFlow,
+    brushDensity: brushDensity ?? this.brushDensity,
     aiIntent: aiIntent ?? this.aiIntent,
     originAssetId: originAssetId ?? this.originAssetId,
     refine: refine ?? this.refine,
@@ -758,6 +866,13 @@ class AdjustmentLayer {
     gradeHighlightLum: 0,
     gradeBlending: 0.5,
     gradeBalance: 0,
+    whites: 0,
+    blacks: 0,
+    texture: 0,
+    clarity: 0,
+    dehaze: 0,
+    sharpness: 0,
+    noiseReduction: 0,
   );
 
   /// The brush layout this mask uses (the auto brush carries a longer header).
@@ -1141,6 +1256,13 @@ class AdjustmentLayer {
     'tint': tint,
     'highlights': highlights,
     'shadows': shadows,
+    if (whites != 0) 'whites': whites,
+    if (blacks != 0) 'blacks': blacks,
+    if (texture != 0) 'texture': texture,
+    if (clarity != 0) 'clarity': clarity,
+    if (dehaze != 0) 'dehaze': dehaze,
+    if (sharpness != 0) 'sharpness': sharpness,
+    if (noiseReduction != 0) 'noiseReduction': noiseReduction,
     'gradeShadowHue': gradeShadowHue,
     'gradeShadowSat': gradeShadowSat,
     'gradeShadowLum': gradeShadowLum,
@@ -1152,6 +1274,15 @@ class AdjustmentLayer {
     'gradeHighlightLum': gradeHighlightLum,
     'gradeBlending': gradeBlending,
     'gradeBalance': gradeBalance,
+    if (whites != 0) 'whites': whites,
+    if (blacks != 0) 'blacks': blacks,
+    if (texture != 0) 'texture': texture,
+    if (clarity != 0) 'clarity': clarity,
+    if (dehaze != 0) 'dehaze': dehaze,
+    if (sharpness != 0) 'sharpness': sharpness,
+    if (noiseReduction != 0) 'noiseReduction': noiseReduction,
+    if (brushFlow != 1.0) 'brushFlow': brushFlow,
+    if (brushDensity != 1.0) 'brushDensity': brushDensity,
     if (aiIntent != null) 'aiIntent': aiIntent,
     if (originAssetId != null) 'originAssetId': originAssetId,
     if (refine != 0.0) 'refine': refine,
@@ -1176,6 +1307,13 @@ class AdjustmentLayer {
       other.tint == tint &&
       other.highlights == highlights &&
       other.shadows == shadows &&
+      other.whites == whites &&
+      other.blacks == blacks &&
+      other.texture == texture &&
+      other.clarity == clarity &&
+      other.dehaze == dehaze &&
+      other.sharpness == sharpness &&
+      other.noiseReduction == noiseReduction &&
       other.gradeShadowHue == gradeShadowHue &&
       other.gradeShadowSat == gradeShadowSat &&
       other.gradeShadowLum == gradeShadowLum &&
@@ -1187,6 +1325,15 @@ class AdjustmentLayer {
       other.gradeHighlightLum == gradeHighlightLum &&
       other.gradeBlending == gradeBlending &&
       other.gradeBalance == gradeBalance &&
+      other.whites == whites &&
+      other.blacks == blacks &&
+      other.texture == texture &&
+      other.clarity == clarity &&
+      other.dehaze == dehaze &&
+      other.sharpness == sharpness &&
+      other.noiseReduction == noiseReduction &&
+      other.brushFlow == brushFlow &&
+      other.brushDensity == brushDensity &&
       other.aiIntent == aiIntent &&
       other.originAssetId == originAssetId &&
       other.refine == refine &&

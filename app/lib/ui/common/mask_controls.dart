@@ -385,6 +385,7 @@ class MaskControls extends ConsumerWidget {
             onAddAiObject: () => addAiObjectMask(context, ref),
             onAddSky: () => addSkyMask(context, ref),
             onAddDepthMap: () => addDepthMapMask(context, ref),
+            onAddLightingSplit: () => addAiLightingSplit(context, ref),
             onToolTap: null,
           )
         else
@@ -415,6 +416,7 @@ class MaskControls extends ConsumerWidget {
                   onAddAiObject: () => addAiObjectMask(context, ref),
                   onAddSky: () => addSkyMask(context, ref),
                   onAddDepthMap: () => addDepthMapMask(context, ref),
+                  onAddLightingSplit: () => addAiLightingSplit(context, ref),
                   onToolTap: null,
                 ),
               ],

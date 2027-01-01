@@ -1291,8 +1291,8 @@ class AxEngine {
         contrast: l.contrast,
         highlights: l.highlights,
         shadows: l.shadows,
-        whites: 0,
-        blacks: 0,
+        whites: l.whites,
+        blacks: l.blacks,
         saturation: l.saturation,
         temperature: l.temperature,
         tint: l.tint,
@@ -1319,8 +1319,8 @@ class AxEngine {
         contrast: g.contrast,
         highlights: g.highlights,
         shadows: g.shadows,
-        whites: 0,
-        blacks: 0,
+        whites: g.whites,
+        blacks: g.blacks,
         saturation: g.saturation,
         temperature: g.temperature,
         tint: g.tint,
@@ -1358,6 +1358,13 @@ class AxEngine {
         groupAmount: group?.amount ?? 1.0,
         refine: l.refine,
         matteKind: l.matteKind,
+        texture: group?.texture ?? l.texture,
+        clarity: group?.clarity ?? l.clarity,
+        dehaze: group?.dehaze ?? l.dehaze,
+        sharpness: group?.sharpness ?? l.sharpness,
+        noiseReduction: group?.noiseReduction ?? l.noiseReduction,
+        brushFlow: l.brushFlow,
+        brushDensity: l.brushDensity,
       );
 
   static List<rust_mask.MaskLayer> _mapLayers(
@@ -1386,6 +1393,9 @@ class AxEngine {
             opacity: p.opacity,
             isClone: p.mode == RetouchMode.clone,
             modeIndex: p.mode.index,
+            points: Float32List.fromList([
+              for (final pt in p.points) ...[pt.dx, pt.dy],
+            ]),
           ),
         )
         .toList();

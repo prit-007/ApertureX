@@ -3,7 +3,7 @@
 use crate::retouch::{self, RetouchMode, RetouchPatch};
 
 /// Flutter-facing retouch patch parameter descriptor.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ApiRetouchPatch {
     pub target_x: f32,
     pub target_y: f32,
@@ -14,6 +14,8 @@ pub struct ApiRetouchPatch {
     pub opacity: f32,
     pub is_clone: bool,
     pub mode_index: u32,
+    /// Optional polyline stroke points as flat `[x0, y0, x1, y1, ...]` normalized `0..1`.
+    pub points: Vec<f32>,
 }
 
 /// Maps bridge patches onto the engine's [`RetouchPatch`]s — the conversion
@@ -37,6 +39,13 @@ pub(crate) fn to_engine_patches(patches: &[ApiRetouchPatch]) -> Vec<RetouchPatch
                     }
                 }
             };
+            let pts = p
+                .points
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| (c[0], c[1]))
+                .collect();
             RetouchPatch {
                 target_x: p.target_x,
                 target_y: p.target_y,
@@ -46,6 +55,7 @@ pub(crate) fn to_engine_patches(patches: &[ApiRetouchPatch]) -> Vec<RetouchPatch
                 feather: p.feather,
                 opacity: p.opacity,
                 mode,
+                points: pts,
             }
         })
         .collect()

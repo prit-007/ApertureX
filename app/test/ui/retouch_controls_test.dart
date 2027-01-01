@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/viewport_harness.dart';
 
 void main() {
-  testWidgets('RetouchControls Heal Spot + and Clone Spot + add patches', (tester) async {
+  testWidgets('RetouchControls Remove +, Heal +, Clone +, and Find Better Source work', (tester) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -46,37 +46,31 @@ void main() {
     expect(patches[1].mode, RetouchMode.clone);
     expect(container.read(selectedRetouchPatchIndexProvider), 1);
 
-    // Tap Skin Smooth Spot +
-    await tester.tap(find.byKey(const Key('retouch-add-skin-smooth')));
+    // Tap Remove +
+    await tester.tap(find.byKey(const Key('retouch-add-remove')));
     await tester.pumpAndSettle();
     patches = container.read(recipeControllerProvider).recipe.retouchPatches;
     expect(patches.length, 3);
-    expect(patches[2].mode, RetouchMode.skinSmooth);
+    expect(patches[2].mode, RetouchMode.remove);
     expect(container.read(selectedRetouchPatchIndexProvider), 2);
 
-    // Tap Eye Brighten Spot +
-    await tester.tap(find.byKey(const Key('retouch-add-eye-brighten')));
+    // Tap Fill +
+    await tester.tap(find.byKey(const Key('retouch-add-fill')));
     await tester.pumpAndSettle();
     patches = container.read(recipeControllerProvider).recipe.retouchPatches;
     expect(patches.length, 4);
-    expect(patches[3].mode, RetouchMode.eyeBrighten);
+    expect(patches[3].mode, RetouchMode.fill);
     expect(container.read(selectedRetouchPatchIndexProvider), 3);
-
-    // Tap Teeth Whiten Spot +
-    await tester.tap(find.byKey(const Key('retouch-add-teeth-whiten')));
-    await tester.pumpAndSettle();
-    patches = container.read(recipeControllerProvider).recipe.retouchPatches;
-    expect(patches.length, 5);
-    expect(patches[4].mode, RetouchMode.teethWhiten);
-    expect(container.read(selectedRetouchPatchIndexProvider), 4);
 
     // Tap #1 Heal chip in selector bar
     await tester.tap(find.text('#1 Heal'));
     await tester.pumpAndSettle();
     expect(container.read(selectedRetouchPatchIndexProvider), 0);
 
-    // Tap Reset Source
+    // Tap Reset Source & Find Better Source
     await tester.tap(find.byKey(const Key('retouch-reset-source')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('retouch-find-better-source')));
     await tester.pumpAndSettle();
     final p0 = container.read(recipeControllerProvider).recipe.retouchPatches.first;
     expect(p0.sourceX, isNotNull);

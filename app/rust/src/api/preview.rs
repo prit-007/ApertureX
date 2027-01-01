@@ -627,6 +627,7 @@ mod tests {
             opacity: 1.0,
             is_clone: false,
             mode_index: 0,
+            points: Vec::new(),
         }];
 
         let geo = geometry_apply(
@@ -865,6 +866,7 @@ mod tests {
             opacity: 1.0,
             is_clone: true,
             mode_index: 1,
+            points: Vec::new(),
         };
 
         let handle =

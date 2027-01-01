@@ -1575,6 +1575,7 @@ mod tests {
             opacity: 1.0,
             is_clone: true,
             mode_index: 1,
+            points: Vec::new(),
         };
 
         let run = |patches: Vec<ApiRetouchPatch>| {

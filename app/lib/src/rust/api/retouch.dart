@@ -134,6 +134,9 @@ class ApiRetouchPatch {
   final bool isClone;
   final int modeIndex;
 
+  /// Optional polyline stroke points as flat `[x0, y0, x1, y1, ...]` normalized `0..1`.
+  final Float32List points;
+
   const ApiRetouchPatch({
     required this.targetX,
     required this.targetY,
@@ -144,6 +147,7 @@ class ApiRetouchPatch {
     required this.opacity,
     required this.isClone,
     required this.modeIndex,
+    required this.points,
   });
 
   @override
@@ -156,7 +160,8 @@ class ApiRetouchPatch {
       feather.hashCode ^
       opacity.hashCode ^
       isClone.hashCode ^
-      modeIndex.hashCode;
+      modeIndex.hashCode ^
+      points.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -171,7 +176,8 @@ class ApiRetouchPatch {
           feather == other.feather &&
           opacity == other.opacity &&
           isClone == other.isClone &&
-          modeIndex == other.modeIndex;
+          modeIndex == other.modeIndex &&
+          points == other.points;
 }
 
 class AutoSourcePoint {

@@ -1171,6 +1171,14 @@ class AppStrings {
         'zh': '查找源',
       }, 'Find Source');
 
+  String get retouchFindBetterSource => _t({
+        'es': 'Mejor origen',
+        'de': 'Bessere Quelle',
+        'fr': 'Meilleure source',
+        'ja': '別のソース',
+        'zh': '更好源点',
+      }, 'Find Better Source');
+
   String get retouchRedEyeSpotPlus => _t({
         'es': 'Ojos rojos +',
         'de': 'Rote Augen +',

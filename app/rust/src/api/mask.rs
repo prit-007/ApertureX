@@ -38,6 +38,20 @@ pub struct MaskLayer {
     pub refine: f32,
     /// Optional semantic matte kind code (`MatteKind::code()`).
     pub matte_kind: Option<u8>,
+    /// Local spatial Texture (-1.0..1.0).
+    pub texture: f32,
+    /// Local spatial Clarity (-1.0..1.0).
+    pub clarity: f32,
+    /// Local Dehaze (-1.0..1.0).
+    pub dehaze: f32,
+    /// Local Sharpness (0.0..1.0).
+    pub sharpness: f32,
+    /// Local Noise Reduction (0.0..1.0).
+    pub noise_reduction: f32,
+    /// Brush flow buildup per stamp (0.0..1.0, default 1.0).
+    pub brush_flow: f32,
+    /// Brush density ceiling (0.0..1.0, default 1.0).
+    pub brush_density: f32,
 }
 
 impl Default for MaskLayer {
@@ -54,6 +68,13 @@ impl Default for MaskLayer {
             group_amount: 1.0,
             refine: 0.0,
             matte_kind: None,
+            texture: 0.0,
+            clarity: 0.0,
+            dehaze: 0.0,
+            sharpness: 0.0,
+            noise_reduction: 0.0,
+            brush_flow: 1.0,
+            brush_density: 1.0,
         }
     }
 }
@@ -74,6 +95,13 @@ impl MaskLayer {
             group_amount: self.group_amount,
             refine: self.refine,
             matte_kind: self.matte_kind,
+            texture: self.texture,
+            clarity: self.clarity,
+            dehaze: self.dehaze,
+            sharpness: self.sharpness,
+            noise_reduction: self.noise_reduction,
+            brush_flow: self.brush_flow,
+            brush_density: self.brush_density,
         }
     }
 }

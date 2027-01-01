@@ -71,11 +71,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(RangeMaskControls), findsOneWidget);
-      final slider = tester.widget<RangeSlider>(
-        find.byKey(const Key('range-mask-slider')),
+      final controls = tester.widget<RangeMaskControls>(
+        find.byType(RangeMaskControls),
       );
-      expect(slider.values.start, closeTo(0.2, 0.01));
-      expect(slider.values.end, closeTo(0.6, 0.01));
+      expect(controls.lo, closeTo(0.2, 0.01));
+      expect(controls.hi, closeTo(0.6, 0.01));
+      expect(find.byKey(const Key('range-mask-min-core')), findsOneWidget);
+      expect(find.byKey(const Key('range-mask-max-core')), findsOneWidget);
     });
 
     testWidgets('SettingsScreen exposes Preview Cache clear action', (
