@@ -154,6 +154,19 @@ class RetouchControls extends ConsumerWidget {
                   alignment: WrapAlignment.center,
                   children: [
                     FilledButton.tonalIcon(
+                      key: const Key('retouch-add-remove'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: const Color(0xFFB388FF).withValues(alpha: 0.15),
+                        foregroundColor: const Color(0xFFB388FF),
+                        side: BorderSide(color: const Color(0xFFB388FF).withValues(alpha: 0.4)),
+                        padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
+                      ),
+                      onPressed: () => addSpot(RetouchMode.remove),
+                      icon: const Icon(Icons.auto_fix_off_outlined, size: 16),
+                      label: Text('${AppStrings.of(context).retouchRemove} +', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                    FilledButton.tonalIcon(
                       key: const Key('retouch-add-heal'),
                       style: FilledButton.styleFrom(
                         visualDensity: VisualDensity.compact,
@@ -180,43 +193,17 @@ class RetouchControls extends ConsumerWidget {
                       label: Text(AppStrings.of(context).retouchCloneSpotPlus, style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                     FilledButton.tonalIcon(
-                      key: const Key('retouch-add-skin-smooth'),
+                      key: const Key('retouch-add-fill'),
                       style: FilledButton.styleFrom(
                         visualDensity: VisualDensity.compact,
-                        backgroundColor: const Color(0xFFFF80AB).withValues(alpha: 0.15),
-                        foregroundColor: const Color(0xFFFF80AB),
-                        side: BorderSide(color: const Color(0xFFFF80AB).withValues(alpha: 0.4)),
+                        backgroundColor: const Color(0xFF64B5F6).withValues(alpha: 0.15),
+                        foregroundColor: const Color(0xFF64B5F6),
+                        side: BorderSide(color: const Color(0xFF64B5F6).withValues(alpha: 0.4)),
                         padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
                       ),
-                      onPressed: () => addSpot(RetouchMode.skinSmooth),
-                      icon: const Icon(Icons.face_retouching_natural, size: 16),
-                      label: Text(AppStrings.of(context).retouchSkinSmoothSpotPlus, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    FilledButton.tonalIcon(
-                      key: const Key('retouch-add-eye-brighten'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor: const Color(0xFF00E676).withValues(alpha: 0.15),
-                        foregroundColor: const Color(0xFF00E676),
-                        side: BorderSide(color: const Color(0xFF00E676).withValues(alpha: 0.4)),
-                        padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
-                      ),
-                      onPressed: () => addSpot(RetouchMode.eyeBrighten),
-                      icon: const Icon(Icons.remove_red_eye, size: 16),
-                      label: Text(AppStrings.of(context).retouchEyeBrightenSpotPlus, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    FilledButton.tonalIcon(
-                      key: const Key('retouch-add-teeth-whiten'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor: const Color(0xFFB0BEC5).withValues(alpha: 0.15),
-                        foregroundColor: const Color(0xFFECEFF1),
-                        side: BorderSide(color: const Color(0xFFB0BEC5).withValues(alpha: 0.4)),
-                        padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
-                      ),
-                      onPressed: () => addSpot(RetouchMode.teethWhiten),
-                      icon: const Icon(Icons.sentiment_very_satisfied, size: 16),
-                      label: Text(AppStrings.of(context).retouchTeethWhitenSpotPlus, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      onPressed: () => addSpot(RetouchMode.fill),
+                      icon: const Icon(Icons.format_color_fill, size: 16),
+                      label: Text('${AppStrings.of(context).retouchFill} +', style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                     if (selectedPatch != null && selectedIndex != null)
                       OutlinedButton.icon(
@@ -263,6 +250,54 @@ class RetouchControls extends ConsumerWidget {
                         },
                         icon: const Icon(Icons.replay, size: 16),
                         label: Text(AppStrings.of(context).retouchFindSource),
+                      ),
+                    if (selectedPatch != null && selectedIndex != null)
+                      OutlinedButton.icon(
+                        key: const Key('retouch-find-better-source'),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: Insets.sm, vertical: 8),
+                        ),
+                        onPressed: () async {
+                          HapticFeedback.selectionClick();
+                          final p = selectedPatch;
+                          double sx = ((p.sourceX + 0.12) % 0.8 + 0.1).clamp(0.05, 0.95);
+                          double sy = ((p.sourceY + 0.08) % 0.8 + 0.1).clamp(0.05, 0.95);
+                          final bytes = ref.read(activeImageBytesProvider);
+                          if (bytes != null) {
+                            try {
+                              final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+                              final nextSrc = await AxEngine.retouchAutoSource(
+                                decoded.rgba,
+                                decoded.width,
+                                decoded.height,
+                                targetX: p.targetX,
+                                targetY: p.targetY,
+                                radius: p.radius,
+                                avoidX: p.sourceX,
+                                avoidY: p.sourceY,
+                              );
+                              if (nextSrc != null) {
+                                sx = nextSrc.x.clamp(0.05, 0.95);
+                                sy = nextSrc.y.clamp(0.05, 0.95);
+                              }
+                            } catch (e, st) {
+                              axLog(
+                                LogDomain.editor,
+                                'retouch find-better-source failed; using stepped fallback',
+                                level: LogLevel.warning,
+                                error: e.toString(),
+                                stack: st.toString(),
+                              );
+                            }
+                          }
+                          notifier.updateRetouchPatchAt(
+                            selectedIndex,
+                            p.copyWith(sourceX: sx, sourceY: sy),
+                          );
+                        },
+                        icon: const Icon(Icons.auto_awesome, size: 16),
+                        label: Text(AppStrings.of(context).retouchFindBetterSource),
                       ),
                     OutlinedButton.icon(
                       key: const Key('retouch-detect-dust'),
@@ -364,6 +399,11 @@ class RetouchControls extends ConsumerWidget {
                       ),
                       segments: [
                         ButtonSegment<RetouchMode>(
+                          value: RetouchMode.remove,
+                          label: Text(AppStrings.of(context).retouchRemove),
+                          icon: const Icon(Icons.auto_fix_off_outlined, size: 16),
+                        ),
+                        ButtonSegment<RetouchMode>(
                           value: RetouchMode.heal,
                           label: Text(AppStrings.of(context).retouchHeal),
                           icon: const Icon(Icons.auto_fix_high, size: 16),
@@ -374,32 +414,20 @@ class RetouchControls extends ConsumerWidget {
                           icon: const Icon(Icons.copy, size: 16),
                         ),
                         ButtonSegment<RetouchMode>(
-                          value: RetouchMode.skinSmooth,
-                          label: Text(AppStrings.of(context).retouchSkinSmooth),
-                          icon: const Icon(Icons.face_retouching_natural, size: 16),
-                        ),
-                        ButtonSegment<RetouchMode>(
-                          value: RetouchMode.eyeBrighten,
-                          label: Text(AppStrings.of(context).retouchEyeBrighten),
-                          icon: const Icon(Icons.remove_red_eye, size: 16),
-                        ),
-                        ButtonSegment<RetouchMode>(
-                          value: RetouchMode.teethWhiten,
-                          label: Text(AppStrings.of(context).retouchTeethWhiten),
-                          icon: const Icon(Icons.sentiment_very_satisfied, size: 16),
-                        ),
-                        ButtonSegment<RetouchMode>(
-                          value: RetouchMode.remove,
-                          label: Text(AppStrings.of(context).retouchRemove),
-                          icon: const Icon(Icons.auto_fix_off_outlined, size: 16),
-                        ),
-                        ButtonSegment<RetouchMode>(
                           value: RetouchMode.fill,
                           label: Text(AppStrings.of(context).retouchFill),
                           icon: const Icon(Icons.format_color_fill, size: 16),
                         ),
                       ],
-                      selected: {currentMode},
+                      selected: {
+                        if (currentMode == RetouchMode.remove ||
+                            currentMode == RetouchMode.heal ||
+                            currentMode == RetouchMode.clone ||
+                            currentMode == RetouchMode.fill)
+                          currentMode
+                        else
+                          RetouchMode.heal,
+                      },
                       onSelectionChanged: (set) {
                         HapticFeedback.selectionClick();
                         final newMode = set.first;

@@ -457,13 +457,6 @@ class AdjustmentLayer {
     this.gradeHighlightLum = 0,
     this.gradeBlending = 0.5,
     this.gradeBalance = 0,
-    this.whites = 0,
-    this.blacks = 0,
-    this.texture = 0,
-    this.clarity = 0,
-    this.dehaze = 0,
-    this.sharpness = 0,
-    this.noiseReduction = 0,
     this.brushFlow = 1.0,
     this.brushDensity = 1.0,
     this.aiIntent,
@@ -532,13 +525,6 @@ class AdjustmentLayer {
       gradeHighlightLum: d('gradeHighlightLum'),
       gradeBlending: json.containsKey('gradeBlending') ? d('gradeBlending') : 0.5,
       gradeBalance: d('gradeBalance'),
-      whites: d('whites'),
-      blacks: d('blacks'),
-      texture: d('texture'),
-      clarity: d('clarity'),
-      dehaze: d('dehaze'),
-      sharpness: d('sharpness'),
-      noiseReduction: d('noiseReduction'),
       brushFlow: json.containsKey('brushFlow') ? d('brushFlow') : 1.0,
       brushDensity: json.containsKey('brushDensity') ? d('brushDensity') : 1.0,
       aiIntent: json['aiIntent'] as String?,
@@ -762,13 +748,6 @@ class AdjustmentLayer {
   final double gradeHighlightLum;
   final double gradeBlending;
   final double gradeBalance;
-  final double whites;
-  final double blacks;
-  final double texture;
-  final double clarity;
-  final double dehaze;
-  final double sharpness;
-  final double noiseReduction;
   final double brushFlow;
   final double brushDensity;
 
@@ -816,13 +795,6 @@ class AdjustmentLayer {
     double? gradeHighlightLum,
     double? gradeBlending,
     double? gradeBalance,
-    double? whites,
-    double? blacks,
-    double? texture,
-    double? clarity,
-    double? dehaze,
-    double? sharpness,
-    double? noiseReduction,
     double? brushFlow,
     double? brushDensity,
     String? aiIntent,
@@ -863,13 +835,6 @@ class AdjustmentLayer {
     gradeHighlightLum: gradeHighlightLum ?? this.gradeHighlightLum,
     gradeBlending: gradeBlending ?? this.gradeBlending,
     gradeBalance: gradeBalance ?? this.gradeBalance,
-    whites: whites ?? this.whites,
-    blacks: blacks ?? this.blacks,
-    texture: texture ?? this.texture,
-    clarity: clarity ?? this.clarity,
-    dehaze: dehaze ?? this.dehaze,
-    sharpness: sharpness ?? this.sharpness,
-    noiseReduction: noiseReduction ?? this.noiseReduction,
     brushFlow: brushFlow ?? this.brushFlow,
     brushDensity: brushDensity ?? this.brushDensity,
     aiIntent: aiIntent ?? this.aiIntent,

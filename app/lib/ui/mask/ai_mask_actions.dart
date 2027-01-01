@@ -11,6 +11,7 @@ import '../../core/log/log_providers.dart';
 import '../../core/theme/design_tokens.dart';
 import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
+import '../../edit/brush_mask_params.dart';
 import '../../edit/node_editor.dart';
 import '../../edit/recipe_controller.dart';
 import '../../engine/engine.dart';
@@ -742,6 +743,74 @@ void showCreateMaskSheet(BuildContext context, WidgetRef ref) {
       );
     },
   );
+}
+
+/// 1-Tap Adjustment Brush Presets (Lightroom parity).
+enum AdjustmentBrushPreset {
+  softenSkin,
+  irisEnhance,
+  teethWhiten,
+  dodge,
+  burn,
+}
+
+/// Creates a pre-configured non-destructive [MaskKind.brush] layer for [preset]
+/// and activates on-canvas painting immediately.
+void addBrushPreset(WidgetRef ref, AdjustmentBrushPreset preset) {
+  final notifier = ref.read(recipeControllerProvider.notifier);
+  final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+  final baseParams = emptyBrushParams(
+    layout: BrushMaskLayout.regular,
+    radius: 0.05,
+    feather: 0.5,
+  );
+  final layer = switch (preset) {
+    AdjustmentBrushPreset.softenSkin => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        texture: -0.45,
+        clarity: -0.20,
+        noiseReduction: 0.25,
+        aiIntent: 'brush-skin',
+      ),
+    AdjustmentBrushPreset.irisEnhance => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: 0.25,
+        clarity: 0.45,
+        saturation: 0.25,
+        sharpness: 0.35,
+        aiIntent: 'brush-iris',
+      ),
+    AdjustmentBrushPreset.teethWhiten => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: 0.20,
+        saturation: -0.35,
+        temperature: -0.15,
+        aiIntent: 'brush-teeth',
+      ),
+    AdjustmentBrushPreset.dodge => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: 0.40,
+        shadows: 0.15,
+        brushFlow: 0.35,
+        aiIntent: 'brush-dodge',
+      ),
+    AdjustmentBrushPreset.burn => AdjustmentLayer(
+        maskKind: MaskKind.brush,
+        maskParams: baseParams,
+        exposure: -0.40,
+        highlights: -0.15,
+        brushFlow: 0.35,
+        aiIntent: 'brush-burn',
+      ),
+  };
+  notifier.addLayer(layer);
+  ref.read(nodeEditorProvider.notifier).enable();
+  ref.read(nodeEditorProvider.notifier).select(idx);
+  HapticFeedback.selectionClick();
 }
 
 void addMask(

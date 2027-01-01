@@ -11,7 +11,7 @@ import '../../viewport/canvas_transform.dart';
 import '../../viewport/mask_peek.dart' show stylusOnlyModeProvider;
 import 'retouch_controls.dart';
 
-enum _DragHandle { none, target, source, radius }
+enum _DragHandle { none, target, source, radius, paint }
 
 /// Interactive overlay rendered on the image canvas during Retouch mode.
 ///
@@ -239,12 +239,13 @@ class _RetouchCanvasOverlayState extends ConsumerState<RetouchCanvasOverlay> {
               feather: brush.feather,
               opacity: brush.opacity,
               mode: brush.mode,
+              points: [Offset(normX, normY)],
             );
 
             notifier.addRetouchPatch(newPatch);
             _newPatchCreatedOnCurrentDown = patches.length;
             ref.read(selectedRetouchPatchIndexProvider.notifier).select(patches.length);
-            _dragHandle = _DragHandle.target;
+            _dragHandle = _DragHandle.paint;
             _dragIndex = patches.length;
             _dragStartNorm = norm;
             _initialPatch = newPatch;
@@ -301,6 +302,15 @@ class _RetouchCanvasOverlayState extends ConsumerState<RetouchCanvasOverlay> {
                   sourceY: (initial.sourceY + deltaY).clamp(0.0, 1.0),
                 ),
               );
+            } else if (_dragHandle == _DragHandle.paint) {
+              final pts = current.points;
+              final last = pts.isNotEmpty ? pts.last : Offset(current.targetX, current.targetY);
+              if ((Offset(normX, normY) - last).distance >= 0.008) {
+                notifier.updateRetouchPatchAt(
+                  _dragIndex!,
+                  current.copyWith(points: [...pts, Offset(normX, normY)]),
+                );
+              }
             } else if (_dragHandle == _DragHandle.radius) {
               final tp = _toScreen(Offset(initial.targetX, initial.targetY), transform, w, h);
               final dist = (event.localPosition - tp).distance;
@@ -462,12 +472,40 @@ class _RetouchPainter extends CustomPainter {
       canvas.drawCircle(sp, r, sourcePaint);
       canvas.drawCircle(sp, 3.5, Paint()..color = sourceColor);
 
-      // 3. Target Circle & Center Pin
-      final targetPaint = Paint()
-        ..color = targetColor
-        ..strokeWidth = isSelected ? 2.5 : 1.5
-        ..style = PaintingStyle.stroke;
-      canvas.drawCircle(tp, r, targetPaint);
+      // 3. Target Stroke Capsule or Circle & Center Pin
+      if (patch.points.length > 1) {
+        final path = Path();
+        for (var j = 0; j < patch.points.length; j++) {
+          final pScreen = t != null
+              ? t.toScreen(patch.points[j])
+              : Offset(patch.points[j].dx * size.width, patch.points[j].dy * size.height);
+          if (j == 0) {
+            path.moveTo(pScreen.dx, pScreen.dy);
+          } else {
+            path.lineTo(pScreen.dx, pScreen.dy);
+          }
+        }
+        final strokeFill = Paint()
+          ..color = targetColor.withValues(alpha: isSelected ? 0.22 : 0.12)
+          ..strokeWidth = r * 2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke;
+        canvas.drawPath(path, strokeFill);
+        final strokeOutline = Paint()
+          ..color = targetColor
+          ..strokeWidth = isSelected ? 2.0 : 1.2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke;
+        canvas.drawPath(path, strokeOutline);
+      } else {
+        final targetPaint = Paint()
+          ..color = targetColor
+          ..strokeWidth = isSelected ? 2.5 : 1.5
+          ..style = PaintingStyle.stroke;
+        canvas.drawCircle(tp, r, targetPaint);
+      }
 
       // Center crosshair / pin for target
       canvas.drawCircle(tp, isSelected ? 4.5 : 3.0, Paint()..color = targetColor);
