@@ -20,6 +20,7 @@ class CreateMaskCategorizedSection extends StatelessWidget {
     required this.onAddAiObject,
     required this.onAddSky,
     required this.onAddDepthMap,
+    this.onAddLightingSplit,
     this.onToolTap,
   });
 
@@ -34,6 +35,7 @@ class CreateMaskCategorizedSection extends StatelessWidget {
   final VoidCallback onAddAiObject;
   final VoidCallback onAddSky;
   final VoidCallback onAddDepthMap;
+  final VoidCallback? onAddLightingSplit;
   final VoidCallback? onToolTap;
 
   Widget _buildToolTile({
@@ -171,6 +173,21 @@ class CreateMaskCategorizedSection extends StatelessWidget {
                             HapticFeedback.selectionClick();
                           },
                   ),
+                  if (onAddLightingSplit != null)
+                    _buildToolTile(
+                      key: const Key('mask-add-lighting-split'),
+                      ctx: buildContext,
+                      icon: Icons.contrast,
+                      label: 'Lighting Split +',
+                      isTonal: true,
+                      onPressed: isInferring
+                          ? null
+                          : () {
+                              onToolTap?.call();
+                              onAddLightingSplit!.call();
+                              HapticFeedback.selectionClick();
+                            },
+                    ),
                   _buildToolTile(
                     key: const Key('mask-add-face'),
                     ctx: buildContext,

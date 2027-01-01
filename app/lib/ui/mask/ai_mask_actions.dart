@@ -114,6 +114,112 @@ Future<void> addAiSubjectMask(
   }
 }
 
+/// 1-Tap Subject / Background Lighting Split: runs subject segmentation once
+/// and creates paired Subject (+0.30 EV, +0.15 Shadows) and Background (-0.35 EV,
+/// -8 Temp) adjustment layers.
+Future<void> addAiLightingSplit(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  void addFallbackPair() {
+    final notifier = ref.read(recipeControllerProvider.notifier);
+    final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+    notifier.addLayer(
+      const AdjustmentLayer(
+        maskKind: MaskKind.subject,
+        maskParams: [0.5, 0.45, 0.28, 0.35, 0.2],
+        exposure: 0.30,
+        shadows: 0.15,
+        aiIntent: 'subject',
+      ),
+    );
+    notifier.addLayer(
+      const AdjustmentLayer(
+        maskKind: MaskKind.subject,
+        maskParams: [0.5, 0.45, 0.28, 0.35, 0.2],
+        inverted: true,
+        exposure: -0.35,
+        temperature: -8.0,
+        aiIntent: 'background',
+      ),
+    );
+    ref.read(nodeEditorProvider.notifier).enable();
+    ref.read(nodeEditorProvider.notifier).select(idx);
+    HapticFeedback.selectionClick();
+  }
+
+  final bytes = ref.read(activeImageBytesProvider);
+  if (bytes == null) {
+    addFallbackPair();
+    return;
+  }
+
+  final consent =
+      await ref.read(aiConsentProvider.notifier).requestConsentDialog(context);
+  if (!consent) {
+    if (context.mounted) addFallbackPair();
+    return;
+  }
+
+  ref.read(aiMaskInferringProvider.notifier).setInferring(true);
+  ref.read(aiMaskStatusMessageProvider.notifier).setMessage(
+      'Splitting subject & background lighting on-device…');
+  try {
+    final segmenter = ref.read(subjectSegmenterProvider);
+    final alphas = await segmenter(bytes, targetWidth: 256, targetHeight: 256);
+    if (alphas != null && alphas.isNotEmpty) {
+      final notifier = ref.read(recipeControllerProvider.notifier);
+      final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+      notifier.addLayer(
+        AdjustmentLayer.bitmap(
+          width: 256,
+          height: 256,
+          alphas: alphas,
+          inverted: false,
+          exposure: 0.30,
+          shadows: 0.15,
+          aiIntent: 'subject',
+        ),
+      );
+      notifier.addLayer(
+        AdjustmentLayer.bitmap(
+          width: 256,
+          height: 256,
+          alphas: alphas,
+          inverted: true,
+          exposure: -0.35,
+          temperature: -8.0,
+          aiIntent: 'background',
+        ),
+      );
+      ref.read(nodeEditorProvider.notifier).enable();
+      ref.read(nodeEditorProvider.notifier).select(idx);
+      HapticFeedback.selectionClick();
+      return;
+    }
+  } catch (e, st) {
+    axLog(
+      LogDomain.editor,
+      'AI lighting split failed: $e',
+      level: LogLevel.warning,
+      error: e.toString(),
+      stack: st.toString(),
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).maskAISegmentationFailed),
+        ),
+      );
+    }
+  } finally {
+    ref.read(aiMaskInferringProvider.notifier).setInferring(false);
+    ref.read(aiMaskStatusMessageProvider.notifier).setMessage(null);
+  }
+
+  if (context.mounted) addFallbackPair();
+}
+
 Future<void> addAiFaceMask(
   BuildContext context,
   WidgetRef ref,
@@ -627,6 +733,7 @@ void showCreateMaskSheet(BuildContext context, WidgetRef ref) {
                 onAddAiObject: () => addAiObjectMask(context, ref),
                 onAddSky: () => addSkyMask(context, ref),
                 onAddDepthMap: () => addDepthMapMask(context, ref),
+                onAddLightingSplit: () => addAiLightingSplit(context, ref),
                 onToolTap: () => Navigator.of(modalCtx).pop(),
               ),
             ],
