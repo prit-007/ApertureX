@@ -319,77 +319,173 @@ class _LooksSheetState extends ConsumerState<LooksSheet> {
                   ),
                 );
               }
-              return Column(
-                children: [
-                  for (final item in catalogPresets)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: PresetThumbnail(
-                        params: item.tool.params,
-                        size: 40,
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 560) {
+                    return GridView.builder(
+                      key: const Key('looks-sheet-catalog-grid'),
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 280,
+                        mainAxisSpacing: Insets.xs,
+                        crossAxisSpacing: Insets.sm,
+                        childAspectRatio: 2.5,
                       ),
-                      title: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              item.name,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                      itemCount: catalogPresets.length,
+                      itemBuilder: (context, idx) {
+                        final item = catalogPresets[idx];
+                        return Card(
+                          elevation: 0,
+                          color: theme.colorScheme.surfaceContainerLow,
+                          margin: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: theme.colorScheme.outlineVariant
+                                  .withValues(alpha: 0.35),
                             ),
                           ),
-                          if (item.hasDepth) ...[
-                            const SizedBox(width: 4),
-                            Container(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _apply(item.tool),
+                            child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(4),
+                                horizontal: Insets.sm,
+                                vertical: Insets.xs,
                               ),
                               child: Row(
-                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
-                                    Icons.blur_on,
-                                    size: 11,
-                                    color: theme.colorScheme.onPrimaryContainer,
+                                  PresetThumbnail(
+                                    params: item.tool.params,
+                                    size: 46,
                                   ),
-                                  const SizedBox(width: 2),
-                                  Text(
-                                    item.depthHint ?? 'Depth',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: theme.colorScheme.onPrimaryContainer,
+                                  const SizedBox(width: Insets.sm),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        Text(
+                                          item.reference,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: Key('share-look-qr-${item.name}'),
+                                    icon: const Icon(Icons.qr_code, size: 18),
+                                    tooltip: 'Share as QR Card',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => showPresetCardDialog(
+                                      context,
+                                      tool: item.tool,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ],
-                        ],
-                      ),
-                      subtitle: Text(
-                        '${item.description} • ${item.reference}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        );
+                      },
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final item in catalogPresets)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: PresetThumbnail(
+                            params: item.tool.params,
+                            size: 40,
+                          ),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (item.hasDepth) ...[
+                                const SizedBox(width: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.blur_on,
+                                        size: 11,
+                                        color: theme
+                                            .colorScheme.onPrimaryContainer,
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Text(
+                                        item.depthHint ?? 'Depth',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: theme
+                                              .colorScheme.onPrimaryContainer,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            '${item.description} • ${item.reference}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          trailing: IconButton(
+                            key: Key('share-look-qr-${item.name}'),
+                            icon: const Icon(Icons.qr_code, size: 20),
+                            tooltip: 'Share as QR Card',
+                            onPressed: () =>
+                                showPresetCardDialog(context, tool: item.tool),
+                          ),
+                          onTap: () => _apply(item.tool),
                         ),
-                      ),
-                      trailing: IconButton(
-                        key: Key('share-look-qr-${item.name}'),
-                        icon: const Icon(Icons.qr_code, size: 20),
-                        tooltip: 'Share as QR Card',
-                        onPressed: () =>
-                            showPresetCardDialog(context, tool: item.tool),
-                      ),
-                      onTap: () => _apply(item.tool),
-                    ),
-                ],
+                    ],
+                  );
+                },
               );
             },
           ),

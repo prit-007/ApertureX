@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../color/blur_spec.dart';
+import '../../core/log/activity_log.dart';
+import '../../core/log/log_providers.dart';
 import '../../edit/active_image.dart';
 import '../../edit/adjustment_layer.dart';
 import '../../edit/lens_blur_controller.dart';
@@ -425,13 +427,73 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
     await ref.read(lensBlurControllerProvider.notifier).analyzeDepth(bytes);
     final blurState = ref.read(lensBlurControllerProvider);
     double focalPoint = 0.35;
-    if (subject != null) {
+    double focalRange = subject != null
+        ? (subject.ry * 0.90).clamp(0.12, 0.35)
+        : 0.25;
+
+    final depth = blurState.cachedDepth;
+    final dw = blurState.depthWidth;
+    final dh = blurState.depthHeight;
+
+    // Multi-person group portrait: if YuNet detects >1 face, span focal range
+    // across [min_face_depth, max_face_depth] + margin so every person stays sharp.
+    var usedGroupFocus = false;
+    if (AxEngine.isNativeInitialized &&
+        depth != null &&
+        dw > 0 &&
+        dh > 0 &&
+        depth.length == dw * dh) {
+      try {
+        final decoded = await AxEngine.decodeAnalysisProxy(bytes);
+        final faces = await AxEngine.detectFaces(
+          decoded.rgba,
+          width: decoded.width,
+          height: decoded.height,
+        );
+        if (faces.length > 1) {
+          var minFaceDepth = double.infinity;
+          var maxFaceDepth = double.negativeInfinity;
+          var validFaces = 0;
+          for (final face in faces) {
+            final px = (face.cx.clamp(0.0, 1.0) * (dw - 1)).round();
+            final py = (face.cy.clamp(0.0, 1.0) * (dh - 1)).round();
+            final box = <double>[];
+            for (var dy = -2; dy <= 2; dy++) {
+              for (var dx = -2; dx <= 2; dx++) {
+                final sx = (px + dx).clamp(0, dw - 1);
+                final sy = (py + dy).clamp(0, dh - 1);
+                box.add(depth[sy * dw + sx].clamp(0.0, 1.0));
+              }
+            }
+            box.sort();
+            final med = box[box.length ~/ 2];
+            if (med < minFaceDepth) minFaceDepth = med;
+            if (med > maxFaceDepth) maxFaceDepth = med;
+            validFaces++;
+          }
+          if (validFaces > 1) {
+            focalPoint = ((minFaceDepth + maxFaceDepth) * 0.5).clamp(0.0, 1.0);
+            focalRange = ((maxFaceDepth - minFaceDepth) + 0.14).clamp(0.12, 0.75);
+            ref
+                .read(lensBlurControllerProvider.notifier)
+                .setFocusCoordinateOnly(faces.first.cx, faces.first.cy);
+            usedGroupFocus = true;
+          }
+        }
+      } catch (e, st) {
+        axLog(
+          LogDomain.engine,
+          'Multi-face group focus fallback: $e',
+          level: LogLevel.debug,
+          stack: st.toString(),
+        );
+      }
+    }
+
+    if (!usedGroupFocus && subject != null) {
       ref
           .read(lensBlurControllerProvider.notifier)
           .setFocusCoordinateOnly(subject.cx, subject.cy);
-      final depth = blurState.cachedDepth;
-      final dw = blurState.depthWidth;
-      final dh = blurState.depthHeight;
       if (depth != null && dw > 0 && dh > 0 && depth.length == dw * dh) {
         final px = (subject.cx.clamp(0.0, 1.0) * (dw - 1)).round();
         final py = (subject.cy.clamp(0.0, 1.0) * (dh - 1)).round();
@@ -440,9 +502,6 @@ Future<void> _applySubjectFocus(BuildContext context, WidgetRef ref) async {
         focalPoint = (0.25 + 0.40 * subject.cy).clamp(0.15, 0.80);
       }
     }
-    final focalRange = subject != null
-        ? (subject.ry * 0.90).clamp(0.12, 0.35)
-        : 0.25;
 
     final notifier = ref.read(recipeControllerProvider.notifier);
     final recipe = ref.read(recipeControllerProvider).recipe;

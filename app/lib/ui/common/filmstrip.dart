@@ -59,57 +59,69 @@ class Filmstrip extends ConsumerWidget {
             ],
           ),
         ),
-        // Thumbnail scroll row
-        SizedBox(
-          height: 72,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: nav.assetCount,
-            itemBuilder: (context, index) {
-              final asset = nav.assets[index];
-              final isCurrent = index == nav.currentIndex;
-              return GestureDetector(
-                key: Key('filmstrip-thumbnail-${asset.id}'),
-                onTap: () => notifier.jumpTo(index),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                    border: isCurrent
-                        ? Border.all(
-                            color: scheme.primary,
-                            width: 3,
-                          )
-                        : null,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(7),
-                    child: FutureBuilder<Uint8List>(
-                      future: ref
-                          .read(gallerySourceProvider)
-                          .loadThumbnail(asset.id),
-                      builder: (context, snapshot) {
-                        if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-                          return Image.memory(
-                            snapshot.data!,
-                            fit: BoxFit.cover,
-                            width: 64,
-                            height: 64,
-                          );
-                        }
-                        return const Center(
-                          child: Icon(Icons.image, size: 24),
-                        );
-                      },
+        // Responsive thumbnail scroll row (compact phone → foldable → desktop)
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+            final thumbSize = width >= 840
+                ? 80.0
+                : (width >= 600 ? 68.0 : 56.0);
+            final rowHeight = thumbSize + 8.0;
+
+            return SizedBox(
+              height: rowHeight,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: nav.assetCount,
+                itemBuilder: (context, index) {
+                  final asset = nav.assets[index];
+                  final isCurrent = index == nav.currentIndex;
+                  return GestureDetector(
+                    key: Key('filmstrip-thumbnail-${asset.id}'),
+                    onTap: () => notifier.jumpTo(index),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: thumbSize,
+                      height: thumbSize,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(8),
+                        border: isCurrent
+                            ? Border.all(
+                                color: scheme.primary,
+                                width: 3,
+                              )
+                            : null,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(7),
+                        child: FutureBuilder<Uint8List>(
+                          future: ref
+                              .read(gallerySourceProvider)
+                              .loadThumbnail(asset.id),
+                          builder: (context, snapshot) {
+                            if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+                              return Image.memory(
+                                snapshot.data!,
+                                fit: BoxFit.cover,
+                                width: thumbSize,
+                                height: thumbSize,
+                              );
+                            }
+                            return const Center(
+                              child: Icon(Icons.image, size: 24),
+                            );
+                          },
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
-          ),
+                  );
+                },
+              ),
+            );
+          },
         ),
       ],
     );
