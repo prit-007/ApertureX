@@ -18,6 +18,8 @@ class ExposureAssistState {
     this.mode = ExposureAssistMode.off,
     this.zebraHigh = 0.98,
     this.zebraLow = 0.02,
+    this.showHighlightClipping = false,
+    this.showShadowClipping = false,
   });
 
   /// The active exposure inspection mode.
@@ -29,18 +31,32 @@ class ExposureAssistState {
   /// Luminance threshold below which zebra stripes indicate shadow crush (0.0..1.0).
   final double zebraLow;
 
+  /// Independent 1-tap Red highlight clipping overlay.
+  final bool showHighlightClipping;
+
+  /// Independent 1-tap Blue shadow clipping overlay.
+  final bool showShadowClipping;
+
   /// Whether any inspection overlay is currently active.
-  bool get isActive => mode != ExposureAssistMode.off;
+  bool get isActive =>
+      mode != ExposureAssistMode.off ||
+      showHighlightClipping ||
+      showShadowClipping;
 
   ExposureAssistState copyWith({
     ExposureAssistMode? mode,
     double? zebraHigh,
     double? zebraLow,
+    bool? showHighlightClipping,
+    bool? showShadowClipping,
   }) {
     return ExposureAssistState(
       mode: mode ?? this.mode,
       zebraHigh: zebraHigh ?? this.zebraHigh,
       zebraLow: zebraLow ?? this.zebraLow,
+      showHighlightClipping:
+          showHighlightClipping ?? this.showHighlightClipping,
+      showShadowClipping: showShadowClipping ?? this.showShadowClipping,
     );
   }
 
@@ -51,10 +67,18 @@ class ExposureAssistState {
           runtimeType == other.runtimeType &&
           mode == other.mode &&
           zebraHigh == other.zebraHigh &&
-          zebraLow == other.zebraLow;
+          zebraLow == other.zebraLow &&
+          showHighlightClipping == other.showHighlightClipping &&
+          showShadowClipping == other.showShadowClipping;
 
   @override
-  int get hashCode => Object.hash(mode, zebraHigh, zebraLow);
+  int get hashCode => Object.hash(
+        mode,
+        zebraHigh,
+        zebraLow,
+        showHighlightClipping,
+        showShadowClipping,
+      );
 }
 
 /// Notifier controlling exposure assist modes and thresholds.
@@ -65,6 +89,14 @@ class ExposureAssist extends Notifier<ExposureAssistState> {
   /// Sets the inspection mode directly.
   void setMode(ExposureAssistMode mode) {
     state = state.copyWith(mode: mode);
+  }
+
+  void toggleHighlightClipping() {
+    state = state.copyWith(showHighlightClipping: !state.showHighlightClipping);
+  }
+
+  void toggleShadowClipping() {
+    state = state.copyWith(showShadowClipping: !state.showShadowClipping);
   }
 
   /// Cycles through: off -> zebras -> falseColor -> off.

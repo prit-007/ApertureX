@@ -5,7 +5,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/engine.dart';
+import '../src/rust/api/histogram.dart' show BroadcastScopes;
 import '../viewport/exposure_assist.dart';
+import 'scopes_view.dart';
+
+/// Display mode for [HistogramView].
+enum HistogramDisplayMode { histogram, lumaWaveform, rgbParade }
+
+class HistogramDisplayModeNotifier extends Notifier<HistogramDisplayMode> {
+  @override
+  HistogramDisplayMode build() => HistogramDisplayMode.histogram;
+
+  void cycle() {
+    state = switch (state) {
+      HistogramDisplayMode.histogram => HistogramDisplayMode.lumaWaveform,
+      HistogramDisplayMode.lumaWaveform => HistogramDisplayMode.rgbParade,
+      HistogramDisplayMode.rgbParade => HistogramDisplayMode.histogram,
+    };
+  }
+}
+
+final histogramDisplayModeProvider =
+    NotifierProvider<HistogramDisplayModeNotifier, HistogramDisplayMode>(
+  HistogramDisplayModeNotifier.new,
+);
 
 /// The current graded histogram, published by the canvas after each bake.
 class HistogramController extends Notifier<Histogram?> {
@@ -30,7 +53,12 @@ class HistogramView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final assist = ref.watch(exposureAssistProvider);
-    final isZebrasActive = assist.mode == ExposureAssistMode.zebras;
+    final displayMode = ref.watch(histogramDisplayModeProvider);
+    final scopes = ref.watch(scopesProvider);
+    final isShadowActive =
+        assist.showShadowClipping || assist.mode == ExposureAssistMode.zebras;
+    final isHighlightActive =
+        assist.showHighlightClipping || assist.mode == ExposureAssistMode.zebras;
     final hasShadowClip =
         histogram.luma.isNotEmpty && histogram.luma.first > 0;
     final hasHighlightClip =
@@ -42,22 +70,31 @@ class HistogramView extends ConsumerWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: CustomPaint(painter: _HistogramPainter(histogram)),
+            child: switch (displayMode) {
+              HistogramDisplayMode.histogram =>
+                CustomPaint(painter: _HistogramPainter(histogram)),
+              HistogramDisplayMode.lumaWaveform => scopes != null
+                  ? CustomPaint(
+                      painter: _MiniWaveformPainter(scopes, parade: false),
+                    )
+                  : CustomPaint(painter: _HistogramPainter(histogram)),
+              HistogramDisplayMode.rgbParade => scopes != null
+                  ? CustomPaint(
+                      painter: _MiniWaveformPainter(scopes, parade: true),
+                    )
+                  : CustomPaint(painter: _HistogramPainter(histogram)),
+            },
           ),
           // Shadow clipping indicator (top-left)
           Positioned(
             left: 4,
             top: 4,
             child: GestureDetector(
+              key: const Key('histogram-shadow-clipping-toggle'),
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 HapticFeedback.selectionClick();
-                final n = ref.read(exposureAssistProvider.notifier);
-                if (isZebrasActive) {
-                  n.setMode(ExposureAssistMode.off);
-                } else {
-                  n.setMode(ExposureAssistMode.zebras);
-                }
+                ref.read(exposureAssistProvider.notifier).toggleShadowClipping();
               },
               child: Tooltip(
                 message: 'Shadow Clipping Warning (Blue)',
@@ -66,12 +103,12 @@ class HistogramView extends ConsumerWidget {
                   height: 20,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: isZebrasActive && hasShadowClip
+                    color: isShadowActive && hasShadowClip
                         ? const Color(0xFF0288D1).withValues(alpha: 0.85)
                         : Colors.black45,
                     borderRadius: BorderRadius.circular(3),
                     border: Border.all(
-                      color: isZebrasActive
+                      color: isShadowActive
                           ? const Color(0xFF03A9F4)
                           : hasShadowClip
                               ? const Color(0xFF0288D1).withValues(alpha: 0.6)
@@ -82,9 +119,46 @@ class HistogramView extends ConsumerWidget {
                   child: Icon(
                     Icons.arrow_drop_down,
                     size: 16,
-                    color: isZebrasActive || hasShadowClip
+                    color: isShadowActive || hasShadowClip
                         ? const Color(0xFF4FC3F7)
                         : Colors.white54,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Scope mode cycle pill (top-center)
+          Positioned(
+            top: 4,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: GestureDetector(
+                key: const Key('histogram-scope-mode-toggle'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(histogramDisplayModeProvider.notifier).cycle();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: Colors.white24, width: 0.8),
+                  ),
+                  child: Text(
+                    switch (displayMode) {
+                      HistogramDisplayMode.histogram => 'HIST',
+                      HistogramDisplayMode.lumaWaveform => 'LUMA',
+                      HistogramDisplayMode.rgbParade => 'RGB',
+                    },
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white70,
+                      letterSpacing: 0.6,
+                    ),
                   ),
                 ),
               ),
@@ -95,15 +169,11 @@ class HistogramView extends ConsumerWidget {
             right: 4,
             top: 4,
             child: GestureDetector(
+              key: const Key('histogram-highlight-clipping-toggle'),
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 HapticFeedback.selectionClick();
-                final n = ref.read(exposureAssistProvider.notifier);
-                if (isZebrasActive) {
-                  n.setMode(ExposureAssistMode.off);
-                } else {
-                  n.setMode(ExposureAssistMode.zebras);
-                }
+                ref.read(exposureAssistProvider.notifier).toggleHighlightClipping();
               },
               child: Tooltip(
                 message: 'Highlight Clipping Warning (Red)',
@@ -112,12 +182,12 @@ class HistogramView extends ConsumerWidget {
                   height: 20,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: isZebrasActive && hasHighlightClip
+                    color: isHighlightActive && hasHighlightClip
                         ? const Color(0xFFD32F2F).withValues(alpha: 0.85)
                         : Colors.black45,
                     borderRadius: BorderRadius.circular(3),
                     border: Border.all(
-                      color: isZebrasActive
+                      color: isHighlightActive
                           ? const Color(0xFFF44336)
                           : hasHighlightClip
                               ? const Color(0xFFD32F2F).withValues(alpha: 0.6)
@@ -128,7 +198,7 @@ class HistogramView extends ConsumerWidget {
                   child: Icon(
                     Icons.arrow_drop_up,
                     size: 16,
-                    color: isZebrasActive || hasHighlightClip
+                    color: isHighlightActive || hasHighlightClip
                         ? const Color(0xFFEF5350)
                         : Colors.white54,
                   ),
@@ -217,4 +287,56 @@ class _HistogramPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HistogramPainter old) => old.histogram != histogram;
+}
+
+class _MiniWaveformPainter extends CustomPainter {
+  const _MiniWaveformPainter(this.scopes, {required this.parade});
+
+  final BroadcastScopes scopes;
+  final bool parade;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0A0A0B));
+    final int cols = scopes.cols;
+    final int rows = scopes.rows;
+    if (cols <= 0 || rows <= 0) return;
+
+    void drawChannel(List<int> data, Color color, double xStart, double xWidth) {
+      if (data.length < cols * rows) return;
+      final cellW = xWidth / cols;
+      final cellH = size.height / rows;
+      var maxV = 1;
+      for (final v in data) {
+        if (v > maxV) maxV = v;
+      }
+      final paint = Paint();
+      for (var r = 0; r < rows; r++) {
+        final y = size.height - (r + 1) * cellH;
+        for (var c = 0; c < cols; c++) {
+          final v = data[r * cols + c];
+          if (v <= 0) continue;
+          final alpha = (v / maxV).clamp(0.15, 1.0);
+          paint.color = color.withValues(alpha: alpha);
+          canvas.drawRect(
+            Rect.fromLTWH(xStart + c * cellW, y, cellW, cellH),
+            paint,
+          );
+        }
+      }
+    }
+
+    if (!parade) {
+      drawChannel(scopes.lumaWaveform, const Color(0xFFE0E0E0), 0, size.width);
+    } else {
+      final third = size.width / 3.0;
+      drawChannel(scopes.rParade, const Color(0xFFEF5350), 0, third);
+      drawChannel(scopes.gParade, const Color(0xFF66BB6A), third, third);
+      drawChannel(scopes.bParade, const Color(0xFF42A5F5), third * 2.0, third);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniWaveformPainter old) =>
+      old.scopes != scopes || old.parade != parade;
 }

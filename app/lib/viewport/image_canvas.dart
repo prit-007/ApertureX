@@ -1939,13 +1939,30 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
         final exposureAssist = ref.watch(exposureAssistProvider);
         final softProof = ref.watch(softProofingProvider);
 
-        if (exposureAssist.mode == ExposureAssistMode.zebras) {
+        if (exposureAssist.isActive &&
+            exposureAssist.mode != ExposureAssistMode.falseColor) {
           if (!_reduceMotion && !_zebraTicker.isAnimating) {
             _zebraTicker.repeat();
           }
         } else if (_zebraTicker.isAnimating) {
           _zebraTicker.stop();
         }
+
+        final effectiveZebraMode = exposureAssist.mode != ExposureAssistMode.off
+            ? exposureAssist.mode
+            : (exposureAssist.isActive
+                ? ExposureAssistMode.zebras
+                : ExposureAssistMode.off);
+        final effectiveZebraHigh =
+            (exposureAssist.mode != ExposureAssistMode.off ||
+                    exposureAssist.showHighlightClipping)
+                ? exposureAssist.zebraHigh
+                : 2.0;
+        final effectiveZebraLow =
+            (exposureAssist.mode != ExposureAssistMode.off ||
+                    exposureAssist.showShadowClipping)
+                ? exposureAssist.zebraLow
+                : -1.0;
 
         // The image content — optionally wrapped in a [Hero] so the gallery
         // thumbnail flies into the editor canvas on open.
@@ -1980,10 +1997,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                         // composite as overlays without dropping zero-copy texture.
                         textureId: effectiveUseTexture ? _textureId : null,
                         zebraActive: exposureAssist.isActive,
-                        zebraMode: exposureAssist.mode,
+                        zebraMode: effectiveZebraMode,
                         zebraTime: _zebraTicker.value * 1.0,
-                        zebraHigh: exposureAssist.zebraHigh,
-                        zebraLow: exposureAssist.zebraLow,
+                        zebraHigh: effectiveZebraHigh,
+                        zebraLow: effectiveZebraLow,
                         wiperActive: wiper.isActive,
                         wiperPosition: wiper.position,
                         wiperOrientation: wiper.orientation,
@@ -2023,10 +2040,10 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                               wiperOrientation: wiper.orientation,
                               splitCompareActive: splitCompare.isEnabled,
                               splitCompareOrientation: splitCompare.orientation,
-                              zebraMode: exposureAssist.mode,
+                              zebraMode: effectiveZebraMode,
                               time: _zebraTicker.value * 1.0,
-                              zebraHigh: exposureAssist.zebraHigh,
-                              zebraLow: exposureAssist.zebraLow,
+                              zebraHigh: effectiveZebraHigh,
+                              zebraLow: effectiveZebraLow,
                               softProof: softProof,
                               tiles: tiles,
                               compareRotation: useSnapshotCompare ? 0 : activeRecipe.rotation,
