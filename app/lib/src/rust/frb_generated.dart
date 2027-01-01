@@ -11992,8 +11992,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MaskLayer dco_decode_mask_layer(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return MaskLayer(
       kind: dco_decode_u_32(arr[0]),
       mask: dco_decode_list_prim_f_32_strict(arr[1]),
@@ -12006,6 +12006,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       groupAmount: dco_decode_f_32(arr[8]),
       refine: dco_decode_f_32(arr[9]),
       matteKind: dco_decode_opt_box_autoadd_u_8(arr[10]),
+      texture: dco_decode_f_32(arr[11]),
+      clarity: dco_decode_f_32(arr[12]),
+      dehaze: dco_decode_f_32(arr[13]),
+      sharpness: dco_decode_f_32(arr[14]),
+      noiseReduction: dco_decode_f_32(arr[15]),
+      brushFlow: dco_decode_f_32(arr[16]),
+      brushDensity: dco_decode_f_32(arr[17]),
     );
   }
 
@@ -14401,6 +14408,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_groupAmount = sse_decode_f_32(deserializer);
     var var_refine = sse_decode_f_32(deserializer);
     var var_matteKind = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_texture = sse_decode_f_32(deserializer);
+    var var_clarity = sse_decode_f_32(deserializer);
+    var var_dehaze = sse_decode_f_32(deserializer);
+    var var_sharpness = sse_decode_f_32(deserializer);
+    var var_noiseReduction = sse_decode_f_32(deserializer);
+    var var_brushFlow = sse_decode_f_32(deserializer);
+    var var_brushDensity = sse_decode_f_32(deserializer);
     return MaskLayer(
       kind: var_kind,
       mask: var_mask,
@@ -14413,6 +14427,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       groupAmount: var_groupAmount,
       refine: var_refine,
       matteKind: var_matteKind,
+      texture: var_texture,
+      clarity: var_clarity,
+      dehaze: var_dehaze,
+      sharpness: var_sharpness,
+      noiseReduction: var_noiseReduction,
+      brushFlow: var_brushFlow,
+      brushDensity: var_brushDensity,
     );
   }
 
@@ -16601,6 +16622,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_32(self.groupAmount, serializer);
     sse_encode_f_32(self.refine, serializer);
     sse_encode_opt_box_autoadd_u_8(self.matteKind, serializer);
+    sse_encode_f_32(self.texture, serializer);
+    sse_encode_f_32(self.clarity, serializer);
+    sse_encode_f_32(self.dehaze, serializer);
+    sse_encode_f_32(self.sharpness, serializer);
+    sse_encode_f_32(self.noiseReduction, serializer);
+    sse_encode_f_32(self.brushFlow, serializer);
+    sse_encode_f_32(self.brushDensity, serializer);
   }
 
   @protected

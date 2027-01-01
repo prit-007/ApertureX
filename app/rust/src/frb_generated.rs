@@ -11020,6 +11020,13 @@ impl SseDecode for crate::api::mask::MaskLayer {
         let mut var_groupAmount = <f32>::sse_decode(deserializer);
         let mut var_refine = <f32>::sse_decode(deserializer);
         let mut var_matteKind = <Option<u8>>::sse_decode(deserializer);
+        let mut var_texture = <f32>::sse_decode(deserializer);
+        let mut var_clarity = <f32>::sse_decode(deserializer);
+        let mut var_dehaze = <f32>::sse_decode(deserializer);
+        let mut var_sharpness = <f32>::sse_decode(deserializer);
+        let mut var_noiseReduction = <f32>::sse_decode(deserializer);
+        let mut var_brushFlow = <f32>::sse_decode(deserializer);
+        let mut var_brushDensity = <f32>::sse_decode(deserializer);
         return crate::api::mask::MaskLayer {
             kind: var_kind,
             mask: var_mask,
@@ -11032,6 +11039,13 @@ impl SseDecode for crate::api::mask::MaskLayer {
             group_amount: var_groupAmount,
             refine: var_refine,
             matte_kind: var_matteKind,
+            texture: var_texture,
+            clarity: var_clarity,
+            dehaze: var_dehaze,
+            sharpness: var_sharpness,
+            noise_reduction: var_noiseReduction,
+            brush_flow: var_brushFlow,
+            brush_density: var_brushDensity,
         };
     }
 }
@@ -13844,6 +13858,13 @@ impl flutter_rust_bridge::IntoDart for crate::api::mask::MaskLayer {
             self.group_amount.into_into_dart().into_dart(),
             self.refine.into_into_dart().into_dart(),
             self.matte_kind.into_into_dart().into_dart(),
+            self.texture.into_into_dart().into_dart(),
+            self.clarity.into_into_dart().into_dart(),
+            self.dehaze.into_into_dart().into_dart(),
+            self.sharpness.into_into_dart().into_dart(),
+            self.noise_reduction.into_into_dart().into_dart(),
+            self.brush_flow.into_into_dart().into_dart(),
+            self.brush_density.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -15632,6 +15653,13 @@ impl SseEncode for crate::api::mask::MaskLayer {
         <f32>::sse_encode(self.group_amount, serializer);
         <f32>::sse_encode(self.refine, serializer);
         <Option<u8>>::sse_encode(self.matte_kind, serializer);
+        <f32>::sse_encode(self.texture, serializer);
+        <f32>::sse_encode(self.clarity, serializer);
+        <f32>::sse_encode(self.dehaze, serializer);
+        <f32>::sse_encode(self.sharpness, serializer);
+        <f32>::sse_encode(self.noise_reduction, serializer);
+        <f32>::sse_encode(self.brush_flow, serializer);
+        <f32>::sse_encode(self.brush_density, serializer);
     }
 }
 

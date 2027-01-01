@@ -326,6 +326,27 @@ class MaskLayer {
   /// Optional semantic matte kind code (`MatteKind::code()`).
   final int? matteKind;
 
+  /// Local spatial Texture (-1.0..1.0).
+  final double texture;
+
+  /// Local spatial Clarity (-1.0..1.0).
+  final double clarity;
+
+  /// Local Dehaze (-1.0..1.0).
+  final double dehaze;
+
+  /// Local Sharpness (0.0..1.0).
+  final double sharpness;
+
+  /// Local Noise Reduction (0.0..1.0).
+  final double noiseReduction;
+
+  /// Brush flow buildup per stamp (0.0..1.0, default 1.0).
+  final double brushFlow;
+
+  /// Brush density ceiling (0.0..1.0, default 1.0).
+  final double brushDensity;
+
   const MaskLayer({
     required this.kind,
     required this.mask,
@@ -338,6 +359,13 @@ class MaskLayer {
     required this.groupAmount,
     required this.refine,
     this.matteKind,
+    required this.texture,
+    required this.clarity,
+    required this.dehaze,
+    required this.sharpness,
+    required this.noiseReduction,
+    required this.brushFlow,
+    required this.brushDensity,
   });
 
   static Future<MaskLayer> default_() =>
@@ -355,7 +383,14 @@ class MaskLayer {
       groupInverted.hashCode ^
       groupAmount.hashCode ^
       refine.hashCode ^
-      matteKind.hashCode;
+      matteKind.hashCode ^
+      texture.hashCode ^
+      clarity.hashCode ^
+      dehaze.hashCode ^
+      sharpness.hashCode ^
+      noiseReduction.hashCode ^
+      brushFlow.hashCode ^
+      brushDensity.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -372,5 +407,12 @@ class MaskLayer {
           groupInverted == other.groupInverted &&
           groupAmount == other.groupAmount &&
           refine == other.refine &&
-          matteKind == other.matteKind;
+          matteKind == other.matteKind &&
+          texture == other.texture &&
+          clarity == other.clarity &&
+          dehaze == other.dehaze &&
+          sharpness == other.sharpness &&
+          noiseReduction == other.noiseReduction &&
+          brushFlow == other.brushFlow &&
+          brushDensity == other.brushDensity;
 }
