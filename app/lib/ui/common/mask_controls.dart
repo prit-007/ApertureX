@@ -240,6 +240,64 @@ class MaskControls extends ConsumerWidget {
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       padding: const EdgeInsets.only(bottom: 32),
       children: [
+        // 0. Pinned Panel Header
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Insets.sm, Insets.xs, Insets.sm, 0),
+          child: Row(
+            children: [
+              const Text(
+                'Masks',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                key: const Key('mask-count-pill'),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${maskGroups.isNotEmpty ? maskGroups.length : layers.length}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              PopupMenuButton<String>(
+                key: const Key('mask-header-overflow'),
+                icon: const Icon(Icons.more_horiz, size: 18),
+                tooltip: 'Mask Options',
+                onSelected: (value) {
+                  if (value == 'stylus') {
+                    ref.read(stylusOnlyModeProvider.notifier).set(!stylusOnly);
+                  } else if (value == 'clear') {
+                    for (var idx = layers.length - 1; idx >= 0; idx--) {
+                      notifier.removeLayerAt(idx);
+                    }
+                    for (final g in [...maskGroups]) {
+                      notifier.removeMaskGroup(g.id);
+                    }
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'stylus',
+                    child: Text(stylusOnly ? 'Disable Stylus-Only' : 'Enable Stylus-Only'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'clear',
+                    child: Text('Clear All Masks'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
         // 1. Persistent Rubylith Overlay Bar
         const RubylithOverlayBar(),
 

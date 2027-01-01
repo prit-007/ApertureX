@@ -95,6 +95,25 @@ class MaskThumbnail extends StatelessWidget {
   }
 }
 
+/// In-memory cache for 64×64 B&W mask thumbnails keyed by `(groupId, revisionHash)`.
+abstract final class MaskThumbnailCache {
+  static final Map<String, RgbaImage> _cache = <String, RgbaImage>{};
+
+  static String _key(String groupId, int revisionHash) => '$groupId:$revisionHash';
+
+  static RgbaImage? get(String groupId, int revisionHash) =>
+      _cache[_key(groupId, revisionHash)];
+
+  static void put(String groupId, int revisionHash, RgbaImage img) {
+    if (_cache.length >= 64) {
+      _cache.remove(_cache.keys.first);
+    }
+    _cache[_key(groupId, revisionHash)] = img;
+  }
+
+  static void clear() => _cache.clear();
+}
+
 /// High-contrast miniature thumbnail for mask group cards.
 class GroupThumbnail extends StatelessWidget {
   const GroupThumbnail({super.key, required this.group});
