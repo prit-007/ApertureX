@@ -2088,7 +2088,13 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                             .clamp(0.0, 1.0);
                     final blurNotifier =
                         ref.read(lensBlurControllerProvider.notifier);
-                    if (ref.read(lensBlurControllerProvider).pinSecondPersonMode) {
+                    final blurState = ref.read(lensBlurControllerProvider);
+                    if (blurState.refineBrushMode != DepthRefineBrushMode.off) {
+                      blurNotifier.paintRefineBrushAt(nx, ny);
+                      ref
+                          .read(recipeControllerProvider.notifier)
+                          .commit(label: 'Refine Lens Blur');
+                    } else if (blurState.pinSecondPersonMode) {
                       blurNotifier.pinSecondaryFocusPoint(nx, ny);
                     } else {
                       blurNotifier.setFocusPoint(nx, ny);
@@ -2395,6 +2401,24 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       }
       return;
     }
+    if (d.pointerCount == 1) {
+      final recipe = ref.read(recipeControllerProvider).recipe;
+      final blurState = ref.read(lensBlurControllerProvider);
+      if (recipe.blurEnabled &&
+          blurState.refineBrushMode != DepthRefineBrushMode.off &&
+          fitted.width > 0 &&
+          fitted.height > 0) {
+        final originX = (_lastBounds.width - fitted.width) / 2 + _offset.dx;
+        final originY = (_lastBounds.height - fitted.height) / 2 + _offset.dy;
+        final nx = ((d.localFocalPoint.dx - originX) / (fitted.width * _scale))
+            .clamp(0.0, 1.0);
+        final ny = ((d.localFocalPoint.dy - originY) / (fitted.height * _scale))
+            .clamp(0.0, 1.0);
+        ref.read(lensBlurControllerProvider.notifier).paintRefineBrushAt(nx, ny);
+        _editing = true;
+        return;
+      }
+    }
     if (tat) {
       _tatTouch(d.localFocalPoint, fitted);
     } else if (widget.editInterpreter != null) {
@@ -2469,6 +2493,23 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
       return;
     }
     if (_multi) return;
+    if (d.pointerCount == 1) {
+      final recipe = ref.read(recipeControllerProvider).recipe;
+      final blurState = ref.read(lensBlurControllerProvider);
+      if (recipe.blurEnabled &&
+          blurState.refineBrushMode != DepthRefineBrushMode.off &&
+          fitted.width > 0 &&
+          fitted.height > 0) {
+        final originX = (bounds.width - fitted.width) / 2 + _offset.dx;
+        final originY = (bounds.height - fitted.height) / 2 + _offset.dy;
+        final nx = ((d.localFocalPoint.dx - originX) / (fitted.width * _scale))
+            .clamp(0.0, 1.0);
+        final ny = ((d.localFocalPoint.dy - originY) / (fitted.height * _scale))
+            .clamp(0.0, 1.0);
+        ref.read(lensBlurControllerProvider.notifier).paintRefineBrushAt(nx, ny);
+        return;
+      }
+    }
     if (tat) {
       _tatAdjust(d.localFocalPoint, d.focalPointDelta, fitted);
     } else if (_editing) {
