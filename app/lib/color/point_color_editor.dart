@@ -9,11 +9,15 @@ class PointColorEditor extends StatefulWidget {
     required this.pointColors,
     required this.onChanged,
     this.onPickFromImage,
+    this.visualizeRange = false,
+    this.onVisualizeRangeChanged,
   });
 
   final List<PointColorDef> pointColors;
   final ValueChanged<List<PointColorDef>> onChanged;
   final VoidCallback? onPickFromImage;
+  final bool visualizeRange;
+  final ValueChanged<bool>? onVisualizeRangeChanged;
 
   @override
   State<PointColorEditor> createState() => _PointColorEditorState();
@@ -169,6 +173,21 @@ class _PointColorEditorState extends State<PointColorEditor> {
                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const Spacer(),
+              if (widget.onPickFromImage != null)
+                IconButton(
+                  key: const Key('point-color-eyedropper'),
+                  tooltip: 'Sample color from image',
+                  icon: const Icon(Icons.colorize, size: 18),
+                  onPressed: widget.onPickFromImage,
+                ),
+              if (widget.onVisualizeRangeChanged != null)
+                FilterChip(
+                  key: const Key('point-color-visualize-range'),
+                  visualDensity: VisualDensity.compact,
+                  label: const Text('Visualize', style: TextStyle(fontSize: 11)),
+                  selected: widget.visualizeRange,
+                  onSelected: widget.onVisualizeRangeChanged,
+                ),
               IconButton(
                 key: const Key('delete-point-color-btn'),
                 icon: const Icon(Icons.delete_outline, size: 20),

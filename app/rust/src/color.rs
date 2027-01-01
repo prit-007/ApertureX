@@ -533,61 +533,69 @@ impl Default for PointColor {
     }
 }
 
-/// Applies a single Point Color adjustment to an RGB pixel.
+/// Applies a single Point Color adjustment to an RGB pixel in 3D Oklab/Oklch space.
 pub fn apply_point_color(c: [f32; 3], p: &PointColor) -> [f32; 3] {
     if p.shift_h == 0.0 && p.shift_s == 0.0 && p.shift_l == 0.0 {
         return c;
     }
-    let [h, s, l] = rgb_to_hsl(c);
+    let target_rgb = hsl_to_rgb([p.target_h, p.target_s, p.target_l]);
+    let t_lab = srgb_to_oklab(target_rgb[0], target_rgb[1], target_rgb[2]);
+    let p_lab = srgb_to_oklab(c[0], c[1], c[2]);
 
-    let raw_diff = (h - p.target_h).abs();
-    let dist_h = if raw_diff > 0.5 {
-        1.0 - raw_diff
-    } else {
-        raw_diff
-    };
-    let dist_s = (s - p.target_s).abs();
-    let dist_l = (l - p.target_l).abs();
+    let t_c = t_lab[1].hypot(t_lab[2]);
+    let p_c = p_lab[1].hypot(p_lab[2]);
+    let t_theta = t_lab[2].atan2(t_lab[1]);
+    let p_theta = p_lab[2].atan2(p_lab[1]);
+
+    // Circular hue distance in [0, 0.5] turns (1 turn = 2*PI).
+    let mut d_theta = (p_theta - t_theta).abs() / std::f32::consts::TAU;
+    if d_theta > 0.5 {
+        d_theta = 1.0 - d_theta;
+    }
+    // Normalized chroma & lightness distances in Oklab.
+    let dist_c = (p_c - t_c).abs() / 0.32;
+    let dist_l = (p_lab[0] - t_lab[0]).abs();
 
     let rh = p.range_h.max(1e-4);
     let rs = p.range_s.max(1e-4);
     let rl = p.range_l.max(1e-4);
 
-    if dist_h > rh || dist_s > rs || dist_l > rl {
+    if d_theta > rh || dist_c > rs || dist_l > rl {
         return c;
     }
 
-    let inner_h = rh * (1.0 - p.falloff).clamp(0.0, 1.0);
-    let wh = if dist_h <= inner_h {
-        1.0
-    } else {
-        1.0 - (dist_h - inner_h) / (rh - inner_h + 1e-5)
+    let falloff = p.falloff.clamp(0.0, 1.0);
+    let axis_weight = |dist: f32, range: f32| -> f32 {
+        let inner = range * (1.0 - falloff);
+        if dist <= inner {
+            1.0
+        } else {
+            let t = ((dist - inner) / (range - inner + 1e-5)).clamp(0.0, 1.0);
+            1.0 - t * t * (3.0 - 2.0 * t)
+        }
     };
 
-    let inner_s = rs * (1.0 - p.falloff).clamp(0.0, 1.0);
-    let ws = if dist_s <= inner_s {
-        1.0
+    let wh = axis_weight(d_theta, rh);
+    let wc = axis_weight(dist_c, rs);
+    let wl = axis_weight(dist_l, rl);
+    // Gate out neutral grays when targeting a saturated chromatic swatch.
+    let chroma_gate = if t_c > 0.03 {
+        (p_c / 0.015).clamp(0.0, 1.0)
     } else {
-        1.0 - (dist_s - inner_s) / (rs - inner_s + 1e-5)
+        1.0
     };
 
-    let inner_l = rl * (1.0 - p.falloff).clamp(0.0, 1.0);
-    let wl = if dist_l <= inner_l {
-        1.0
-    } else {
-        1.0 - (dist_l - inner_l) / (rl - inner_l + 1e-5)
-    };
-
-    let weight = (wh * ws * wl).clamp(0.0, 1.0);
+    let weight = (wh * wc * wl * chroma_gate).clamp(0.0, 1.0);
     if weight <= 0.0 {
         return c;
     }
 
-    let new_h = (h + p.shift_h * weight).rem_euclid(1.0);
-    let new_s = (s + p.shift_s * weight).clamp(0.0, 1.0);
-    let new_l = (l + p.shift_l * weight).clamp(0.0, 1.0);
+    let new_theta = p_theta + p.shift_h * std::f32::consts::TAU * weight;
+    let new_c = (p_c * (1.0 + p.shift_s * weight)).max(0.0);
+    let new_l = (p_lab[0] + p.shift_l * 0.45 * weight).clamp(0.0, 1.0);
+    let shifted_lab = [new_l, new_c * new_theta.cos(), new_c * new_theta.sin()];
+    let shifted = oklab_to_srgb(shifted_lab);
 
-    let shifted = hsl_to_rgb([new_h, new_s, new_l]);
     [
         c[0] * (1.0 - weight) + shifted[0] * weight,
         c[1] * (1.0 - weight) + shifted[1] * weight,
@@ -1923,6 +1931,36 @@ mod tests {
 
         let chroma = |l: [f32; 3]| (l[1] * l[1] + l[2] * l[2]).sqrt();
         assert!(chroma(lab1) > chroma(lab0));
+    }
+
+    #[test]
+    fn oklab_point_color_isolates_target_hue_without_bleeding() {
+        let p = PointColor {
+            target_h: 0.0, // Pure Red
+            target_s: 0.85,
+            target_l: 0.5,
+            range_h: 0.08,
+            range_s: 0.5,
+            range_l: 0.5,
+            falloff: 0.4,
+            shift_h: 0.25,
+            shift_s: 0.0,
+            shift_l: 0.0,
+        };
+        let red = [0.9, 0.12, 0.12];
+        let red_shifted = apply_point_color(red, &p);
+        assert!(
+            (red_shifted[1] - red[1]).abs() > 0.05 || (red_shifted[0] - red[0]).abs() > 0.05,
+            "red swatch should shift: {red:?} -> {red_shifted:?}"
+        );
+
+        let blue = [0.1, 0.2, 0.9];
+        let blue_out = apply_point_color(blue, &p);
+        assert_eq!(blue_out, blue, "blue pixel must be untouched");
+
+        let gray = [0.5, 0.5, 0.5];
+        let gray_out = apply_point_color(gray, &p);
+        assert_eq!(gray_out, gray, "neutral gray must be untouched");
     }
 
     /// Pipeline version constant to enforce a single canonical order in tests and
