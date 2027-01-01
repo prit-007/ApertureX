@@ -28,6 +28,13 @@ enum LensBlurErrorType {
   formatUnsupported,
 }
 
+/// Interactive brush mode for manual CoC / depth refinement.
+enum DepthRefineBrushMode {
+  off,
+  focus,
+  blur,
+}
+
 /// State representation for Lens Blur controls and direct canvas interactions.
 class LensBlurState {
   const LensBlurState({
@@ -36,6 +43,8 @@ class LensBlurState {
     this.showDepthVisualizer = false,
     this.autoPeekVisualizer = false,
     this.pinSecondPersonMode = false,
+    this.refineBrushMode = DepthRefineBrushMode.off,
+    this.refineBrushRadius = 0.05,
     this.focusPointNormalized,
     this.secondaryFocusPointNormalized,
     this.statusMessage,
@@ -50,6 +59,8 @@ class LensBlurState {
   final bool showDepthVisualizer;
   final bool autoPeekVisualizer;
   final bool pinSecondPersonMode;
+  final DepthRefineBrushMode refineBrushMode;
+  final double refineBrushRadius;
   final (double, double)? focusPointNormalized;
   final (double, double)? secondaryFocusPointNormalized;
   final String? statusMessage;
@@ -64,6 +75,8 @@ class LensBlurState {
     bool? showDepthVisualizer,
     bool? autoPeekVisualizer,
     bool? pinSecondPersonMode,
+    DepthRefineBrushMode? refineBrushMode,
+    double? refineBrushRadius,
     (double, double)? focusPointNormalized,
     (double, double)? secondaryFocusPointNormalized,
     bool clearSecondaryFocus = false,
@@ -79,6 +92,8 @@ class LensBlurState {
       showDepthVisualizer: showDepthVisualizer ?? this.showDepthVisualizer,
       autoPeekVisualizer: autoPeekVisualizer ?? this.autoPeekVisualizer,
       pinSecondPersonMode: pinSecondPersonMode ?? this.pinSecondPersonMode,
+      refineBrushMode: refineBrushMode ?? this.refineBrushMode,
+      refineBrushRadius: refineBrushRadius ?? this.refineBrushRadius,
       focusPointNormalized: focusPointNormalized ?? this.focusPointNormalized,
       secondaryFocusPointNormalized: clearSecondaryFocus
           ? null
@@ -133,8 +148,38 @@ class LensBlurController extends Notifier<LensBlurState> {
   }
 
   void togglePinSecondPerson([bool? enabled]) {
+    final next = enabled ?? !state.pinSecondPersonMode;
     state = state.copyWith(
-      pinSecondPersonMode: enabled ?? !state.pinSecondPersonMode,
+      pinSecondPersonMode: next,
+      refineBrushMode: next ? DepthRefineBrushMode.off : state.refineBrushMode,
+    );
+  }
+
+  void setRefineBrushMode(DepthRefineBrushMode mode) {
+    state = state.copyWith(
+      refineBrushMode: mode,
+      pinSecondPersonMode:
+          mode != DepthRefineBrushMode.off ? false : state.pinSecondPersonMode,
+    );
+  }
+
+  void setRefineBrushRadius(double radius) {
+    state = state.copyWith(refineBrushRadius: radius.clamp(0.01, 0.25));
+  }
+
+  /// Paints focus (at `blurFocalPoint`) or blur (far from `blurFocalPoint`) at
+  /// normalized `(nx, ny)` onto the cached depth map.
+  void paintRefineBrushAt(double nx, double ny) {
+    if (state.refineBrushMode == DepthRefineBrushMode.off) return;
+    final fp = ref.read(recipeControllerProvider).recipe.blurFocalPoint;
+    final targetDepth = state.refineBrushMode == DepthRefineBrushMode.focus
+        ? fp
+        : (fp < 0.5 ? 1.0 : 0.0);
+    applyDepthBrush(
+      [nx.clamp(0.0, 1.0), ny.clamp(0.0, 1.0)],
+      brushRadius: state.refineBrushRadius,
+      targetDepth: targetDepth,
+      opacity: 0.75,
     );
   }
 

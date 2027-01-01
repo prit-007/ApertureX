@@ -158,6 +158,59 @@ class BlurControls extends ConsumerWidget {
                       ),
                       Consumer(
                         builder: (context, ref, _) {
+                          final refineMode = ref.watch(
+                            lensBlurControllerProvider
+                                .select((s) => s.refineBrushMode),
+                          );
+                          return Wrap(
+                            spacing: 6,
+                            children: [
+                              FilterChip(
+                                key: const Key('blur-refine-focus'),
+                                visualDensity: VisualDensity.compact,
+                                avatar: const Icon(Icons.center_focus_strong, size: 14),
+                                label: const Text(
+                                  'Paint Focus',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                                selected: refineMode == DepthRefineBrushMode.focus,
+                                onSelected: (val) {
+                                  HapticFeedback.selectionClick();
+                                  ref
+                                      .read(lensBlurControllerProvider.notifier)
+                                      .setRefineBrushMode(
+                                        val
+                                            ? DepthRefineBrushMode.focus
+                                            : DepthRefineBrushMode.off,
+                                      );
+                                },
+                              ),
+                              FilterChip(
+                                key: const Key('blur-refine-blur'),
+                                visualDensity: VisualDensity.compact,
+                                avatar: const Icon(Icons.blur_on, size: 14),
+                                label: const Text(
+                                  'Paint Blur',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                                selected: refineMode == DepthRefineBrushMode.blur,
+                                onSelected: (val) {
+                                  HapticFeedback.selectionClick();
+                                  ref
+                                      .read(lensBlurControllerProvider.notifier)
+                                      .setRefineBrushMode(
+                                        val
+                                            ? DepthRefineBrushMode.blur
+                                            : DepthRefineBrushMode.off,
+                                      );
+                                },
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                      Consumer(
+                        builder: (context, ref, _) {
                           final confidence = ref.watch(
                             lensBlurControllerProvider.select((s) => s.depthConfidence),
                           );
@@ -197,6 +250,56 @@ class BlurControls extends ConsumerWidget {
                       ),
                     ],
                   ),
+                ),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final refineMode = ref.watch(
+                      lensBlurControllerProvider.select((s) => s.refineBrushMode),
+                    );
+                    if (refineMode == DepthRefineBrushMode.off) {
+                      return const SizedBox.shrink();
+                    }
+                    final radius = ref.watch(
+                      lensBlurControllerProvider.select((s) => s.refineBrushRadius),
+                    );
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: Row(
+                        children: [
+                          const Text('Brush Size', style: TextStyle(fontSize: 12)),
+                          Expanded(
+                            child: Slider(
+                              key: const Key('blur-refine-radius'),
+                              value: radius,
+                              min: 0.01,
+                              max: 0.25,
+                              onChanged: (v) => ref
+                                  .read(lensBlurControllerProvider.notifier)
+                                  .setRefineBrushRadius(v),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            key: const Key('blur-refine-edges-btn'),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () {
+                              final bytes = ref.read(activeImageBytesProvider);
+                              if (bytes != null) {
+                                HapticFeedback.selectionClick();
+                                ref
+                                    .read(lensBlurControllerProvider.notifier)
+                                    .refineDepthEdges(bytes);
+                              }
+                            },
+                            icon: const Icon(Icons.auto_fix_high, size: 14),
+                            label: const Text('Snap Edges', style: TextStyle(fontSize: 11)),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
                 Consumer(
                   builder: (context, ref, _) {
