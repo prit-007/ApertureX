@@ -2086,9 +2086,13 @@ class _ImageCanvasState extends ConsumerState<ImageCanvas>
                         ((d.localPosition.dy - originY) /
                                 (fitted.height * _scale))
                             .clamp(0.0, 1.0);
-                    ref
-                        .read(lensBlurControllerProvider.notifier)
-                        .setFocusPoint(nx, ny);
+                    final blurNotifier =
+                        ref.read(lensBlurControllerProvider.notifier);
+                    if (ref.read(lensBlurControllerProvider).pinSecondPersonMode) {
+                      blurNotifier.pinSecondaryFocusPoint(nx, ny);
+                    } else {
+                      blurNotifier.setFocusPoint(nx, ny);
+                    }
                   }
                 },
                 onScaleStart: (d) => _onScaleStart(d, fitted, tat),

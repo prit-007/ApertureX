@@ -137,7 +137,8 @@ class _DepthVisualizerOverlayState
       recipeControllerProvider.select((s) => s.recipe.blurFocalRange),
     );
     final lensBlur = ref.watch(lensBlurControllerProvider);
-    final active = blurEnabled && lensBlur.showDepthVisualizer;
+    final active = blurEnabled &&
+        (lensBlur.showDepthVisualizer || lensBlur.autoPeekVisualizer);
 
     unawaited(
       _syncOverlay(
@@ -155,8 +156,9 @@ class _DepthVisualizerOverlayState
     }
 
     return IgnorePointer(
-      child: Opacity(
+      child: AnimatedOpacity(
         opacity: 0.72,
+        duration: const Duration(milliseconds: 160),
         child: RawImage(
           key: const Key('depth-visualizer-overlay'),
           image: _image,
