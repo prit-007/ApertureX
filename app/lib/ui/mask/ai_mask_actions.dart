@@ -813,6 +813,74 @@ void addBrushPreset(WidgetRef ref, AdjustmentBrushPreset preset) {
   HapticFeedback.selectionClick();
 }
 
+/// Box-Select Object Masking: crops/masks subject segmentation inside
+/// [normalizedBox] (`[0..1]` rect) to isolate any object cleanly.
+Future<void> addAiObjectBoxMask(
+  BuildContext context,
+  WidgetRef ref, {
+  Rect normalizedBox = const Rect.fromLTWH(0.25, 0.25, 0.5, 0.5),
+}) async {
+  final bytes = ref.read(activeImageBytesProvider);
+  if (bytes == null) {
+    final notifier = ref.read(recipeControllerProvider.notifier);
+    final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+    notifier.addLayer(
+      AdjustmentLayer(
+        maskKind: MaskKind.radial,
+        maskParams: [
+          normalizedBox.center.dx,
+          normalizedBox.center.dy,
+          (normalizedBox.width * 0.5).clamp(0.05, 0.5),
+          (normalizedBox.height * 0.5).clamp(0.05, 0.5),
+          0.15,
+        ],
+        exposure: 0.35,
+        aiIntent: 'object-box',
+      ),
+    );
+    ref.read(nodeEditorProvider.notifier).enable();
+    ref.read(nodeEditorProvider.notifier).select(idx);
+    return;
+  }
+
+  ref.read(aiMaskInferringProvider.notifier).setInferring(true);
+  ref.read(aiMaskStatusMessageProvider.notifier).setMessage(
+      'Isolating boxed object on-device…');
+  try {
+    final segmenter = ref.read(subjectSegmenterProvider);
+    final alphas = await segmenter(bytes, targetWidth: 256, targetHeight: 256);
+    if (alphas != null && alphas.isNotEmpty) {
+      final masked = Float32List(alphas.length);
+      final x0 = (normalizedBox.left * 255).floor().clamp(0, 255);
+      final x1 = (normalizedBox.right * 255).ceil().clamp(0, 255);
+      final y0 = (normalizedBox.top * 255).floor().clamp(0, 255);
+      final y1 = (normalizedBox.bottom * 255).ceil().clamp(0, 255);
+      for (var y = y0; y <= y1; y++) {
+        for (var x = x0; x <= x1; x++) {
+          masked[y * 256 + x] = alphas[y * 256 + x];
+        }
+      }
+      final notifier = ref.read(recipeControllerProvider.notifier);
+      final idx = ref.read(recipeControllerProvider).recipe.layers.length;
+      notifier.addLayer(
+        AdjustmentLayer.bitmap(
+          width: 256,
+          height: 256,
+          alphas: masked,
+          exposure: 0.35,
+          aiIntent: 'object-box',
+        ),
+      );
+      ref.read(nodeEditorProvider.notifier).enable();
+      ref.read(nodeEditorProvider.notifier).select(idx);
+      HapticFeedback.selectionClick();
+    }
+  } finally {
+    ref.read(aiMaskInferringProvider.notifier).setInferring(false);
+    ref.read(aiMaskStatusMessageProvider.notifier).setMessage(null);
+  }
+}
+
 void addMask(
   BuildContext context,
   WidgetRef ref,

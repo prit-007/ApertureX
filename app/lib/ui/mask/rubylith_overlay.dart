@@ -24,23 +24,33 @@ class RubylithOverlaySettings {
     this.color = RubylithColor.red,
     this.opacity = 0.5,
     this.viewMode = MaskOverlayView.color,
+    this.autoPeekOnScrub = true,
+    this.isPeeking = false,
   });
 
   final bool showOverlay;
   final RubylithColor color;
   final double opacity;
   final MaskOverlayView viewMode;
+  final bool autoPeekOnScrub;
+  final bool isPeeking;
+
+  bool get effectiveVisible => showOverlay || (autoPeekOnScrub && isPeeking);
 
   RubylithOverlaySettings copyWith({
     bool? showOverlay,
     RubylithColor? color,
     double? opacity,
     MaskOverlayView? viewMode,
+    bool? autoPeekOnScrub,
+    bool? isPeeking,
   }) => RubylithOverlaySettings(
     showOverlay: showOverlay ?? this.showOverlay,
     color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     viewMode: viewMode ?? this.viewMode,
+    autoPeekOnScrub: autoPeekOnScrub ?? this.autoPeekOnScrub,
+    isPeeking: isPeeking ?? this.isPeeking,
   );
 }
 
@@ -53,6 +63,11 @@ class RubylithOverlayNotifier extends Notifier<RubylithOverlaySettings> {
   void setColor(RubylithColor color) => state = state.copyWith(color: color);
   void setOpacity(double opacity) => state = state.copyWith(opacity: opacity);
   void setViewMode(MaskOverlayView viewMode) => state = state.copyWith(viewMode: viewMode);
+  void setAutoPeekOnScrub(bool value) => state = state.copyWith(autoPeekOnScrub: value);
+  void setPeeking(bool value) {
+    if (state.isPeeking == value) return;
+    state = state.copyWith(isPeeking: value);
+  }
 }
 
 final rubylithOverlayProvider =

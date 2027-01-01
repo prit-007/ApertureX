@@ -19,6 +19,8 @@ class RangeMaskControls extends StatefulWidget {
     this.histogram,
     required this.onRangeChanged,
     this.onFeatherChanged,
+    this.onScrubStart,
+    this.onScrubEnd,
     this.onUseDepthMapChanged,
   });
 
@@ -30,6 +32,8 @@ class RangeMaskControls extends StatefulWidget {
   final List<double>? histogram;
   final void Function(double lo, double hi) onRangeChanged;
   final ValueChanged<double>? onFeatherChanged;
+  final VoidCallback? onScrubStart;
+  final VoidCallback? onScrubEnd;
   final ValueChanged<bool>? onUseDepthMapChanged;
 
   @override
@@ -133,11 +137,15 @@ class _RangeMaskControlsState extends State<RangeMaskControls> {
               key: const Key('range-mask-slider'),
               behavior: HitTestBehavior.opaque,
               onHorizontalDragStart: (d) {
+                widget.onScrubStart?.call();
                 _activeHandle = _pickNearest(d.localPosition.dx, width);
                 _handleDrag(d.localPosition.dx, width);
               },
               onHorizontalDragUpdate: (d) => _handleDrag(d.localPosition.dx, width),
-              onHorizontalDragEnd: (_) => _activeHandle = null,
+              onHorizontalDragEnd: (_) {
+                _activeHandle = null;
+                widget.onScrubEnd?.call();
+              },
               child: SizedBox(
                 width: width,
                 height: barH,

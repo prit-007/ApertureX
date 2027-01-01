@@ -111,6 +111,30 @@ class MaskGroupCard extends ConsumerWidget {
                   onPressed: () => notifier.updateMaskGroup(group.copyWith(inverted: !group.inverted)),
                 ),
                 IconButton(
+                  key: Key('group-duplicate-invert-${group.id}'),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  padding: EdgeInsets.zero,
+                  tooltip: 'Duplicate & Invert Group',
+                  icon: const Icon(Icons.flip_to_back, size: 19),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    final newId = 'group_${DateTime.now().microsecondsSinceEpoch}';
+                    notifier.addMaskGroup(
+                      MaskGroup(
+                        id: newId,
+                        name: '${group.name} (Inv)',
+                        inverted: !group.inverted,
+                      ),
+                    );
+                    for (final idx in memberIndices) {
+                      notifier.addLayer(
+                        layers[idx].withoutGrade.copyWith(groupId: newId),
+                      );
+                    }
+                  },
+                ),
+                IconButton(
                   key: Key('group-delete-${group.id}'),
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
